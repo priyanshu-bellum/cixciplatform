@@ -1,26 +1,22 @@
 """
-Media proxy view — serves images from local, S3/GCS cloud storage.
+Media proxy view — serves images from local storage or redirects to cloud.
 
-/api/img/<base62_code> → FileResponse streamed from the active storage backend.
+/api/img/<base62_code> → FileResponse (local) or 302 redirect (S3/GCS)
 
 No authentication required (images load via <img> tags).
 Browser caches the response for 1 hour.
 """
-import logging
 import mimetypes
 from pathlib import Path
 
 from django.conf import settings
-from django.core.files.storage import default_storage
-from django.http import FileResponse, HttpResponseNotFound
+from django.http import FileResponse, HttpResponseRedirect, HttpResponseNotFound
 from django.views import View
 from django.views.decorators.cache import cache_control
 from django.utils.decorators import method_decorator
 
 from apps.media.models import MediaAsset
 from apps.media.utils import b62_to_uuid
-
-logger = logging.getLogger("apps.media")
 
 
 def _is_local_storage():
@@ -49,17 +45,12 @@ class MediaProxyView(View):
         if not asset.storage_key:
             return HttpResponseNotFound("Asset has no storage reference")
 
-        content_type = asset.mime_type or mimetypes.guess_type(asset.storage_key)[0] or "application/octet-stream"
-
         if _is_local_storage():
             file_path = Path(settings.MEDIA_ROOT) / asset.storage_key
             if not file_path.is_file():
                 return HttpResponseNotFound("File not found on disk")
+            content_type = asset.mime_type or mimetypes.guess_type(str(file_path))[0] or "application/octet-stream"
             return FileResponse(open(file_path, "rb"), content_type=content_type)
 
-        try:
-            f = default_storage.open(asset.storage_key)
-            return FileResponse(f, content_type=content_type)
-        except Exception:
-            logger.exception("Failed to stream %s from cloud storage", asset.storage_key)
-            return HttpResponseNotFound("Image temporarily unavailable")
+        media_url = getattr(settings, "MEDIA_URL", "/media/")
+        return HttpResponseRedirect(f"{media_url}{asset.storage_key}")
