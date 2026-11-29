@@ -298,7 +298,8 @@ if USE_GCS:
     DEFAULT_FILE_STORAGE = "storages.backends.gcloud.GoogleCloudStorage"
     GS_BUCKET_NAME = config("GS_BUCKET_NAME")
     GS_PROJECT_ID = config("GS_PROJECT_ID", default=None)
-    GS_CREDENTIALS = config("GS_CREDENTIALS", default=None)
+    _gs_creds = config("GS_CREDENTIALS", default="")
+    GS_CREDENTIALS = _gs_creds if _gs_creds else None
     GS_FILE_OVERWRITE = False
     MEDIA_URL = f"https://storage.googleapis.com/{GS_BUCKET_NAME}/"
 elif USE_S3:
