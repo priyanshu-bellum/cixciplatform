@@ -114,7 +114,7 @@ Request/response key extraction is static and partial; inherited CRUD uses the
 serializer above. Action-specific serializers, nested schemas, validations,
 service calls and conditional response redaction must be read in source.
 
-Frontend consumers (resource-path text matches; confirm action callers): [frontend/src/pages/FulfillmentPage.tsx](../../../../frontend/src/pages/FulfillmentPage.tsx), [frontend/src/pages/TelcoCellularPage.tsx](../../../../frontend/src/pages/TelcoCellularPage.tsx).
+Frontend consumers (resource-path text matches; confirm action callers): [frontend/src/pages/FulfillmentPage.tsx](../../../../frontend/src/pages/FulfillmentPage.tsx).
 
 ## apps.fulfillment.api.ReturnRequestViewSet
 
@@ -158,7 +158,7 @@ Request/response key extraction is static and partial; inherited CRUD uses the
 serializer above. Action-specific serializers, nested schemas, validations,
 service calls and conditional response redaction must be read in source.
 
-Frontend consumers (resource-path text matches; confirm action callers): [frontend/src/pages/DashboardPage.tsx](../../../../frontend/src/pages/DashboardPage.tsx), [frontend/src/pages/FulfillmentPage.tsx](../../../../frontend/src/pages/FulfillmentPage.tsx), [frontend/src/pages/TelcoCellularPage.tsx](../../../../frontend/src/pages/TelcoCellularPage.tsx).
+Frontend consumers (resource-path text matches; confirm action callers): [frontend/src/pages/DashboardPage.tsx](../../../../frontend/src/pages/DashboardPage.tsx), [frontend/src/pages/FulfillmentPage.tsx](../../../../frontend/src/pages/FulfillmentPage.tsx).
 
 ## apps.fulfillment.api.SLAEvaluationRecordViewSet
 

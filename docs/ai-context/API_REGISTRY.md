@@ -51,7 +51,7 @@ reference. Default serializer metadata is not a complete action schema: inspect
 | Company/region/user | [tenant](reference/api/tenant.md) | SettingsPage, CompanyUsersPage, RegionalPage |
 | Audit/files | [audit](reference/api/audit.md) | Admin/vendor evidence views |
 | Devices/portfolio | [devices](reference/api/devices.md) | DevicesPage, catalog device selection |
-| Products/compatibility/export | [catalog](reference/api/catalog.md) | CatalogPage, TelcoCellularPage, B2B clients |
+| Products/compatibility/export | [catalog](reference/api/catalog.md) | CatalogPage, B2B clients |
 | Assets/images | [media](reference/api/media.md) | MediaPage, product editor, BuyerProductImagesPage |
 | Notification platform | [notifications](reference/api/notifications.md) | NotificationsPage and source-module events |
 | Prices/commissions/MAP/shipping | [pricing](reference/api/pricing.md) | PricingPage, RegionalPage, buyer catalog |
@@ -60,7 +60,7 @@ reference. Default serializer metadata is not a complete action schema: inspect
 | Invoices/reconciliation | [invoicing](reference/api/invoicing.md) | InvoicingPage, buyer invoice reads |
 | Supplier/B2B connections | [integration](reference/api/integration.md) | IntegrationPage, VendorCatalogPage/Console |
 | Reporting | [analytics](reference/api/analytics.md) | AnalyticsPage, DashboardPage |
-| Purchase orders | [procurement](reference/api/procurement.md) | ProcurementPage, TelcoCellularPage |
+| Purchase orders | [procurement](reference/api/procurement.md) | ProcurementPage |
 | Launch coordination | [launch](reference/api/launch.md) | LaunchPage |
 | Image proxy and API schemas/docs | [platform](reference/api/platform.md) | Public image links and integration documentation |
 
@@ -97,7 +97,7 @@ reference. Default serializer metadata is not a complete action schema: inspect
 | `GET, POST /api/v1/catalog/products/` | list filters or Product serializer; vendor scope/category/date/compatibility/media gates | Role-dependent product fields; Product and source/projection services; wholesale hidden from buyers |
 | `POST /api/v1/catalog/export-jobs/create_job/` | Frozen selection fields from export serializer; buyer triad/current eligibility | BuyerProductExportJob and selection snapshot; queued export task; completed output is historical |
 | `POST /api/v1/routing/orders/` | OrderCreateSerializer; buyer/entity/storefront scope, exported mapping resolution, quantity/customer fields and idempotency | AcceptedOrderLine, supplier suborders, frozen pricing/selection; no global SKU supplier choice |
-| `POST /api/v1/procurement/purchase-orders/` | PO + nested lines/customer_shipping; Product/PO line validation and frozen MSRP/unit price | PO with line transaction; some storefront/API-key paths auto-approve; orchestration limitations apply |
+| `POST /api/v1/procurement/purchase-orders/` | PO + nested lines/customer_shipping; Product/PO line validation and frozen MSRP/unit price | PO with line transaction; approved on creation only when authenticated by a company API key; orchestration limitations apply |
 | `POST /api/v1/procurement/purchase-orders/{pk}/approve/` | approval capability and scoped object | approved state and older PO orchestration; no claim of actual external delivery |
 | `POST /api/v1/invoicing/invoices/create-from-orders/` | type/counterparty/period, ISO dates, end ≥ start; permission checked in action | Run/period/invoice/lines; exceptions for invalid source prices; invoice module transition tables |
 | `POST /api/v1/integration/vendor-catalog-connections/{pk}/sync/` | admin connection, saved API mode, available vendor, config validated; active-run dedup | Durable VendorCatalogSyncRun; bounded page task/budget/source adapter; no synchronous provider success guarantee |

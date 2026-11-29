@@ -2,6 +2,13 @@
 
 Active task: TASK-019 — in_progress.
 
+TASK-027 and TASK-028 (2026-11-29, completed, uncommitted on main): BeQuick
+feasibility and plan (docs/bequick-integration-development-plan.md, nothing
+implemented); Telco mock storefront page removed (it embedded an API key); PO
+create-time approval needs a real API-key credential; buyer API guide
+corrected. ISSUE-018 open: the exposed Telco keys are still in Git history and must
+be revoked on every environment by an admin.
+
 Commit state (2026-11-28): TASK-020 to TASK-024 are on origin/main (3c1f8eb,
 eee846d, 3b3bd52, a1cf653, f4fb534, 0df3689), pushed at the user's request. Notes
 below that say "uncommitted" for these tasks predate those commits. TASK-025 is on

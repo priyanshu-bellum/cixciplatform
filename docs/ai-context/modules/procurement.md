@@ -8,12 +8,15 @@ Feature PRO-001 is partial because legacy finalization has material defects.
 Active PurchaseOrderViewSet/serializers reside in
 [shared_api.py](../../../backend/apps/shared_api.py); [models](../../../backend/apps/procurement/models.py),
 [services](../../../backend/apps/procurement/services.py) contain line validation and
-orchestrate_po_finalization. Frontend [ProcurementPage](../../../frontend/src/pages/ProcurementPage.tsx)
-and TelcoCellularPage.
+orchestrate_po_finalization. Frontend [ProcurementPage](../../../frontend/src/pages/ProcurementPage.tsx).
+The nested `customer_shipping` create has no frontend caller since the Telco mock
+storefront was removed (TASK-027); it remains for API clients.
 
 Create extracts lines/customer_shipping, validates products, freezes effective
-prices/MSRP and computes totals within an atomic block. Some storefront/API-key
-creates auto-approve. Approve saves state then calls the older orchestration service.
+prices/MSRP and computes totals within an atomic block. A create authenticated
+by a company API key is approved on creation; every other create stays draft (a PO
+number prefix or a bare X-API-Key header no longer approves, TASK-027).
+Approve saves state then calls the older orchestration service.
 That service creates order/suborder (same PO/order UUID), export/delivery/handoff/SLA
 records for API vendors; manual vendor placement returns earlier. This synthetic
 delivery path is not verified external transport.

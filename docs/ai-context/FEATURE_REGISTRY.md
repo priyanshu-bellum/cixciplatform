@@ -269,7 +269,7 @@ feature_id: ORD-001
 feature_name: Buyer order acceptance and supplier split
 status: implemented
 description: Buyer-scoped acceptance, exported offer resolution, immutable accepted lines and routed suborders.
-frontend_files: ["frontend/src/pages/OrdersPage.tsx", "frontend/src/pages/TelcoCellularPage.tsx"]
+frontend_files: ["frontend/src/pages/OrdersPage.tsx"]
 backend_files: ["backend/apps/routing/api.py", "backend/apps/routing/models.py", "backend/apps/catalog/offer_services.py"]
 database_entities: ["routing.Order", "routing.AcceptedOrderLine", "routing.RoutedSuborder"]
 api_endpoints: ["GET /api/v1/routing/orders/", "POST /api/v1/routing/orders/"]

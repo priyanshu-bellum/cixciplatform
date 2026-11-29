@@ -8,7 +8,7 @@ supplier suborders and manual/export delivery evidence. Features ORD-001/002.
 [api](../../../backend/apps/routing/api.py), [models](../../../backend/apps/routing/models.py),
 [services](../../../backend/apps/routing/services.py), [tasks](../../../backend/apps/routing/tasks.py),
 [offer resolution](../../../backend/apps/catalog/offer_services.py).
-Frontend OrdersPage and TelcoCellularPage.
+Frontend OrdersPage.
 
 OrderCreateSerializer validates buyer purchase input → exported offer resolution
 within company/entity/storefront → AcceptedOrderLine freezes mapping/supplier/pricing

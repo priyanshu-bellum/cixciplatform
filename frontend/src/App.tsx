@@ -23,7 +23,6 @@ import MediaPage from './pages/MediaPage'
 import AnalyticsPage from './pages/AnalyticsPage'
 import IntegrationPage from './pages/IntegrationPage'
 import LaunchPage from './pages/LaunchPage'
-import TelcoCellularPage from './pages/TelcoCellularPage'
 import CompanyUsersPage from './pages/CompanyUsersPage'
 import RegionalPage from './pages/RegionalPage'
 import { SettingsPage } from './pages/StubPages'
@@ -130,7 +129,6 @@ function AppWithQuery() {
             <Route path="settings/vendor-integrations" element={<RequireRole allow={user => user.is_cixci_admin}><Suspense fallback={<CircularProgress size={24}/>}><VendorCatalogPage /></Suspense></RequireRole>} />
             <Route path="settings/vendor-integrations/:vendorId" element={<RequireRole allow={user => user.is_cixci_admin}><Suspense fallback={<CircularProgress size={24}/>}><VendorCatalogPage /></Suspense></RequireRole>} />
           </Route>
-          <Route path="/telco-cellular" element={<TelcoCellularPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </BrowserRouter>

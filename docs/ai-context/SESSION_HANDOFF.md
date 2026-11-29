@@ -2,6 +2,13 @@
 
 Active task: TASK-019 — in_progress.
 
+TASK-027/TASK-028 (2026-11-29, uncommitted on main): changed frontend/src/App.tsx;
+deleted the Telco mock storefront page; backend/apps/shared_api.py (PurchaseOrderViewSet.create),
+config/urls.py (BuyerSchemaView), tests/test_po_orchestration.py; deleted
+backend/update_telco_key.py; docs/BUYER_API_INTEGRATION_GUIDE.md rewritten; new
+docs/bequick-integration-development-plan.md. Next: user revokes the Telco keys
+(ISSUE-018) and takes the BeQuick questions to the meeting. The BeQuick docx in docs/ is the user's untracked file.
+
 Commit state (2026-11-28): TASK-020 to TASK-024 are on origin/main (3c1f8eb,
 eee846d, 3b3bd52, a1cf653, f4fb534, 0df3689), pushed at the user's request. Notes
 below that say "uncommitted" for these tasks predate those commits. TASK-025 is on

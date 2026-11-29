@@ -245,3 +245,21 @@ chronologically with task, reason, files/features/contracts, verification and ri
   New routes: /api/v1/integration/buyer-webhooks/ (+ rotate-secret, test,
   deliveries). New tasks: integration.vendor_catalog.retry_images,
   integration.buyer_webhooks.deliver, integration.buyer_webhooks.retry.
+
+## 2026-11-29 — TASK-027 — Telco key removal, PO approval credential check, buyer guide
+
+- Reason: user request after the BeQuick review (TASK-028).
+- Files: frontend App.tsx, Telco mock storefront page deleted; backend apps/shared_api.py,
+  config/urls.py, tests/test_po_orchestration.py; backend/update_telco_key.py
+  deleted; docs/BUYER_API_INTEGRATION_GUIDE.md. No schema, route or dependency change.
+- Contract: POST procurement/purchase-orders/ is approved on creation only for a
+  request authenticated with a company API key. /telco-cellular no longer exists.
+  Buyer schema lists portfolio my_devices/add/remove.
+- Verification: backend suite on SQLite (tests, apps) 1,071 passed, 0 failed; the 2 new tests fail on the old code. tsc -b clean.
+- Risk: no in-app storefront demo remains; exposed keys stay valid until an
+  admin revokes them (ISSUE-018).
+
+## 2026-11-29 — TASK-028 — BeQuick integration feasibility and plan
+
+- Analysis and documents only: docs/bequick-integration-development-plan.md and a
+  client summary. No source, schema or rule change.

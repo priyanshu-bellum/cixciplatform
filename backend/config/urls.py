@@ -596,12 +596,16 @@ class BuyerSchemaView(APIView):
                 "methods": {"get"},
                 "tag": "2. Devices (Reference Catalog)",
             },
-            "/api/v1/devices/portfolio/": {
-                "methods": {"get", "post"},
+            "/api/v1/devices/portfolio/my_devices/": {
+                "methods": {"get"},
                 "tag": "2. Devices (Reference Catalog)",
             },
-            "/api/v1/devices/portfolio/{id}/": {
-                "methods": {"get", "patch"},
+            "/api/v1/devices/portfolio/add/": {
+                "methods": {"post"},
+                "tag": "2. Devices (Reference Catalog)",
+            },
+            "/api/v1/devices/portfolio/remove/": {
+                "methods": {"post"},
                 "tag": "2. Devices (Reference Catalog)",
             },
 
@@ -659,6 +663,20 @@ class BuyerSchemaView(APIView):
             "/api/v1/fulfillment/return-requests/{id}/": {
                 "methods": {"get"},
                 "tag": "6. Returns (RMA & Confirmations)",
+            },
+
+            # ── Webhooks: buyer view of its endpoint (set up by a CIXCI admin) ──
+            "/api/v1/integration/buyer-webhooks/": {
+                "methods": {"get"},
+                "tag": "8. Webhooks (Order Updates)",
+            },
+            "/api/v1/integration/buyer-webhooks/{id}/deliveries/": {
+                "methods": {"get"},
+                "tag": "8. Webhooks (Order Updates)",
+            },
+            "/api/v1/integration/buyer-webhooks/{id}/test/": {
+                "methods": {"post"},
+                "tag": "8. Webhooks (Order Updates)",
             },
 
             # ── 7. Invoicing: Buyer-facing Invoices & Line Items ──

@@ -102,7 +102,6 @@ A **B2B Accessory Commerce Platform** — manages device-accessory catalog, orde
 |------|------|-------------|
 | `CatalogPage.tsx` | 384KB | Product management, bulk import, ZIP image upload |
 | `DevicesPage.tsx` | 117KB | Device catalog, compatibility |
-| `TelcoCellularPage.tsx` | 110KB | Telco/cellular device management |
 | `FulfillmentPage.tsx` | 103KB | Shipments, returns, SLA |
 | `DashboardPage.tsx` | 73KB | Main dashboard with metrics |
 | `InvoicingPage.tsx` | 63KB | Invoice management |

@@ -15,6 +15,20 @@ class TestPOOrchestration:
         return client
 
     @pytest.fixture
+    def storefront_client(self, buyer_user):
+        """A storefront integration: authenticated by the buyer company's API key."""
+        import secrets
+        from apps.integration.models import CompanyAPIKey
+        key = CompanyAPIKey.objects.create(
+            company_scope_reference=buyer_user.entity.company_id,
+            label="Storefront Key",
+            token=f"cixci_key_{secrets.token_hex(24)}",
+        )
+        client = APIClient()
+        client.credentials(HTTP_X_API_KEY=key.token)
+        return client
+
+    @pytest.fixture
     def product(self, vendor_company):
         product = Product.objects.create(
             name="Test Phone",
@@ -88,8 +102,8 @@ class TestPOOrchestration:
         sla_record = SLAEvaluationRecord.objects.get(handoff=handoff)
         assert sla_record.outcome == "pending"
 
-    def test_storefront_auto_approval_triggers_orchestration(self, buyer_client, buyer_user, vendor_company, product):
-        """Test storefront PO creation (simulated by PO-TELCO po_number) auto-approves and orchestrates."""
+    def test_storefront_auto_approval_triggers_orchestration(self, storefront_client, buyer_user, vendor_company, product):
+        """A PO created with the company API key auto-approves and orchestrates."""
         po_payload = {
             "vendor_company_reference": str(vendor_company.id),
             "po_number": "PO-TELCO-999",
@@ -103,7 +117,7 @@ class TestPOOrchestration:
         }
 
         # Create PO
-        response = buyer_client.post("/api/v1/procurement/purchase-orders/", po_payload, format="json")
+        response = storefront_client.post("/api/v1/procurement/purchase-orders/", po_payload, format="json")
         assert response.status_code == 201
         
         po_id = response.data["id"]
@@ -119,7 +133,7 @@ class TestPOOrchestration:
         assert FulfillmentHandoff.objects.filter(routed_suborder_reference=suborder.id).exists()
         assert SLAEvaluationRecord.objects.filter(handoff__routed_suborder_reference=suborder.id).exists()
 
-    def test_storefront_custom_shipping_passed_to_suborder(self, buyer_client, buyer_user, vendor_company, product):
+    def test_storefront_custom_shipping_passed_to_suborder(self, storefront_client, buyer_user, vendor_company, product):
         """Test storefront PO creation with custom shipping info passes it to suborder routing snapshot."""
         shipping_payload = {
             "customer_first_name": "Alice",
@@ -144,7 +158,7 @@ class TestPOOrchestration:
             "customer_shipping": shipping_payload
         }
 
-        response = buyer_client.post("/api/v1/procurement/purchase-orders/", po_payload, format="json")
+        response = storefront_client.post("/api/v1/procurement/purchase-orders/", po_payload, format="json")
         assert response.status_code == 201
         
         po_id = response.data["id"]
@@ -152,3 +166,21 @@ class TestPOOrchestration:
         
         # Verify custom shipping info is written to routing_snapshot
         assert suborder.routing_snapshot["customer_shipping"] == shipping_payload
+
+    @pytest.mark.parametrize("headers", [{}, {"HTTP_X_API_KEY": "anything"}])
+    def test_po_number_prefix_or_bare_header_does_not_approve(self, buyer_user, vendor_company, product, headers):
+        """Caller-supplied text is not a credential: the PO stays a draft and nothing is routed."""
+        client = APIClient()
+        client.force_authenticate(user=buyer_user)
+        response = client.post("/api/v1/procurement/purchase-orders/", {
+            "vendor_company_reference": str(vendor_company.id),
+            "po_number": "PO-TELCO-555",
+            "currency": "USD",
+            "lines": [{"product_reference": str(product.id), "quantity": 1}],
+        }, format="json", **headers)
+        assert response.status_code == 201
+
+        po = PurchaseOrder.objects.get(id=response.data["id"])
+        assert po.status == POStatus.DRAFT
+        assert po.approved_at is None
+        assert not Order.objects.filter(id=po.id).exists()

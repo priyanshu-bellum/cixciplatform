@@ -1,8 +1,67 @@
 # Persistent tasks
 
-Latest completion: TASK-026 (PostgreSQL run, shipment packages, shared CSV progress, vendor image storage/retry, lazy buyer projections, buyer webhooks).
-Open follow-up: TASK-014 (provider mappings/images and remote test diagnostics).
+Latest completion: TASK-028 (BeQuick feasibility and development plan); TASK-027 (Telco key removal, PO approval credential check, buyer guide).
+Open follow-up: ISSUE-018 (revoke the exposed Telco key on every environment); TASK-014 (provider mappings/images and remote test diagnostics).
 TASK-002–008 record earlier discoveries. IDs are permanent.
+
+## TASK-028 — BeQuick partner integration: feasibility and development plan
+
+- Status: completed
+- Related features: INT-001, INT-005, EXP-002, ORD-001, CAT-001, DEV-002 (analysis
+  only; no feature implemented or changed).
+- Trigger: client asked whether BeQuick can connect to CIXCI so an MVNO designs its
+  own plan/device/accessory journey (direct API, headless backend, Shopify widget).
+- Result: accessory commerce path exists; plans, sellable devices, subscribers,
+  SIM/IMEI, activation, payment/tax, a BeQuick client, buyer-owned connections and
+  Shopify/widget code do not. Work packages, BeQuick call map, 11 partner questions
+  and 8 owner decisions are in docs/bequick-integration-development-plan.md.
+  Client summary (English): https://claude.ai/artifact/Y82NZ9nr6aM8naCRqXjzQC
+  Questions for BeQuick (24, explained): https://claude.ai/artifact/CSmgWaCXTPnfKTdT41Z4Tm
+  Detailed development plan: https://claude.ai/artifact/FcAa61uJNytcDseJMSLfE3
+- Evidence limits: BeQuick public reference read about 60%; no BeQuick account or
+  call. Requirement source is the untracked docx in docs/ (user's file).
+- Remaining: no implementation may start on the service side before the owner
+  decisions and BeQuick answers are recorded. No estimate was given.
+
+## TASK-027 — Telco storefront key removal, PO approval credential check, buyer guide
+
+- Status: completed
+- Related features: INT-001, PRO-001, AUTH-001, UI-001; ISSUE-018 (new), ISSUE-008.
+- Trigger: user asked to fix three findings from the TASK-028 review.
+- Key exposure: TelcoCellularPage shipped a full company API key in the browser
+  bundle and `/telco-cellular` was outside the login wrapper; the same key and an
+  older one were in a tracked helper script that also printed every stored key.
+  On the user's decision the mock storefront page and its route were removed
+  (it had one importer, App.tsx, and no test). The helper script is deleted. Both
+  keys remain in Git history: ISSUE-018 stays open until they are revoked on
+  every environment.
+- PO approval (reproduced first: 2 new tests failed on the old code): a PO was
+  approved on creation when its number started with PO-TELCO or when any X-API-Key
+  header was present, even for a session/JWT user. Buyers do not hold
+  procurement.po.approve by default, so this was an approval bypass. Approval on
+  creation now requires request.auth to be a CompanyAPIKey. The existing rule
+  (API-key storefront orders are approved on creation) is unchanged.
+- Consequence: there is no in-app storefront demo any more and `/telco-cellular`
+  answers Not Found. The nested PO create with customer_shipping stays for API
+  clients and has no frontend caller.
+- Buyer guide (docs/BUYER_API_INTEGRATION_GUIDE.md) rewritten against source:
+  cursor pagination, entity/storefront headers, key handling, rate limits, product
+  visibility and real field names, export job body, order fields/idempotency/error
+  codes (no tax, phone or totals), portfolio routes, buyer-shipments, webhooks,
+  legacy PO behaviour. BuyerSchemaView listed two portfolio paths that do not
+  exist; it now lists my_devices, add and remove.
+- Verification: test_po_orchestration, test_api_keys, test_procurement_nested
+  10 passed; full backend suite on SQLite 1,071 passed, 0 failed. tsc -b clean.
+- 2026-11-29 follow-up: every guide endpoint was called with a buyer API key in the
+  test container (temporary probe, removed). Guide corrected: update-shipping and
+  orders/{id}/lines removed, return permission and export job statuses stated.
+  Found and not fixed: ISSUE-019 (vendor wholesale price in buyer order responses)
+  and ISSUE-020 (default buyer cannot create returns).
+- backend/schema.yml regenerated with manage.py spectacular (it dated from
+  2026-11-17 and lacked 43 paths, including buyer webhooks); BuyerSchemaView also
+  lists the buyer webhook read, deliveries and test paths. Schema tests 17 passed.
+- Not verified: any deployed server.
+  Local key rows were not read or changed (Docker stack was down).
 
 ## TASK-026 — Platform follow-ups: PostgreSQL run, packages, CSV progress, images, projections, buyer webhooks
 

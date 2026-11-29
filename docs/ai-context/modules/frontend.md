@@ -62,8 +62,9 @@ App owns QueryClient cache/error handlers and visibility-triggered identity refr
 Pages cover devices/catalog/pricing/orders/procurement/fulfillment/invoices/media/
 images/notifications/analytics/integrations/launch/regions/company users/settings.
 VendorCatalogPage is lazy and admin-gated. SettingsPage in StubPages is real company
-management; filenames alone are unreliable. `/telco-cellular` is outside App's
-RequireAuth route wrapper; inspect its own guards and API access before changing it.
+management; filenames alone are unreliable. The Telco mock buyer storefront
+(`/telco-cellular`, TelcoCellularPage) was removed in TASK-027; the route now
+answers Not Found.
 
 ## API, data, dependencies and rules
 
