@@ -1,8 +1,8 @@
 """
 Migrate media assets from S3 to GCS.
 
-Copies object data from the S3 bucket to the GCS bucket and updates
-each MediaAsset.storage_provider from "s3" to "gcs".
+Downloads images via the public S3 URL and uploads them to the GCS bucket,
+then updates each MediaAsset.storage_provider from "s3" to "gcs".
 
 Usage:
     python manage.py migrate_s3_to_gcs --dry-run          # preview
@@ -10,9 +10,9 @@ Usage:
     python manage.py migrate_s3_to_gcs --batch-size 50     # smaller batches
 """
 import logging
+from urllib.request import urlopen, Request
+from urllib.error import URLError, HTTPError
 
-import boto3
-from botocore.exceptions import ClientError
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
@@ -41,6 +41,7 @@ class Command(BaseCommand):
 
         s3_bucket = getattr(settings, "AWS_STORAGE_BUCKET_NAME", None) or "cixci-accessory-images"
         s3_region = getattr(settings, "AWS_S3_REGION_NAME", "us-west-2")
+        s3_base_url = f"https://{s3_bucket}.s3.{s3_region}.amazonaws.com"
 
         assets = MediaAsset.objects.filter(storage_provider="s3").exclude(storage_key="").order_by("created_at")
         total = assets.count()
@@ -49,7 +50,7 @@ class Command(BaseCommand):
             return
 
         self.stdout.write(f"Found {total} S3 assets to migrate → gs://{bucket_name}")
-        self.stdout.write(f"Source: s3://{s3_bucket} (region {s3_region})")
+        self.stdout.write(f"Source: {s3_base_url}")
         if dry_run:
             self.stdout.write("[DRY RUN] No changes will be made.\n")
             for asset in assets[:20]:
@@ -61,14 +62,6 @@ class Command(BaseCommand):
         from apps.shared_api import get_gcs_client
         gcs_client = get_gcs_client()
         gcs_bucket = gcs_client.bucket(bucket_name)
-
-        s3_client = boto3.client(
-            "s3",
-            aws_access_key_id=getattr(settings, "AWS_ACCESS_KEY_ID", None),
-            aws_secret_access_key=getattr(settings, "AWS_SECRET_ACCESS_KEY", None),
-            region_name=s3_region,
-            endpoint_url=getattr(settings, "AWS_S3_ENDPOINT_URL", None),
-        )
 
         copied = 0
         skipped = 0
@@ -84,9 +77,11 @@ class Command(BaseCommand):
                         skipped += 1
                         continue
 
-                obj = s3_client.get_object(Bucket=s3_bucket, Key=key)
-                data = obj["Body"].read()
-                content_type = obj.get("ContentType", asset.mime_type or "application/octet-stream")
+                url = f"{s3_base_url}/{key}"
+                req = Request(url, headers={"User-Agent": "cixci-migration/1.0"})
+                resp = urlopen(req, timeout=30)
+                data = resp.read()
+                content_type = resp.headers.get("Content-Type", asset.mime_type or "application/octet-stream")
 
                 blob = gcs_bucket.blob(key)
                 blob.upload_from_string(data, content_type=content_type)
@@ -98,14 +93,16 @@ class Command(BaseCommand):
                 if (i + 1) % 25 == 0:
                     self.stdout.write(f"  Progress: {i + 1}/{total} (copied {copied}, skipped {skipped}, errors {errors})")
 
-            except ClientError as e:
-                code = e.response.get("Error", {}).get("Code", "")
-                if code == "NoSuchKey":
-                    logger.warning(f"S3 key not found, skipping: {key}")
+            except HTTPError as e:
+                if e.code == 404:
+                    logger.warning(f"S3 file not found (404), skipping: {key}")
                     skipped += 1
                 else:
-                    logger.error(f"S3 error for {key}: {e}")
+                    logger.error(f"HTTP {e.code} for {key}: {e}")
                     errors += 1
+            except URLError as e:
+                logger.error(f"Network error for {key}: {e}")
+                errors += 1
             except Exception as e:
                 logger.error(f"Error migrating {key}: {e}")
                 errors += 1
