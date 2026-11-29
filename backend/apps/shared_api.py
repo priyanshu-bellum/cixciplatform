@@ -456,18 +456,16 @@ class MediaAssetViewSet(CheckAccessMixin, viewsets.ModelViewSet):
                     client = get_gcs_client()
                     bucket = client.bucket(bucket_name)
                     blob = bucket.blob(storage_key)
-                    presigned_url = blob.generate_signed_url(
-                        version="v4",
-                        expiration=timedelta(hours=1),
-                        method="PUT",
-                        content_type=mime_type
+                    presigned_url = blob.create_resumable_upload_session(
+                        content_type=mime_type,
+                        origin=getattr(settings, "FRONTEND_URL", ""),
                     )
                 else:
                     raise ValueError("GS_BUCKET_NAME not configured")
             except Exception as e:
                 import logging
                 logger = logging.getLogger("apps.media")
-                logger.warning(f"Could not generate GCS signed URL: {e}. Falling back to placeholder.")
+                logger.warning(f"Could not generate GCS upload URL: {e}. Falling back to placeholder.")
         
         elif use_s3:
             storage_provider = "s3"
@@ -1701,11 +1699,11 @@ class PurchaseOrderViewSet(CheckAccessMixin, viewsets.ModelViewSet):
                 from apps.tenant.models import Company
                 buyer_company = Company.objects.filter(id=company_id).first()
 
-                is_storefront = False
-                if po.po_number and po.po_number.startswith("PO-TELCO"):
-                    is_storefront = True
-                if request.META.get('HTTP_X_API_KEY') or 'HTTP_X_API_KEY' in request.META:
-                    is_storefront = True
+                # Storefront orders arrive with a company API key and are approved on
+                # creation. Only the authenticated credential decides this: a PO number
+                # prefix or a bare X-API-Key header is caller-supplied text.
+                from apps.integration.models import CompanyAPIKey
+                is_storefront = isinstance(request.auth, CompanyAPIKey)
 
                 if is_storefront:
                     po.status = "approved"
