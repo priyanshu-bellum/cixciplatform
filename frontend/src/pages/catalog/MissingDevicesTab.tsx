@@ -16,10 +16,11 @@ import WatchIcon from '@mui/icons-material/Watch'
 import api from '../../lib/apiClient'
 import { formatDate } from '../../lib/formatters'
 import { useDebouncedValue } from '../../hooks/useDebouncedValue'
+import CompatibilityFields from '../../components/CompatibilityFields'
 
 type Status = 'missing' | 'mapped' | 'dismissed'
 interface Option { id: string; name: string }
-interface DeviceTypeOption { id: string; code: string; name: string }
+interface DeviceTypeOption { id: string; code: string; name: string; compatibility_rules?: Record<string, any> }
 interface MissingDevice {
   id: string; vendor_device_name: string; status: Status; vendor_company_id: string; vendor_name: string
   product_count: number; first_seen_at: string; last_seen_at: string; resolved_at: string | null
@@ -218,8 +219,10 @@ function AddDeviceDialog({ row, listing, busy, error, onClose, onSubmit }: { row
   const manufacturerName = typeof manufacturer === 'string' ? manufacturer.trim() : manufacturer?.name || ''
   const [name, setName] = useState(withoutManufacturer(row.vendor_device_name, row.suggested_manufacturer?.name))
   const [type, setType] = useState(listing.device_types.some(item => item.code === row.suggested_device_type) ? row.suggested_device_type! : '')
+  const [compat, setCompat] = useState<Record<string, string>>({})
   const existing = typeof manufacturer === 'string' ? listing.manufacturers.find(item => item.name.toLowerCase() === manufacturerName.toLowerCase()) : manufacturer
-  const typeName = listing.device_types.find(item => item.code === type)?.name
+  const selectedType = listing.device_types.find(item => item.code === type)
+  const typeName = selectedType?.name
   const ready = !!manufacturerName && !!name.trim() && !!type
   return <Dialog open onClose={busy ? undefined : onClose} maxWidth="sm" fullWidth>
     <DialogTitle>Add device to the catalog</DialogTitle>
@@ -238,19 +241,26 @@ function AddDeviceDialog({ row, listing, busy, error, onClose, onSubmit }: { row
             helperText={manufacturerName && !existing ? `“${manufacturerName}” is new and will be added as a manufacturer.` : 'Pick one, or type a new manufacturer'} />} />
         <TextField label="Device name" value={name} required disabled={busy} onChange={event => setName(event.target.value)}
           helperText="The model only, without the manufacturer, e.g. Galaxy A57 5G" />
-        <TextField select label="Device type" value={type} required disabled={busy} onChange={event => setType(event.target.value)}
+        <TextField select label="Device type" value={type} required disabled={busy} onChange={event => { setType(event.target.value); setCompat({}) }}
           helperText="Only Active device types are listed. Check this: the suggestion is a guess from the name.">
           {listing.device_types.map(item => <MenuItem key={item.code} value={item.code}>
             <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>{typeIcon(item.code)}<span>{item.name}</span></Stack></MenuItem>)}
         </TextField>
+        {selectedType?.compatibility_rules && Object.keys(selectedType.compatibility_rules).length > 0 && (
+          <CompatibilityFields values={compat} onChange={(field, value) => setCompat(prev => ({ ...prev, [field]: value }))}
+            rules={selectedType.compatibility_rules} deviceType={selectedType.code} />
+        )}
         {ready && <Typography variant="body2" color="text.secondary">Will be saved as <b>{manufacturerName} {name.trim()}</b> · {typeName}</Typography>}
       </Stack>
     </DialogContent>
     <DialogActions>
       <Button onClick={onClose} disabled={busy}>Cancel</Button>
       <Button variant="contained" disabled={busy || !ready} startIcon={busy ? <CircularProgress size={16} /> : <AddIcon />}
-        onClick={() => onSubmit({ device_name: name.trim(), device_type_code: type,
-          ...(existing ? { manufacturer_id: existing.id } : { manufacturer_name: manufacturerName }) })}>
+        onClick={() => {
+          const compatValues = Object.fromEntries(Object.entries(compat).filter(([, v]) => v))
+          onSubmit({ device_name: name.trim(), device_type_code: type,
+            ...(existing ? { manufacturer_id: existing.id } : { manufacturer_name: manufacturerName }), ...compatValues })
+        }}>
         {busy ? 'Adding…' : 'Add device and map products'}</Button>
     </DialogActions>
   </Dialog>

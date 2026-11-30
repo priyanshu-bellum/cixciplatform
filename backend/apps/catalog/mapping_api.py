@@ -585,7 +585,7 @@ class MissingDeviceViewSet(viewsets.ViewSet):
         vendors = dict(Company.objects.filter(id__in={row.vendor_company_reference for row in rows}).values_list("id", "name"))
         manufacturers = {m.name.lower(): {"id": str(m.id), "name": m.name} for m in Manufacturer.objects.filter(is_active=True)}
         # Only types an admin has activated: a device of another type would not map.
-        device_types = {dt.code: {"id": str(dt.id), "code": dt.code, "name": dt.name}
+        device_types = {dt.code: {"id": str(dt.id), "code": dt.code, "name": dt.name, "compatibility_rules": dt.compatibility_rules or {}}
                         for dt in DeviceType.objects.filter(is_active=True, status="active")}
         catalog = {}
         if status_filter == "missing" and rows:
@@ -729,6 +729,15 @@ class MissingDeviceViewSet(viewsets.ViewSet):
             if created:
                 device = Device(manufacturer=manufacturer, device_type=device_type, name=device_name,
                     lifecycle_status="available", imported_by=request.user.id)
+                from apps.catalog.compatibility_contract import normalized_rules as norm_rules, COMPATIBILITY_FIELDS
+                rules = norm_rules(device_type.compatibility_rules or {})
+                for field in COMPATIBILITY_FIELDS:
+                    if field not in rules:
+                        continue
+                    model_attr = "maximum_supported_storage" if field == "memory_capacity" else field
+                    value = str(request.data.get(field) or "").strip()
+                    if value:
+                        setattr(device, model_attr, value)
                 device.save()
             return self._resolve(request, mapping, device, created)
 
