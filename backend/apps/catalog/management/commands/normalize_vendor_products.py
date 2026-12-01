@@ -87,7 +87,7 @@ class Command(BaseCommand):
 
         # Build lookup
         mappings = {
-            m.vendor_color.strip().lower(): m.system_color
+            m.vendor_color.strip().casefold(): m.colors()
             for m in VendorColorMapping.objects.filter(
                 vendor_company_reference=vendor_id, status="active"
             )

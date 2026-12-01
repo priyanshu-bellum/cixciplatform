@@ -32,7 +32,7 @@ test('product click shows vendor/system comparison and review errors', async () 
   const text = String(await h.evaluate('document.querySelector(\'[data-testid="audit-comparison"]\').innerText'))
   assert.match(text, /Provider product 1/)
   assert.match(text, /System product 1/)
-  assert.match(text, /COMPATIBILITY_REVIEW_REQUIRED/)
+  assert.match(text, /Compatibility declaration needs review \(devices\)/)
   await h.screenshot('vendor-audit-comparison.png')
 })
 
@@ -89,7 +89,7 @@ test('review resolve clears review and refreshes the product and stats', async (
   await h.until('!document.querySelector(\'[data-testid="audit-actions"]\').innerText.includes("Review Required")')
 })
 
-test('category override and color save use existing product PATCH contracts', async () => {
+test('category override uses the product PATCH contract and colors accept several values', async () => {
   await h.click(`[data-product-id="${h.productIds[0]}"]`)
   await h.select('Approved category', 'Screen Protection')
   await h.until('!!document.querySelector(\'[aria-label="Category compatibility setup"]\')')
@@ -97,10 +97,94 @@ test('category override and color save use existing product PATCH contracts', as
   await h.button('Save category')
   await h.until('document.querySelector(\'[data-testid="audit-comparison"]\').innerText.includes("Screen Protection")')
   assert.equal(h.state.rows[0].product_category_override, 'Screen Protection')
-  await h.select('System color', 'Blue')
-  await h.button('Save color')
-  await h.until('[...document.querySelectorAll(\'[data-testid="audit-comparison"] tr\')].some(row=>row.cells[0]?.textContent === "Color" && row.cells[2]?.textContent === "Blue")')
+  // Black is preselected: deselect it, choose Blue, then add Black back so Blue is primary.
+  await h.select('System colors', 'Blue')
+  await h.click('[role="option"][data-value="Black"]')
+  await h.click('[role="option"][data-value="Black"]')
+  await h.evaluate('document.activeElement?.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}))')
+  await h.button('Save colors')
+  await h.until('[...document.querySelectorAll(\'[data-testid="audit-comparison"] tr\')].some(row=>row.cells[0]?.textContent === "Color" && row.cells[2]?.textContent === "Blue, Black")')
+  const request = h.state.requests.find(request => request.endpoint.endsWith('/audit-set-colors/'))!
+  assert.deepEqual(request.body as Record<string, unknown>, { system_colors: ['Blue', 'Black'], apply_to_vendor_color: true })
   assert.equal(h.state.rows[0].system_color, 'Blue')
+})
+
+test('draft product collects the required answer before it can be activated', async () => {
+  await h.reset('?draft=1')
+  await h.until('document.querySelectorAll(\'[data-testid="audit-product"]\').length===2')
+  await h.click(`[data-product-id="${h.productIds[0]}"]`)
+  await h.until('!!document.querySelector(\'[data-testid="audit-draft"]\')')
+  assert.equal(await h.evaluate('[...document.querySelectorAll(\'[data-testid="audit-draft"] button\')].find(b=>b.textContent.trim()==="Activate product").disabled'), true)
+  await h.select('Charging Interface', 'USB-C')
+  await h.button('Save answers')
+  await h.until('!document.querySelector(\'[data-testid="audit-draft"] [role="combobox"]\')')
+  const answers = h.state.requests.find(request => request.endpoint.endsWith('/bulk-set-compatibility/'))!
+  assert.deepEqual(answers.body as Record<string, unknown>, { product_ids: [h.productIds[0]], values: { compatible_charging_interface: 'USB-C' } })
+  await h.button('Activate product')
+  await h.until('!document.querySelector(\'[data-testid="audit-draft"]\')')
+  assert.equal(h.state.rows[0].status, 'active')
+})
+
+test('not imported row shows the import rules step by step and imports with an admin correction', async () => {
+  await h.until('document.body.innerText.includes("did not become a CIXCI product")')
+  await h.button('Show them')
+  await h.until('!!document.querySelector(\'[data-testid="audit-unimported"] [data-source-id]\')')
+  assert.match(String(await h.evaluate('document.querySelector(\'[data-testid="audit-unimported"]\').innerText')), /Heat Press Machine/)
+  await h.click('[data-source-id="source-unimported"]')
+  await h.until('!!document.querySelector(\'[data-step="prices"][data-status="blocked"]\')')
+  const steps = String(await h.evaluate('document.querySelector(\'[data-testid="import-steps"]\').innerText'))
+  assert.match(steps, /lower than MSRP/)
+  assert.match(String(await h.evaluate('document.querySelector(\'[data-testid="import-verdict"]\').innerText')), /cannot be imported yet/)
+  assert.equal(await h.evaluate('[...document.querySelectorAll(\'[data-testid="import-detail"] button\')].find(b=>b.textContent.trim()==="Import").disabled'), true)
+  await h.evaluate(`(()=>{const node=[...document.querySelectorAll('[data-step="prices"] input')][1];node.focus();
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(node,'90');node.dispatchEvent(new Event('input',{bubbles:true}));return true})()`)
+  await h.button('Check with my changes')
+  await h.until('!!document.querySelector(\'[data-step="prices"][data-status="ok"]\')')
+  await h.button('Import')
+  await h.until('document.body.innerText.includes("Imported.")')
+  const imported = h.state.requests.find(request => request.endpoint.endsWith('/vendor-audit-retry-import/'))!
+  assert.deepEqual(imported.body as Record<string, unknown>, { source_id: 'source-unimported', corrections: { vendor_wholesale_price_amount: '90' } })
+  await h.until('!document.querySelector(\'[data-source-id="source-unimported"]\')')
+})
+
+test('required compatibility answers are asked in a side panel and the product imports as Active', async () => {
+  await h.button('Show them')
+  await h.click('[data-source-id="source-speaker"]')
+  await h.until('!!document.querySelector(\'[data-step="compatibility"][data-status="draft"]\')')
+  await h.button('Answer and import as Active')
+  await h.until('!!document.querySelector(\'[data-testid="answers-drawer"]\')')
+  assert.equal(await h.evaluate('[...document.querySelectorAll(\'.MuiDrawer-paper button\')].find(b=>b.textContent.trim()==="Import as Active").disabled'), true)
+  await h.select('Charging Interface', 'USB-C')
+  await h.button('Import as Active')
+  await h.until('document.body.innerText.includes("Imported as Active with your answers.")')
+  const imported = h.state.requests.find(request => request.endpoint.endsWith('/vendor-audit-retry-import/'))!
+  assert.deepEqual(imported.body as Record<string, unknown>, { source_id: 'source-speaker', corrections: { compatible_charging_interface: 'USB-C' } })
+  await h.until('!document.querySelector(\'[data-source-id="source-speaker"]\')')
+})
+
+test('name correction is saved as an override and can go back to the vendor name', async () => {
+  await h.click(`[data-product-id="${h.productIds[0]}"]`)
+  await h.until('!!document.querySelector(\'[data-testid="audit-actions"] textarea\')')
+  await h.evaluate(`(()=>{const node=document.querySelector('[data-testid="audit-actions"] textarea');node.focus();
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(node,'Fixed Galaxy S25+ Case');node.dispatchEvent(new Event('input',{bubbles:true}));return true})()`)
+  await h.button('Save name')
+  await h.until('document.querySelector(\'[data-testid="audit-comparison"]\').innerText.includes("Fixed Galaxy S25+ Case")')
+  assert.equal(h.state.rows[0].name_override, 'Fixed Galaxy S25+ Case')
+  await h.button('Use vendor name')
+  await h.until('document.querySelector(\'[data-testid="audit-comparison"] h6\').innerText.includes("Provider product 1")')
+  assert.equal(h.state.rows[0].name_override, null)
+})
+
+test('images match when every vendor image has a stored copy, and all stored images are shown', async () => {
+  await h.reset('?images=1')
+  await h.until('document.querySelectorAll(\'[data-testid="audit-product"]\').length===2')
+  await h.click(`[data-product-id="${h.productIds[0]}"]`)
+  await h.until('!!document.querySelector(\'[data-testid="audit-comparison"]\')')
+  const row = await h.evaluate(`(()=>{const row=[...document.querySelectorAll('[data-testid="audit-comparison"] tr')].find(row=>row.cells[0]?.textContent==="Images");
+    return {stored: row.cells[2].querySelectorAll('img').length, text: row.cells[2].innerText, match: !!row.cells[3].querySelector('[data-testid="CheckCircleIcon"]')}})()`) as { stored: number; text: string; match: boolean }
+  assert.equal(row.stored, 2)
+  assert.match(row.text, /2 stored/)
+  assert.equal(row.match, true)
 })
 
 test('Speakers category opens required fields and saves declared answers and Universal scope together', async () => {

@@ -147,6 +147,15 @@ class Product(models.Model):
                                                    help_text="Admin who set the category override")
     product_category_override_at = models.DateTimeField(null=True, blank=True,
                                                        help_text="When the category override was set")
+    # Admin-corrected name; vendor syncs keep it instead of the feed's name
+    name_override = models.CharField(max_length=300, blank=True, null=True,
+                                     help_text="Admin-corrected product name (takes priority over the vendor feed)")
+    name_override_by = models.UUIDField(null=True, blank=True, help_text="Admin who set the name override")
+    name_override_at = models.DateTimeField(null=True, blank=True, help_text="When the name override was set")
+    # Admin corrections used instead of the vendor feed's values on every sync
+    # (launch_date, msrp, vendor_wholesale_price_amount, map_price as strings).
+    field_overrides = models.JSONField(default=dict, blank=True,
+                                       help_text="Admin-corrected values that vendor syncs keep, e.g. a wholesale price the feed sends wrongly")
     # Category Governance: Validation status (separate from product lifecycle status)
     category_validation_status = models.CharField(
         max_length=30, choices=CategoryValidationStatus.choices,
@@ -399,7 +408,8 @@ class Product(models.Model):
             config = DynamicDropdownConfig.objects.filter(field_name="product_category", value=self.product_category).first()
             if config is None or config.status != "active":
                 raise ValidationError({"product_category": "Select an active configured product category."})
-            values = validate_compatibility_values({}, instance=self, rules=config.compatibility_rules, assigned_fields=config.accessory_fields)
+            values = validate_compatibility_values({}, instance=self, rules=config.compatibility_rules, assigned_fields=config.accessory_fields,
+                require_answers=self.status != ProductStatus.DRAFT)
             for field, value in values.items():
                 setattr(self, field, value)
 
@@ -599,7 +609,8 @@ class Product(models.Model):
         if fields_changed and any(getattr(self, field) not in (None, "") for field in COMPATIBILITY_FIELDS):
             from .compatibility_values import validate_compatibility_values
             config = DynamicDropdownConfig.objects.filter(field_name="product_category", value=self.product_category).first()
-            values = validate_compatibility_values({}, instance=self, rules=config.compatibility_rules if config else {}, assigned_fields=config.accessory_fields if config else list(COMPATIBILITY_FIELDS))
+            values = validate_compatibility_values({}, instance=self, rules=config.compatibility_rules if config else {}, assigned_fields=config.accessory_fields if config else list(COMPATIBILITY_FIELDS),
+                require_answers=self.status != ProductStatus.DRAFT)
             for field, value in values.items():
                 if getattr(self, field) != value:
                     setattr(self, field, value)
@@ -665,7 +676,8 @@ class Product(models.Model):
         is_auto_reactivation = False
         is_auto_stockout = False
         
-        if self.status != ProductStatus.EOL:
+        # A Draft is not sellable yet; stock changes must not move it out of Draft.
+        if self.status not in (ProductStatus.EOL, ProductStatus.DRAFT):
             if self.inventory_level is not None and self.inventory_level == 0:
                 if self.status != ProductStatus.OUT_OF_STOCK:
                     self.status = ProductStatus.OUT_OF_STOCK
@@ -1239,11 +1251,18 @@ class VendorColorMapping(models.Model):
     vendor_company_reference = models.UUIDField(db_index=True, help_text="Vendor company ID")
     vendor_color = models.CharField(max_length=100, help_text="Original vendor color name")
     system_color = models.CharField(max_length=100, help_text="Canonical CIXCI system color")
+    system_colors = models.JSONField(default=list, blank=True,
+                                     help_text="All system colors one vendor color stands for, primary first (Gunmetal → Gray, Black)")
     status = models.CharField(max_length=20, choices=VendorColorMappingStatus.choices,
                               default=VendorColorMappingStatus.ACTIVE)
     created_at = models.DateTimeField(default=timezone.now)
     updated_at = models.DateTimeField(auto_now=True)
     created_by = models.UUIDField(null=True, blank=True)
+
+    def colors(self):
+        """The mapped system colors, primary first; older rows hold only system_color."""
+        values = [str(value).strip() for value in (self.system_colors or []) if str(value).strip()]
+        return list(dict.fromkeys(values)) or ([self.system_color] if self.system_color else [])
 
     class Meta:
         db_table = "catalog_vendor_color_mapping"

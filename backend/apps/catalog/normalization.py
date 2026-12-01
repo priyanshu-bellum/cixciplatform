@@ -116,6 +116,31 @@ def normalize_name(name: str, brand: str = "") -> tuple[str, list]:
     return name.strip(), codes
 
 
+def plus_spelling_patterns(official_names):
+    """(pattern, official) for Device Catalog names written with "+", longest first."""
+    patterns = []
+    for official in sorted({str(n).strip() for n in official_names if n and "+" in str(n)}, key=len, reverse=True):
+        parts = [r"\s+".join(re.escape(word) for word in part.split()) for part in official.split("+")]
+        body = parts[0]
+        for part in parts[1:]:
+            body += r"\s*(?:\+|Plus\b)" + (r"\s*" + part if part else "")
+        patterns.append((re.compile(rf"(?<![\w]){body}(?![\w])", re.IGNORECASE), official))
+    return patterns
+
+
+def canonical_device_spelling(name: str, patterns) -> str:
+    """Spell a model the way the Device Catalog does: 'Galaxy S25 Plus' -> 'Galaxy S25+'.
+
+    Only catalog names that contain "+" take part, so a model whose official
+    name is written with the word (iPhone 16 Plus) is never changed.
+    """
+    if not name:
+        return name
+    for pattern, official in patterns:
+        name = pattern.sub(official, name)
+    return name
+
+
 # ── Short Description (§6) — NEVER auto-generate ──────────────────────────
 
 def normalize_short_description(short_desc: Optional[str]) -> tuple[Optional[str], list]:
@@ -363,14 +388,21 @@ def resolve_system_color(vendor_color: str, color_mappings: dict) -> tuple[str, 
 def resolve_system_colors(vendor_color: str, color_mappings: dict) -> tuple[list[str], str, list]:
     """Resolve multi-color vendor values to a list of system colors.
 
-    Splits on & and / separators. Returns (system_colors_list, primary_system_color, warnings).
+    Splits on & and / separators. A mapping value may be one color or a list
+    (one vendor color such as Gunmetal standing for Gray and Black).
+    Returns (system_colors_list, primary_system_color, warnings).
     """
+    def as_list(value):
+        values = value if isinstance(value, (list, tuple)) else [value]
+        return [str(item).strip() for item in values if item and str(item).strip()]
+
     if not vendor_color:
         return [], "", []
     full_key = vendor_color.strip().casefold()
-    full_match = color_mappings.get(full_key)
+    full_match = as_list(color_mappings.get(full_key))
     if full_match:
-        return [full_match], full_match, []
+        full_match = list(dict.fromkeys(full_match))
+        return full_match, full_match[0], []
     parts = [p.strip() for p in _COLOR_SEPARATORS.split(vendor_color) if p.strip()]
     if len(parts) <= 1:
         return [], "", [{"code": "COLOR_MAPPING_REQUIRED", "field": "system_color",
@@ -378,10 +410,11 @@ def resolve_system_colors(vendor_color: str, color_mappings: dict) -> tuple[list
     resolved, warnings = [], []
     for part in parts:
         key = part.casefold()
-        mapped = color_mappings.get(key)
+        mapped = as_list(color_mappings.get(key))
         if mapped:
-            if mapped not in resolved:
-                resolved.append(mapped)
+            for color in mapped:
+                if color not in resolved:
+                    resolved.append(color)
         else:
             warnings.append({"code": "COLOR_MAPPING_REQUIRED", "field": "system_color",
                              "detail": f"No mapping for color part '{part}' in '{vendor_color}'"})

@@ -1,5 +1,23 @@
 # Memory verification and maintenance
 
+## TASK-029 — Draft answers, Vendor Audit and Missing Devices follow-ups — 2026-12-02
+
+- Live (read-only, run by the user): 1,766 rows per run, 0 unlisted; 1,692 products;
+  74 rows without product (71 compatible_charging_interface, 3 wholesale = MSRP).
+- Backend in cixci-backend:latest with config.test_settings: `python -m pytest tests apps`
+  1,086 passed, 0 failed (root test_fuzzy_matching.py is a DB script and is not collected
+  by that path selection). `manage.py check` clean; `makemigrations --check` no changes.
+- Frontend: `tsc -b` exit 0; eslint on changed catalog files exit 0; `vite build` ok
+  (existing chunk-size warning); `npm test` with CIXCI_QA_CHROME=Chrome: 19/19.
+- Memory: fresh SQL-blocked inventory `.local-copy/ai-context/inventory-task029.json`;
+  rendered catalog and devices groups (reviewed diff: new routes, add_device keys,
+  0048 fields). Validator with inventory still reports pre-existing drift in groups this
+  task did not touch (fulfillment/integration schema; analytics, audit, fulfillment,
+  integration, invoicing, launch, media, notifications, platform, pricing, procurement,
+  routing, tenant handler metadata); rendering integration changed no file. Not refreshed
+  here. `node --test scripts/ai-context.test.mjs` 8/8.
+- Not verified: deployed servers, real Balaji re-sync, Missing Devices dialog in a browser.
+
 ## TASK-016 — Direct manual mapping setup — 2026-11-22
 
 - Local read-only diagnosis confirmed Phone Attachments/Feature Based with an

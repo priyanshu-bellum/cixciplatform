@@ -116,8 +116,32 @@ def validate_wireless_policy(rules, catalog=None):
     return result
 
 
-def validate_compatibility_values(attrs, *, instance=None, rules=None, assigned_fields=None, device_type=None, catalog=None):
-    """Required governs entry, not a mandatory positive compatibility claim."""
+def missing_required_answers(values, rules, assigned_fields=None):
+    """Fields whose saved rule needs an answer that ``values`` does not give."""
+    rules = normalized_rules(rules or {})
+    missing = []
+    for field in COMPATIBILITY_FIELDS:
+        rule = rules.get(field, {})
+        mode = rule.get("mode", "optional" if assigned_fields is not None and field in assigned_fields else "hidden")
+        if values.get(field) not in (None, ""):
+            continue
+        if mode == "required":
+            missing.append(field)
+        elif mode == "conditional":
+            parent = canonical_field(rule.get("condition_field"))
+            parent_value = str(values.get(parent, "") or "").strip().casefold()
+            if parent_value in {str(value).strip().casefold() for value in rule.get("condition_values", [])}:
+                missing.append(field)
+    return missing
+
+
+def validate_compatibility_values(attrs, *, instance=None, rules=None, assigned_fields=None, device_type=None, catalog=None,
+                                  require_answers=True):
+    """Required governs entry, not a mandatory positive compatibility claim.
+
+    ``require_answers=False`` (a Draft product) leaves a missing required answer
+    blank; supplied values are still checked against the approved lists.
+    """
     catalog = catalog or value_catalog()
     rules = normalized_rules(rules or {})
     device = device_type is not None
@@ -145,9 +169,9 @@ def validate_compatibility_values(attrs, *, instance=None, rules=None, assigned_
             continue
         if raw in (None, "") and mode == "defaulted":
             raw = rule.get("default_value", rule.get("default", ""))
-        if raw in (None, "") and mode == "required":
+        if raw in (None, "") and mode == "required" and require_answers:
             raise ValidationError({key: "This configured field requires a declared answer."})
-        if mode == "conditional":
+        if mode == "conditional" and require_answers:
             parent = canonical_field(rule.get("condition_field"))
             parent_value = str(values.get(parent, "") or "").strip().casefold()
             if parent_value in {str(value).strip().casefold() for value in rule.get("condition_values", [])} and raw in (None, ""):

@@ -165,8 +165,49 @@ def _why_not_mapped(product, device, row):
     return "The current category rules do not accept this model."
 
 
+def catalog_name_index():
+    """{name key: device ids} for every catalog device, bare and with its manufacturer."""
+    from apps.devices.models import Device
+    index = {}
+    for device in Device.objects.select_related("manufacturer").only("id", "name", "manufacturer__name").iterator():
+        for key in {name_key(device.name), name_key(f"{device.manufacturer.name} {device.name}")}:
+            index.setdefault(key, set()).add(device.pk)
+    return index
+
+
+def resolve_catalog_matches(actor, devices=None):
+    """Missing vendor names that exactly name one catalog device are resolved to it.
+
+    Exact means the vendor's text equals the device name or "manufacturer name"
+    after the sync's normalization; a name matching two devices is left for an
+    admin. ``devices`` limits the work to names of those (newly created) devices.
+    """
+    from apps.devices.models import Device
+    index = catalog_name_index()
+    if devices is not None:
+        wanted = set()
+        for device in devices:
+            wanted.update({name_key(device.name), name_key(f"{device.manufacturer.name} {device.name}")})
+        keys = [key for key in wanted if key in index]
+    else:
+        keys = list(index)
+    if not keys:
+        return []
+    results = []
+    rows = VendorDeviceMapping.objects.filter(status="missing", name_key__in=keys).order_by("first_seen_at", "pk")
+    for row in rows:
+        ids = index.get(row.name_key, set())
+        if len(ids) != 1:
+            continue
+        device = Device.objects.select_related("device_type", "manufacturer").get(pk=next(iter(ids)))
+        outcome = resolve_mapping(row, device, actor, trigger="device_catalog_exact_match")
+        results.append({"mapping_id": str(row.pk), "vendor_device_name": row.vendor_device_name,
+                        "device_id": str(device.pk), "device_name": str(device), **outcome})
+    return results
+
+
 @transaction.atomic
-def resolve_mapping(mapping, device, actor):
+def resolve_mapping(mapping, device, actor, trigger="admin_missing_device_panel"):
     """Point a vendor name at a canonical device and bring every declaring product in line."""
     from apps.audit.models import AuditRecord
     from apps.integration.catalog_compatibility import CatalogDeviceResolver
@@ -216,7 +257,7 @@ def resolve_mapping(mapping, device, actor):
     AuditRecord.objects.create(event_code="catalog.missing_device.resolved", status="completed",
         event_description=json.dumps({"vendor_device_name": mapping.vendor_device_name, "device_id": str(device.pk),
             "device_name": str(device), "products_mapped": len(mapped), "products_not_mapped": skipped, "reviews_cleared": cleared}),
-        actor_reference=actor.pk, service_trigger_reference="admin_missing_device_panel", source_module="catalog",
+        actor_reference=actor.pk, service_trigger_reference=trigger, source_module="catalog",
         company_scope_reference=mapping.vendor_company_reference, source_record_type="VendorDeviceMapping", source_record_id=mapping.pk)
     return {"products_matched": len(mapped), "reviews_cleared": cleared,
             "not_mapped": [{"reason": reason, "products": count} for reason, count in sorted(skipped.items(), key=lambda item: -item[1])]}

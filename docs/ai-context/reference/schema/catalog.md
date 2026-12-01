@@ -200,6 +200,10 @@ Table: `catalog_product`. Source: [backend/apps/catalog/models.py](../../../../b
 | `product_category_override` / `product_category_override` | `CharField` | `NULL; blank allowed; length=100; default="<not set>"` | `—` |
 | `product_category_override_by` / `product_category_override_by` | `UUIDField` | `NULL; blank allowed; length=32; default="<not set>"` | `—` |
 | `product_category_override_at` / `product_category_override_at` | `DateTimeField` | `NULL; blank allowed; default="<not set>"` | `—` |
+| `name_override` / `name_override` | `CharField` | `NULL; blank allowed; length=300; default="<not set>"` | `—` |
+| `name_override_by` / `name_override_by` | `UUIDField` | `NULL; blank allowed; length=32; default="<not set>"` | `—` |
+| `name_override_at` / `name_override_at` | `DateTimeField` | `NULL; blank allowed; default="<not set>"` | `—` |
+| `field_overrides` / `field_overrides` | `JSONField` | `NOT NULL; blank allowed; default="builtins.dict (callable; not evaluated)"` | `—` |
 | `category_validation_status` / `category_validation_status` | `CharField` | `indexed; NOT NULL; length=30; default="pending"` | `—` |
 | `vendor_company_reference` / `vendor_company_reference` | `UUIDField` | `indexed; NOT NULL; length=32; default="<not set>"` | `—` |
 | `company_scope_reference` / `company_scope_reference` | `UUIDField` | `indexed; NOT NULL; length=32; default="<not set>"` | `—` |
@@ -399,6 +403,7 @@ Table: `catalog_vendor_color_mapping`. Source: [backend/apps/catalog/models.py](
 | `vendor_company_reference` / `vendor_company_reference` | `UUIDField` | `indexed; NOT NULL; length=32; default="<not set>"` | `—` |
 | `vendor_color` / `vendor_color` | `CharField` | `NOT NULL; length=100; default="<not set>"` | `—` |
 | `system_color` / `system_color` | `CharField` | `NOT NULL; length=100; default="<not set>"` | `—` |
+| `system_colors` / `system_colors` | `JSONField` | `NOT NULL; blank allowed; default="builtins.list (callable; not evaluated)"` | `—` |
 | `status` / `status` | `CharField` | `NOT NULL; length=20; default="active"` | `—` |
 | `created_at` / `created_at` | `DateTimeField` | `NOT NULL; default="django.utils.timezone.now (callable; not evaluated)"` | `—` |
 | `updated_at` / `updated_at` | `DateTimeField` | `NOT NULL; blank allowed; auto_now; default="<not set>"` | `—` |
@@ -487,3 +492,5 @@ Unique together: `[]`. Ordering: `[]`.
 - [backend/apps/catalog/migrations/0045_product_vendor_original_data.py](../../../../backend/apps/catalog/migrations/0045_product_vendor_original_data.py)
 - [backend/apps/catalog/migrations/0046_performance_indexes.py](../../../../backend/apps/catalog/migrations/0046_performance_indexes.py)
 - [backend/apps/catalog/migrations/0047_vendor_device_mapping.py](../../../../backend/apps/catalog/migrations/0047_vendor_device_mapping.py)
+- [backend/apps/catalog/migrations/0048_name_override_and_multi_color_mapping.py](../../../../backend/apps/catalog/migrations/0048_name_override_and_multi_color_mapping.py)
+- [backend/apps/catalog/migrations/0049_product_field_overrides.py](../../../../backend/apps/catalog/migrations/0049_product_field_overrides.py)

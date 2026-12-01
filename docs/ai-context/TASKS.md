@@ -1,8 +1,79 @@
 # Persistent tasks
 
-Latest completion: TASK-028 (BeQuick feasibility and development plan); TASK-027 (Telco key removal, PO approval credential check, buyer guide).
+Latest completion: TASK-029 (Balaji products held by required answers; Vendor Audit/Missing Devices client follow-ups); TASK-028 (BeQuick plan); TASK-027 (Telco key removal).
 Open follow-up: ISSUE-018 (revoke the exposed Telco key on every environment); TASK-014 (provider mappings/images and remote test diagnostics).
 TASK-002–008 record earlier discoveries. IDs are permanent.
+
+## TASK-029 — Balaji products held by required compatibility answers; client video follow-ups
+
+- Status: completed
+- State: uncommitted on main; not deployed.
+- Related features: INT-001, CAT-001, CAT-002, DEV-001, CMP-001; BR-INT-001, BR-INT-003, BR-CAT-002;
+  new BR-CAT-005, BR-CAT-006, BR-INT-004.
+- Trigger (2026-12-02): client video (Vendor Audit) plus "some speakers/headphones are not
+  synced". Live read-only diagnostic: 1,766 rows received in every run, 0 dropped by the
+  API; 1,692 products, 74 rows without a product. 71 (49 Speakers + 22 Headsets) fail
+  only on `compatible_charging_interface`: categories Speakers/Headphones mark it
+  Required, Balaji sends no charging field. 3 "Other Accessories" (CCK-RF-UV16-CMYK,
+  CCK-CT20-WH, CCK-M77-WHNY) send wholesale = MSRP, rejected by "wholesale must be lower
+  than MSRP" (models.py clean) — provider data, rule unchanged.
+- User decision (option 2): keep Required; a missing required compatibility answer no
+  longer stops import — the product is created as Draft with review, shown in Vendor
+  Audit, and an admin declares the value and activates it. Source rows that still create
+  no product must be visible in Vendor Audit with the reason.
+- Plan: (1) `validate_compatibility_values(require_answers=)`; Draft skips missing
+  required/conditional answers in serializer, clean and save; activation enforces them.
+  (2) importer adds COMPATIBILITY_ANSWER_REQUIRED, new rows become Draft; validation
+  messages kept in review_errors. (3) inventory auto status no longer moves Draft.
+  (4) Vendor Audit: "Not imported" view with reasons + retry, activate (single/bulk),
+  images compare all images, multi system colors (product + vendor color mapping),
+  editable name with override kept by sync; live search "in system" means a product.
+  (5) Device Catalog names with "+" correct "Plus" spellings in imported names.
+  (6) Missing Devices: launch date in Add dialog; creating a device in the Device Catalog
+  resolves exact-name missing rows; one-click resolve for exact catalog matches.
+- Done: all six plan items. Schema: catalog 0048 (additive: Product.name_override/_by/_at,
+  VendorColorMapping.system_colors). New endpoints: products vendor-audit-unimported,
+  vendor-audit-retry-import, bulk-activate, {pk}/audit-set-name, {pk}/audit-set-colors;
+  missing-devices resolve_catalog_matches; add_device accepts launch_date and returns
+  400 (not 500) for invalid compatibility values. Draft relaxation keeps explicit
+  category changes strict (test_category_change_requires_answers_... still passes).
+  Name/colors save through the model (clean runs) because the serializer's media gate
+  rejected any PATCH of an Active product without a ready image (also affected the old
+  "Save color"). Vendor Audit color compare now means "mapped"; images compare counts.
+  New command fix_device_spelling (dry-run default) corrects existing names.
+- Follow-up (same day, user testing on the local clone): "Retry import" failed with
+  IntegrityError catalog_one_active_run because one-row imports created a *queued* run
+  while a full sync was queued (also broke Live API Search "Sync"). One-row imports now
+  record a completed run. "Not imported" became a two-pane page: rows with search and
+  reason filter; per row a dry run of the real importer (vendor-audit-import-check,
+  rolled back, no alerts) shows each rule step (ok/info/draft/blocked) with fix fields
+  (category, launch date, MSRP/wholesale/MAP); import with corrections creates a Draft,
+  stores Product.field_overrides (migration catalog 0049) / product_category_override,
+  and later syncs keep them until "Use vendor values" (audit-clear-overrides).
+  Verification: backend 1,089 passed; followup tests 18/18; browser 19/19; tsc/eslint ok.
+  Local clone (cixci-local-copy) has 0048 and 0049 applied; dry run on real held rows
+  confirmed Speakers/Headphones → Draft, others importable, nothing kept.
+- Follow-up 2 (user request): required compatibility answers can be given at import.
+  Step 6 opens a side panel with only the category's required fields; "Import as
+  Active" runs the dry-run check with the answers and imports only if the product
+  would be Active. Answers are validated against approved values and stored as product
+  data (no override; the feed never sends them). ADMIN_CORRECTION_APPLIED is now a note,
+  not a Draft hold: status follows the real rules. Browser harness reset/until made
+  null-safe during navigation (a pre-existing flake). Browser 20/20 twice; followup
+  tests 19/19.
+- Also fixed: tests/test_media.py GCS test still mocked generate_signed_url after
+  f817e49 switched to create_resumable_upload_session.
+- Verification: backend tests+apps 1,086 passed / 0 failed (Docker image, test settings);
+  new tests/test_vendor_audit_followups.py 15/15; frontend tsc -b, eslint (changed files),
+  vite build pass; browser suite 19/19 (5 new). Missing Devices UI has no browser
+  harness: type-checked only, not clicked.
+- Not done / next: deploy needs `migrate catalog` (0048, 0049). Then Vendor Audit → 100% Sync
+  creates the 71 speakers/headsets as Draft; admin sets Charging Interface (bulk "Set
+  Compatibility Values" or per product) and activates. Run fix_device_spelling --vendor
+  <Balaji id> (dry run first). Missing Devices → "Resolve them" for names already added
+  in the Device Catalog. Tell Balaji about CCK-RF-UV16-CMYK, CCK-CT20-WH, CCK-M77-WHNY
+  (wholesale = MSRP). Plus→+ only applies where the Device Catalog name has "+"; owner
+  may confirm this generalization.
 
 ## TASK-028 — BeQuick partner integration: feasibility and development plan
 

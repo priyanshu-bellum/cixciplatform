@@ -1,6 +1,7 @@
 """Admin audit queries and mutations; canonical commands own compatibility rules."""
 import json
 from datetime import timedelta
+from decimal import Decimal
 
 from django.core.exceptions import ValidationError
 from django.utils import timezone as tz
@@ -27,7 +28,7 @@ class AuditQuerySerializer(serializers.Serializer):
     brand = serializers.UUIDField(required=False)
     product_category = serializers.CharField(required=False, allow_blank=True, max_length=200)
     search = serializers.CharField(required=False, allow_blank=True, max_length=300)
-    audit_status = serializers.ChoiceField(choices=['review','no_devices','no_image','ok','new'], required=False)
+    audit_status = serializers.ChoiceField(choices=['review','no_devices','no_image','ok','new','draft'], required=False)
     ordering = serializers.CharField(required=False, max_length=50)
 
 
@@ -65,6 +66,49 @@ class BulkCompatibilitySerializer(serializers.Serializer):
         return value
 
 
+class BulkActivateSerializer(serializers.Serializer):
+    product_ids = serializers.ListField(child=serializers.UUIDField(), min_length=1, max_length=200)
+
+
+class SetNameSerializer(serializers.Serializer):
+    name = serializers.CharField(required=False, max_length=300, trim_whitespace=True)
+    use_vendor_name = serializers.BooleanField(default=False)
+
+    def validate(self, attrs):
+        if not attrs['use_vendor_name'] and not attrs.get('name'):
+            raise serializers.ValidationError({'name': 'Enter the product name.'})
+        return attrs
+
+
+class SetColorsSerializer(serializers.Serializer):
+    system_colors = serializers.ListField(child=serializers.CharField(max_length=100), min_length=1, max_length=10)
+    apply_to_vendor_color = serializers.BooleanField(default=True)
+
+    def validate_system_colors(self, value):
+        from .models import DynamicDropdownConfig
+        approved = {row.casefold(): row for row in DynamicDropdownConfig.objects.filter(
+            field_name='system_color', status='active').values_list('value', flat=True)}
+        result, unknown = [], []
+        for color in value:
+            match = approved.get(color.strip().casefold())
+            if match is None:
+                unknown.append(color)
+            elif match not in result:
+                result.append(match)
+        if unknown:
+            raise serializers.ValidationError('Not an active system color: ' + ', '.join(unknown))
+        return result
+
+
+def is_uuid(value):
+    import uuid
+    try:
+        uuid.UUID(str(value))
+        return True
+    except (TypeError, ValueError):
+        return False
+
+
 def validated(serializer_class, data):
     serializer = serializer_class(data=data)
     serializer.is_valid(raise_exception=True)
@@ -97,6 +141,8 @@ def audit_products(params):
     if query.get('audit_status'):
         if query['audit_status'] == 'new':
             qs = qs.filter(created_at__gte=tz.now() - timedelta(days=NEW_PRODUCT_DAYS))
+        elif query['audit_status'] == 'draft':
+            qs = qs.filter(status='draft')
         else:
             qs = qs.filter(_audit_status=query['audit_status'])
     ordering = query.get('ordering', '-updated_at')
@@ -190,6 +236,19 @@ def map_product_devices(product, actor, data):
         'protected_device_ids':[str(value) for value in protected]}
 
 
+def clear_answered_issues(product):
+    """A declared answer removes its COMPATIBILITY_ANSWER_REQUIRED hold from the vendor source."""
+    cleared = 0
+    for source in VendorCatalogItem.objects.select_for_update(of=('self',)).filter(product_id=product.pk, review_required=True):
+        kept = [issue for issue in source.review_errors or [] if not (isinstance(issue, dict)
+            and issue.get('code') == 'COMPATIBILITY_ANSWER_REQUIRED' and getattr(product, issue.get('field') or '', '') not in (None, ''))]
+        if kept != (source.review_errors or []):
+            source.review_errors, source.review_required = kept, bool(kept)
+            source.save(update_fields=['review_errors', 'review_required'])
+            cleared += 1
+    return cleared
+
+
 @transaction.atomic
 def resolve_product_review(product, actor):
     # Match importer lock order (Source -> Product); do not also lock the joined
@@ -204,6 +263,266 @@ def resolve_product_review(product, actor):
     if sources:
         record_action(product,actor,'review_resolved',before=before,after={'review_required':False,'review_errors':[]})
     return len(sources)
+
+
+def unimported_sources(vendor_id, limit=500):
+    """Rows the vendor's current catalog lists that never became a Product, with the reasons."""
+    from apps.integration.catalog_import import mapped_values
+    rows = VendorCatalogItem.objects.filter(connection__vendor_company_id=vendor_id, connection__is_retired=False,
+        product__isnull=True, is_listed=True).select_related('connection').order_by('-last_seen_at', 'external_id')
+    total = rows.count()
+    result = []
+    for source in rows[:limit]:
+        payload = redact(source.payload)
+        try:
+            fields, _ = mapped_values(payload, source.connection.config)
+        except (KeyError, TypeError):
+            fields = {}
+        images = fields.get('images')
+        result.append({'id': str(source.pk), 'external_id': source.external_id,
+            'sku': str(fields.get('sku') or source.external_id), 'name': str(fields.get('name') or ''),
+            'brand': str(fields.get('brand') or ''), 'vendor_category': str(fields.get('vendor_category') or ''),
+            'image': images[0] if isinstance(images, list) and images and isinstance(images[0], str) else '',
+            'review_errors': redact(source.review_errors), 'last_seen_at': source.last_seen_at})
+    return total, result
+
+
+class ImportCorrectionsSerializer(serializers.Serializer):
+    """Admin values used instead of the feed's when a held row is imported."""
+    product_category = serializers.CharField(required=False, max_length=100)
+    launch_date = serializers.DateField(required=False)
+    msrp = serializers.DecimalField(required=False, max_digits=12, decimal_places=2, min_value=Decimal('0.01'))
+    vendor_wholesale_price_amount = serializers.DecimalField(required=False, max_digits=12, decimal_places=2, min_value=Decimal('0.01'))
+    map_price = serializers.DecimalField(required=False, max_digits=12, decimal_places=2, min_value=Decimal('0.01'))
+
+    def get_fields(self):
+        # Compatibility answers (Charging Interface, Bluetooth, ...) the admin declares at import.
+        from .compatibility_contract import COMPATIBILITY_FIELDS
+        fields = super().get_fields()
+        for name in COMPATIBILITY_FIELDS:
+            fields[name] = serializers.CharField(required=False, max_length=200)
+        return fields
+
+    def validate_product_category(self, value):
+        from .models import DynamicDropdownConfig
+        if not DynamicDropdownConfig.objects.filter(field_name='product_category', value=value, status='active').exists():
+            raise serializers.ValidationError('Choose an active CIXCI category.')
+        return value
+
+    def validate(self, attrs):
+        from django.core.exceptions import ValidationError as DjangoValidationError
+        from .compatibility_contract import COMPATIBILITY_FIELDS
+        from .compatibility_values import normalized_value, normalized_wireless, value_catalog
+        catalog = None
+        for name in COMPATIBILITY_FIELDS:
+            if name in attrs:
+                catalog = catalog or value_catalog()
+                try:
+                    attrs[name] = normalized_wireless(attrs[name], catalog) if name == 'wireless_charging_compatibility' \
+                        else normalized_value(name, attrs[name], catalog)
+                except DjangoValidationError as error:
+                    raise serializers.ValidationError({name: error.messages}) from error
+        return attrs
+
+    def to_internal_value(self, data):
+        # Blank form fields mean "use the vendor's value".
+        data = {key: value for key, value in (data or {}).items() if value not in (None, '')}
+        values = super().to_internal_value(data)
+        return {key: value.isoformat() if hasattr(value, 'isoformat') else str(value) for key, value in values.items()}
+
+
+class ImportRequestSerializer(serializers.Serializer):
+    source_id = serializers.UUIDField()
+    corrections = serializers.DictField(required=False, default=dict)
+
+    def validate_corrections(self, value):
+        serializer = ImportCorrectionsSerializer(data=value)
+        serializer.is_valid(raise_exception=True)
+        return serializer.validated_data
+
+
+# Import steps in the order the importer applies its rules; codes come from catalog_import.
+IMPORT_STEPS = [
+    ('identity', 'Vendor identity (SKU and name)', {'REQUIRED_FIELD', 'REMOTE_ID_REQUIRED', 'CONFLICTING_DUPLICATE',
+        'CONFLICTING_SKU_IDENTITY', 'OFFER_ALREADY_MANAGED', 'SKU_CHANGE_REQUIRES_REVIEW', 'REMOTE_ID_CHANGED_REQUIRES_REVIEW'}, set()),
+    ('brand', 'Brand approved for this vendor', {'BRAND_RELATIONSHIP_REQUIRED', 'BRAND_CHANGE_REQUIRES_REVIEW'}, {'brand', 'brand_reference'}),
+    ('category', 'Category mapped to an active CIXCI category', {'CATEGORY_MAPPING_REQUIRED', 'CATEGORY_MAPPING_CONFLICT'},
+        {'product_category', 'compatibility_mode', 'compatible_device_types'}),
+    ('launch_date', 'Launch date', set(), {'launch_date'}),
+    ('prices', 'Prices (MSRP, wholesale lower than MSRP, MAP)', {'MSRP_REQUIRED'},
+        {'msrp', 'vendor_wholesale_price_amount', 'map_price', 'sale_price'}),
+    ('compatibility', 'Compatibility answers and devices', {'COMPATIBILITY_ANSWER_REQUIRED', 'COMPATIBILITY_REVIEW_REQUIRED',
+        'MISSING_DEVICE_REVIEW'}, set()),
+    ('images', 'Images', {'MEDIA_REVIEW_REQUIRED'}, set()),
+]
+BLOCKING_CODES = {'REQUIRED_FIELD', 'REMOTE_ID_REQUIRED', 'CONFLICTING_DUPLICATE', 'CONFLICTING_SKU_IDENTITY', 'OFFER_ALREADY_MANAGED',
+    'SKU_CHANGE_REQUIRES_REVIEW', 'BRAND_CHANGE_REQUIRES_REVIEW', 'CATEGORY_MAPPING_CONFLICT', 'PRODUCT_VALIDATION_REQUIRED'}
+INFO_CODES = {'MEDIA_REVIEW_REQUIRED', 'SENSITIVE_DATA_REMOVED', 'SEO_PRODUCT_FACT_CONFLICT', 'MISSING_DEVICE_REVIEW', 'ADMIN_CORRECTION_APPLIED'}
+STEP_HELP = {
+    'identity': 'Only the vendor can fix its SKU or identity; ask them to correct the feed.',
+    'brand': 'Approve the brand for this vendor in its integration settings, then check again.',
+    'category': 'Choose the CIXCI category for this product, or map the vendor category in Category Governance.',
+    'launch_date': 'Enter the launch date the vendor feed is missing.',
+    'prices': 'Enter correct prices. Vendor wholesale must be lower than MSRP.',
+    'compatibility': 'Answer them now to import the product as Active, or import it as a Draft and answer later.',
+    'images': 'Images are downloaded after the product is created.',
+}
+
+
+def _import_steps(errors, created):
+    """Each importer rule with its outcome: ok, info, draft (imports but waits) or blocked."""
+    remaining = [issue for issue in errors if isinstance(issue, dict)]
+    steps = []
+    for key, label, codes, fields in IMPORT_STEPS:
+        mine = [issue for issue in remaining if issue.get('code') in codes
+                or (issue.get('code') == 'PRODUCT_VALIDATION_REQUIRED' and issue.get('field') in fields)]
+        remaining = [issue for issue in remaining if issue not in mine]
+        steps.append((key, label, mine))
+    other = [issue for issue in remaining if issue.get('code') not in INFO_CODES]
+    steps.append(('other', 'Other product checks', other))
+    result = []
+    for key, label, issues in steps:
+        severities = {'blocked' if issue.get('code') in BLOCKING_CODES and not created else
+                      'info' if issue.get('code') in INFO_CODES else 'draft' for issue in issues}
+        status = next((level for level in ('blocked', 'draft', 'info') if level in severities), 'ok')
+        result.append({'key': key, 'label': label, 'status': status, 'issues': redact(issues),
+                       'help': STEP_HELP.get(key, '') if status != 'ok' else ''})
+    return result
+
+
+def import_check(source, actor, corrections=None):
+    """Dry run of the real importer on the saved row (optionally with corrections); nothing is kept."""
+    from apps.integration.catalog_import import ingest_rows, mapped_values
+    from apps.integration.models import VendorCatalogSyncRun
+    from .models import DynamicDropdownConfig
+    from .services import defer_buyer_projection_refresh
+    with transaction.atomic(), defer_buyer_projection_refresh():
+        run = VendorCatalogSyncRun.objects.create(connection=source.connection, requested_by=actor, status='completed',
+            trigger='import_check', config_version=source.connection.config_version, started_at=tz.now(), completed_at=tz.now())
+        ingest_rows(source.connection, run, [source.payload], actor,
+                    corrections={source.external_id: corrections} if corrections else None, notify=False)
+        after = VendorCatalogItem.objects.select_related('product').get(pk=source.pk)
+        created = after.product_id is not None
+        product_status = after.product.status if created else None
+        errors = list(after.review_errors or [])
+        transaction.set_rollback(True)
+    try:
+        fields, _ = mapped_values(redact(source.payload), source.connection.config)
+    except (KeyError, TypeError):
+        fields = {}
+    images = fields.get('images')
+    vendor = {key: (str(fields[key]) if fields.get(key) is not None else None) for key in
+              ('sku', 'name', 'brand', 'vendor_category', 'msrp', 'vendor_wholesale_price_amount', 'map_price', 'launch_date', 'inventory_level', 'color')}
+    for key in ('msrp', 'vendor_wholesale_price_amount', 'map_price'):
+        try:
+            vendor[key] = f"{Decimal(vendor[key]):.2f}" if vendor[key] is not None else None
+        except (ArithmeticError, ValueError):
+            pass
+    vendor['image_count'] = len(images) if isinstance(images, list) else 0
+    vendor['image'] = images[0] if isinstance(images, list) and images and isinstance(images[0], str) else ''
+    return {'source_id': str(source.pk), 'would_create': created, 'status_after_import': product_status,
+            'steps': _import_steps(errors, created), 'vendor_values': vendor,
+            'categories': list(DynamicDropdownConfig.objects.filter(field_name='product_category', status='active')
+                               .order_by('value').values_list('value', flat=True))}
+
+
+@transaction.atomic
+def import_source(source, actor, corrections=None):
+    """Import one held row with the normal rules; admin corrections are kept for later syncs."""
+    from apps.integration.catalog_import import CORRECTABLE_FIELDS
+    corrections = corrections or {}
+    result = sync_single_product(source.connection, source.payload, actor, corrections={source.external_id: corrections} if corrections else None,
+                                 trigger='audit_import')
+    source.refresh_from_db(fields=['product', 'review_errors', 'review_required'])
+    product = source.product
+    if product is not None and corrections:
+        updates = {'field_overrides': {**(product.field_overrides or {}),
+                                       **{key: value for key, value in corrections.items() if key in CORRECTABLE_FIELDS}}}
+        if corrections.get('product_category'):
+            updates.update(product_category_override=corrections['product_category'], product_category_override_by=actor.pk,
+                           product_category_override_at=tz.now())
+        Product.objects.filter(pk=product.pk).update(**updates)
+        product.refresh_from_db()
+    if product is not None:
+        record_action(product, actor, 'imported_from_audit', corrections=corrections, source_id=str(source.pk),
+                      review_errors=source.review_errors)
+    return {**result, 'product_id': str(product.pk) if product else None, 'status': product.status if product else None,
+            'review_errors': redact(source.review_errors)}
+
+
+def clear_field_overrides(product, actor):
+    """Go back to the vendor feed's values; the next sync applies them."""
+    before = dict(product.field_overrides or {})
+    Product.objects.filter(pk=product.pk).update(field_overrides={})
+    record_action(product, actor, 'overrides_cleared', before=before, after={})
+    return before
+
+
+def vendor_name_for(product):
+    """The feed's name for a product, spelled and cleaned the way the importer does."""
+    from apps.devices.models import Device
+    from apps.integration.catalog_import import mapped_values
+    from .normalization import canonical_device_spelling, normalize_name, plus_spelling_patterns
+    source = VendorCatalogItem.objects.filter(product_id=product.pk,
+        connection__vendor_company_id=product.vendor_company_reference).select_related('connection').first()
+    if source is None:
+        return None
+    try:
+        fields, _ = mapped_values(source.payload, source.connection.config)
+    except (KeyError, TypeError):
+        return None
+    name = fields.get('name')
+    if not isinstance(name, str) or not name.strip():
+        return None
+    patterns = plus_spelling_patterns(Device.objects.filter(name__contains='+').values_list('name', flat=True))
+    return normalize_name(canonical_device_spelling(name, patterns), product.brand or '')[0] or None
+
+
+@transaction.atomic
+def set_product_name(product, actor, data):
+    """Save an admin-corrected name that later syncs keep, or go back to the feed's name.
+
+    The model save runs the same normalization and validation as any edit; it is
+    not a status change, so the activation media gate does not apply.
+    """
+    product = Product.objects.select_for_update().get(pk=product.pk)
+    before = {'name': product.name, 'name_override': product.name_override}
+    name = vendor_name_for(product) if data['use_vendor_name'] else data['name']
+    if name and name != product.name:
+        product.name = name
+        product.save(actor_id=actor.pk)
+    override = None if data['use_vendor_name'] else product.name
+    Product.objects.filter(pk=product.pk).update(name_override=override,
+        name_override_by=None if override is None else actor.pk, name_override_at=None if override is None else tz.now())
+    product.refresh_from_db()
+    record_action(product, actor, 'name_set', before=before, after={'name': product.name, 'name_override': product.name_override})
+    return product
+
+
+@transaction.atomic
+def set_product_colors(product, actor, data):
+    """System colors for one product; optionally the vendor color mapping that later syncs use."""
+    from .mapping_api import apply_color_mapping_to_products
+    from .models import VendorColorMapping
+    colors = data['system_colors']
+    product = Product.objects.select_for_update().get(pk=product.pk)
+    before = {'system_color': product.system_color, 'system_colors': product.system_colors}
+    product.system_color, product.system_colors = colors[0], colors
+    product.save(actor_id=actor.pk)
+    mapped = 0
+    vendor_color = (product.color or '').strip()
+    if data['apply_to_vendor_color'] and vendor_color:
+        mapping = VendorColorMapping.objects.select_for_update().filter(
+            vendor_company_reference=product.vendor_company_reference, vendor_color__iexact=vendor_color).first()
+        if mapping is None:
+            mapping = VendorColorMapping(vendor_company_reference=product.vendor_company_reference,
+                vendor_color=vendor_color, created_by=actor.pk)
+        mapping.system_color, mapping.system_colors, mapping.status = colors[0], colors, 'active'
+        mapping.save()
+        mapped = apply_color_mapping_to_products(mapping)
+    record_action(product, actor, 'colors_set', before=before, after={'system_colors': colors},
+        vendor_color=vendor_color, mapping_applied=bool(data['apply_to_vendor_color'] and vendor_color), products_updated=mapped)
+    return {'status': 'ok', 'system_colors': colors, 'products_updated': mapped}
 
 
 def live_api_search(connection, query, actor):
@@ -236,9 +555,12 @@ def live_api_search(connection, query, actor):
     existing_skus = set(Product.objects.filter(
         vendor_company_reference=connection.vendor_company_id
     ).values_list('sku', flat=True))
+    # A saved source row without a Product is not "in the system".
     existing_sources = set(VendorCatalogItem.objects.filter(
-        connection=connection
+        connection=connection, product__isnull=False
     ).values_list('external_id', flat=True))
+    held_sources = {row.external_id: row.review_errors for row in VendorCatalogItem.objects.filter(
+        connection=connection, product__isnull=True).only('external_id', 'review_errors')}
 
     for item in items[:25]:
         safe = redact(item, secrets)
@@ -253,26 +575,28 @@ def live_api_search(connection, query, actor):
             'brand': str(fields.get('brand', '')),
             'category': str(fields.get('vendor_category', '')),
             'in_system': in_system,
+            'not_imported_reasons': [] if in_system else redact(held_sources.get(ext_id, [])),
             'payload': safe,
         })
     return {'results': results, 'query': query, 'total_returned': len(items)}
 
 
-def sync_single_product(connection, payload, actor):
+def sync_single_product(connection, payload, actor, corrections=None, trigger='live_search'):
     from apps.integration.catalog_import import ingest_rows
     from apps.integration.models import VendorCatalogSyncRun
 
+    # A one-row import is not a paged sync: it is recorded as completed from the
+    # start, so it never collides with a queued/running sync of the connection.
+    now = tz.now()
     run = VendorCatalogSyncRun.objects.create(
-        connection=connection, requested_by=actor,
-        trigger='live_search', config_version=connection.config_version)
+        connection=connection, requested_by=actor, status='completed', started_at=now,
+        trigger=trigger, config_version=connection.config_version)
     from apps.catalog.services import defer_buyer_projection_refresh
-    with defer_buyer_projection_refresh():
-        counts, deferred = ingest_rows(connection, run, [payload], actor)
+    with transaction.atomic(), defer_buyer_projection_refresh():
+        counts, deferred = ingest_rows(connection, run, [payload], actor, corrections=corrections)
     run.rows_seen = 1
     for name, value in counts.items():
         setattr(run, name, value)
-    run.status = 'completed'
-    from django.utils import timezone as tz
     run.completed_at = tz.now()
     run.save()
     if deferred:

@@ -36,12 +36,12 @@ class TestMediaUploadSession:
     @override_settings(USE_GCS=True, GS_BUCKET_NAME="my-gcs-test-bucket")
     @patch("apps.shared_api.get_gcs_client")
     def test_request_upload_gcs_signed_url(self, mock_get_gcs_client, buyer_client, buyer_user):
-        """When USE_GCS is True, generate real GCS signed PUT URLs."""
+        """When USE_GCS is True, the upload URL is a GCS resumable upload session (no signBlob permission needed)."""
         # Setup mocks
         mock_client = MagicMock()
         mock_bucket = MagicMock()
         mock_blob = MagicMock()
-        mock_blob.generate_signed_url.return_value = "https://storage.googleapis.com/my-gcs-test-bucket/signed-put-url"
+        mock_blob.create_resumable_upload_session.return_value = "https://storage.googleapis.com/my-gcs-test-bucket/signed-put-url"
         
         mock_client.bucket.return_value = mock_bucket
         mock_bucket.blob.return_value = mock_blob
@@ -60,15 +60,13 @@ class TestMediaUploadSession:
         data = response.data
         
         assert data["presigned_url"] == "https://storage.googleapis.com/my-gcs-test-bucket/signed-put-url"
-        
+
         asset = MediaAsset.objects.get(id=data["id"])
         assert asset.storage_provider == "gcs"
         assert asset.storage_key.endswith("avatar.jpg")
         
         mock_client.bucket.assert_called_once_with("my-gcs-test-bucket")
-        mock_blob.generate_signed_url.assert_called_once()
+        mock_blob.create_resumable_upload_session.assert_called_once()
+        mock_blob.generate_signed_url.assert_not_called()
         
-        # Verify method was PUT
-        kwargs = mock_blob.generate_signed_url.call_args[1]
-        assert kwargs["method"] == "PUT"
-        assert kwargs["content_type"] == "image/jpeg"
+        assert mock_blob.create_resumable_upload_session.call_args.kwargs["content_type"] == "image/jpeg"

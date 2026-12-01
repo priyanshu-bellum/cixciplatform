@@ -4,6 +4,21 @@ Historical implementation changes belong in Git history and existing release gui
 they are not reconstructed as newly verified facts here. Add meaningful entries
 chronologically with task, reason, files/features/contracts, verification and risk.
 
+## 2026-12-02 — TASK-029 — Required answers hold products in Draft; Vendor Audit follow-ups
+
+- Reason: live diagnostic showed 71 Balaji speakers/headsets never imported because
+  Speakers/Headphones require Charging Interface and the feed has none; client video
+  asked for launch date in Missing Devices, auto-removal when the device is added in the
+  Device Catalog, all images in the audit comparison, several system colors per vendor
+  color and an editable name ("Plus" → "+"). User chose option 2 (Draft + review).
+- Files: catalog/{api,compatibility_values,mapping_api,missing_devices,models,normalization,
+  vendor_audit}.py, migration 0048, management fix_device_spelling (new), normalize_vendor_products;
+  devices/views.py; integration/catalog_import.py; frontend VendorAuditTab, vendorAuditData,
+  MissingDevicesTab, VendorCatalogConsole; browser harness and tests.
+- Rules: BR-CAT-005, BR-CAT-006, BR-INT-004 (new). Features: CAT-002 updated.
+- Verification: see VERIFICATION.md TASK-029. Risk: draft products no longer need required
+  answers until activation; inventory no longer changes Draft status.
+
 ## 2026-11-21 — TASK-015 — Phase 1 vendor onboarding
 
 - Reason: explicit Vendor Product Audit specification; new distributor fallback

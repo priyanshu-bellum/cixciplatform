@@ -29,6 +29,16 @@ _NULLABLE_TEXT_FIELDS = frozenset({
 
 logger = logging.getLogger(__name__)
 
+
+def first_message(detail):
+    """The first readable validation message from a DRF/Django error value."""
+    while isinstance(detail, (list, tuple)) and detail:
+        detail = detail[0]
+    if isinstance(detail, dict):
+        return first_message(next(iter(detail.values()), ""))
+    return str(detail or "")[:300]
+
+
 def canonical_evidence(product):
     if product is None:
         return None
@@ -105,8 +115,17 @@ def row_identity(payload, config, fields=None):
     return "unresolved:" + digest
 
 
-def ingest_rows(connection, run, items, actor):
-    """Call inside the leased page transaction; all lookups are bounded to this page."""
+CORRECTABLE_FIELDS = ("launch_date", "msrp", "vendor_wholesale_price_amount", "map_price")
+
+
+def ingest_rows(connection, run, items, actor, *, corrections=None, notify=True):
+    """Call inside the leased page transaction; all lookups are bounded to this page.
+
+    ``corrections`` ({row identifier: {field: value}}) are admin values used in place of
+    the feed's for that import; ``product_category`` and CORRECTABLE_FIELDS only. A
+    product's saved ``field_overrides`` are applied the same way on every sync.
+    ``notify=False`` (dry run) skips dashboard alerts and their live broadcast.
+    """
     credential = decrypt_credentials(connection) if connection.encrypted_credentials else {}
     secrets = [str(value) for value in credential.values() if value]
     payloads = [redact(item, secrets) for item in items]
@@ -153,12 +172,15 @@ def ingest_rows(connection, run, items, actor):
         configured_categories.setdefault(raw.strip().casefold(), set()).add(canonical)
     # Color mapping: vendor color → system color
     color_mappings = {}
-    for vc, sc in VendorColorMapping.objects.filter(
+    for mapping in VendorColorMapping.objects.filter(
         vendor_company_reference=connection.vendor_company_id, status='active'
-    ).values_list('vendor_color', 'system_color').iterator():
-        color_mappings[vc.strip().casefold()] = sc
+    ).only('vendor_color', 'system_color', 'system_colors').iterator():
+        color_mappings[mapping.vendor_color.strip().casefold()] = mapping.colors()
 
     counts = {"created_count": 0, "updated_count": 0, "unchanged_count": 0, "review_count": 0, "error_count": 0}
+    from apps.devices.models import Device
+    from apps.catalog.normalization import plus_spelling_patterns
+    plus_patterns = plus_spelling_patterns(Device.objects.filter(name__contains="+").values_list("name", flat=True))
     device_resolver = CatalogDeviceResolver(connection.config, connection.vendor_company_id)
     # name → products that declared it; stored for the Missing Devices panel.
     missing_products = {}
@@ -183,6 +205,17 @@ def ingest_rows(connection, run, items, actor):
         old_review = (source.review_required, deepcopy(source.review_errors)) if source else None
         category, category_errors = resolved_category(fields.get('vendor_category'), cached_product or products.get(safe_sku),
             configured_categories, approved_categories, connection.config.get('default_category'))
+        known = cached_product or products.get(safe_sku)
+        row_corrections = (corrections or {}).get(identifier) or {}
+        applied = {key: value for key, value in (getattr(known, 'field_overrides', None) or {}).items() if key in CORRECTABLE_FIELDS}
+        applied.update({key: value for key, value in row_corrections.items() if key in CORRECTABLE_FIELDS})
+        # Compatibility answers an admin declares at import; the feed never sends them,
+        # so later syncs leave them alone without an override.
+        applied.update({key: value for key, value in row_corrections.items() if key in COMPATIBILITY_FIELDS})
+        if applied:
+            fields = {**fields, **applied}
+        if row_corrections.get('product_category'):
+            category, category_errors = row_corrections['product_category'], []
         if (run.trigger != 'review' and source and source.source_hash == digest and not source.review_required
                 and source.applied_config_version == connection.config_version
                 and safe_sku not in conflicting_skus and identifier not in duplicates
@@ -215,6 +248,12 @@ def ingest_rows(connection, run, items, actor):
                 product = None
         if product and fields.get("sku") != product.sku:
             errors.append({"code": "SKU_CHANGE_REQUIRES_REVIEW", "field": "sku"})
+        if row_corrections and product is None:
+            # A note only: the product's status follows the real rule outcomes.
+            for key, value in row_corrections.items():
+                if key in CORRECTABLE_FIELDS or key == 'product_category':
+                    errors.append({"code": "ADMIN_CORRECTION_APPLIED", "field": key,
+                        "message": f"Admin set {key.replace('_', ' ')} to {value} instead of the vendor's value."})
         incoming_brand = fields.get('brand')
         incoming_brand_id = links.get(' '.join(str(incoming_brand or '').split()).casefold())
         if (product and incoming_brand not in (None, '', product.brand)
@@ -242,8 +281,9 @@ def ingest_rows(connection, run, items, actor):
             if attrs.get(k)
         }
         # Run normalization on import data — deterministic rules (§5-§10)
-        from apps.catalog.normalization import normalize_product
+        from apps.catalog.normalization import normalize_product, canonical_device_spelling
         if isinstance(attrs.get("name"), str) and attrs["name"].strip():
+            attrs["name"] = canonical_device_spelling(attrs["name"], plus_patterns)
             norm = normalize_product(
                 name=attrs.get("name", ""),
                 brand=attrs.get("brand", product.brand if product else "") or "",
@@ -265,6 +305,9 @@ def ingest_rows(connection, run, items, actor):
             # §6: short_description is vendor pass-through only — never auto-generate
             for w in norm.warnings:
                 errors.append({"code": w.get("code", "NORMALIZATION_WARNING"), "field": w.get("field", "normalization")})
+        if product and product.name_override:
+            # An admin-corrected name wins over the feed on every later sync.
+            attrs["name"] = product.name_override
         config = categories.get(category)
         if not config:
             errors.append({"code": "CATEGORY_MAPPING_REQUIRED", "field": "product_category"})
@@ -353,6 +396,15 @@ def ingest_rows(connection, run, items, actor):
                         _dn = _dn.strip()
                         if _dn and _dn.casefold() != 'universal':
                             missing_device_names.add(_dn)
+        if config and (product is None or product.status == "draft"):
+            # A required answer the vendor does not send holds the product in
+            # Draft for an admin to declare; it does not stop the import.
+            from apps.catalog.compatibility_values import missing_required_answers
+            current = {field: attrs[field] if field in attrs else (getattr(product, field, "") if product else "")
+                       for field in COMPATIBILITY_FIELDS}
+            for field in missing_required_answers(current, config.compatibility_rules, config.accessory_fields):
+                errors.append({"code": "COMPATIBILITY_ANSWER_REQUIRED", "field": field,
+                    "message": f"Category {category} requires {field.replace('_', ' ')}; the vendor feed does not supply it."})
         attrs.update(vendor_company_reference=connection.vendor_company_id)
         if not product:
             # A new offer goes live only when nothing about it still needs review
@@ -360,7 +412,7 @@ def ingest_rows(connection, run, items, actor):
             # active product with open review errors would never receive later
             # price or stock updates. Media and device-mapping notes do not block.
             needs_review = {error["code"] for error in errors} - {"MEDIA_REVIEW_REQUIRED", "SENSITIVE_DATA_REMOVED",
-                "SEO_PRODUCT_FACT_CONFLICT", "MISSING_DEVICE_REVIEW", "COMPATIBILITY_REVIEW_REQUIRED"}
+                "SEO_PRODUCT_FACT_CONFLICT", "MISSING_DEVICE_REVIEW", "COMPATIBILITY_REVIEW_REQUIRED", "ADMIN_CORRECTION_APPLIED"}
             attrs.update(company_scope_reference=connection.vendor_company_id, product_type="accessory",
                 status="draft" if needs_review else "active", selling_status="not_for_sale" if needs_review else "for_sale")
         # Vendor APIs return null for absent text fields; DRF CharFields reject None.
@@ -372,19 +424,20 @@ def ingest_rows(connection, run, items, actor):
             # Canonical Product validation requires Launch Date for every new
             # offer. Record missing setup without repeatedly constructing the
             # full serializer/model workflow for a known-uncreatable source row.
-            errors.append({'code': 'PRODUCT_VALIDATION_REQUIRED', 'field': 'launch_date'})
+            errors.append({'code': 'PRODUCT_VALIDATION_REQUIRED', 'field': 'launch_date',
+                'message': 'The vendor feed has no launch date; a new product needs one.'})
         else:
             serializer = ProductDetailSerializer(product, data=attrs, partial=bool(product), context={
                 'request': SimpleNamespace(user=actor), 'update_source': 'Vendor API Sync', 'source_run_reference': run.pk})
             valid = serializer.is_valid()
             if not valid:
-                for field in serializer.errors:
-                    errors.append({"code": "PRODUCT_VALIDATION_REQUIRED", "field": field})
+                for field, detail in serializer.errors.items():
+                    errors.append({"code": "PRODUCT_VALIDATION_REQUIRED", "field": field, "message": first_message(detail)})
         canonical = product
         new_product = False
         identity_fatal = {"OFFER_ALREADY_MANAGED", "REQUIRED_FIELD", "REMOTE_ID_REQUIRED", "CONFLICTING_DUPLICATE", "CONFLICTING_SKU_IDENTITY", "SKU_CHANGE_REQUIRES_REVIEW", "BRAND_CHANGE_REQUIRES_REVIEW", "CATEGORY_MAPPING_CONFLICT"}
         compat_fatal = {"COMPATIBILITY_REVIEW_REQUIRED"}
-        informational = {"MEDIA_REVIEW_REQUIRED", "SENSITIVE_DATA_REMOVED", "SEO_PRODUCT_FACT_CONFLICT", "MISSING_DEVICE_REVIEW"}
+        informational = {"MEDIA_REVIEW_REQUIRED", "SENSITIVE_DATA_REMOVED", "SEO_PRODUCT_FACT_CONFLICT", "MISSING_DEVICE_REVIEW", "ADMIN_CORRECTION_APPLIED"}
         error_codes = {error["code"] for error in errors}
         fatal = bool(error_codes & identity_fatal)
         compat_only = not fatal and bool(error_codes & compat_fatal)
@@ -414,7 +467,8 @@ def ingest_rows(connection, run, items, actor):
             except (ValidationError, APIValidationError) as error:
                 details = getattr(error, 'message_dict', getattr(error, 'detail', {}))
                 for field in details if isinstance(details, dict) else ['product']:
-                    errors.append({'code': 'PRODUCT_VALIDATION_REQUIRED', 'field': field})
+                    errors.append({'code': 'PRODUCT_VALIDATION_REQUIRED', 'field': field,
+                        'message': first_message(details[field] if isinstance(details, dict) else details)})
                 # Keep durable review evidence even when model-level validation
                 # rejects a row; one bad source must not roll back the whole page.
                 canonical = Product.objects.get(pk=product.pk) if product else None
@@ -467,7 +521,8 @@ def ingest_rows(connection, run, items, actor):
         record_missing(connection.vendor_company_id, missing_products)
 
     # Emit dashboard notifications for unresolved colors, categories, missing devices
-    _emit_import_notifications(connection, unresolved_colors, unresolved_categories, missing_device_names)
+    if notify:
+        _emit_import_notifications(connection, unresolved_colors, unresolved_categories, missing_device_names)
 
     return counts, deferred_images
 

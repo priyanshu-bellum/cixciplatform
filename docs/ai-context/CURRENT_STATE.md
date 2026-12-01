@@ -2,6 +2,15 @@
 
 Active task: TASK-019 — in_progress.
 
+TASK-029 (2026-12-02, completed, uncommitted on main, not deployed): Balaji API is
+complete (1,766 rows, 0 dropped); 71 speakers/headsets were held by a Required Charging
+Interface the feed lacks. Required answers now gate activation, not import (Draft +
+review, BR-CAT-005). Vendor Audit gains Not imported view, Draft activation, name
+override, multi-color mapping, all-image compare; Missing Devices gains launch date and
+exact-name auto-resolve (BR-INT-004). Not imported rows get a step-by-step dry-run
+import check and import with admin corrections (field_overrides). Needs catalog
+migrations 0048 and 0049 before deploy; both applied on the local clone only.
+
 TASK-027 and TASK-028 (2026-11-29, completed, uncommitted on main): BeQuick
 feasibility and plan (docs/bequick-integration-development-plan.md, nothing
 implemented); Telco mock storefront page removed (it embedded an API key); PO

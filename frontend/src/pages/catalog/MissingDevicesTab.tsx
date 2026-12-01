@@ -17,15 +17,18 @@ import api from '../../lib/apiClient'
 import { formatDate } from '../../lib/formatters'
 import { useDebouncedValue } from '../../hooks/useDebouncedValue'
 import CompatibilityFields from '../../components/CompatibilityFields'
+import { COMPATIBILITY_LABELS, normalizedRules } from '../../hooks/useCompatibilityOptions'
 
 type Status = 'missing' | 'mapped' | 'dismissed'
 interface Option { id: string; name: string }
-interface DeviceTypeOption { id: string; code: string; name: string; compatibility_rules?: Record<string, any> }
+interface DeviceTypeOption { id: string; code: string; name: string; compatibility_rules?: Record<string, { mode?: string }> }
 interface MissingDevice {
   id: string; vendor_device_name: string; status: Status; vendor_company_id: string; vendor_name: string
   product_count: number; first_seen_at: string; last_seen_at: string; resolved_at: string | null
   device: { id: string; name: string; device_type: string } | null
   suggested_manufacturer?: Option | null; suggested_device_type?: string; similar_devices?: Option[]
+  // Exactly one Device Catalog device already has this name
+  already_exists?: Option | false
 }
 interface Listing {
   devices: MissingDevice[]; total: number; counts: Record<Status, number>; affected_products: number
@@ -62,6 +65,7 @@ export default function MissingDevicesTab() {
   const [linking, setLinking] = useState<{ row: MissingDevice; device?: Option } | null>(null)
   const [outcome, setOutcome] = useState<Outcome | null>(null)
   const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
   const debounced = useDebouncedValue(search, 300)
   const listing = useQuery({ queryKey: ['missing-devices', status, debounced], refetchInterval: 120000, placeholderData: previous => previous,
     queryFn: async () => (await api.get<Listing>(BASE, { params: { status, search: debounced || undefined } })).data })
@@ -79,13 +83,23 @@ export default function MissingDevicesTab() {
     },
     onError: failure_ => setError(failure(failure_)),
   })
+  const resolveExact = useMutation({
+    mutationFn: async () => (await api.post<{ resolved: number; products_matched: number }>(BASE + 'resolve_catalog_matches/', {})).data,
+    onSuccess: data => {
+      setError('')
+      setNotice(`${data.resolved} name${data.resolved === 1 ? '' : 's'} resolved to existing catalog devices; ${data.products_matched} product${data.products_matched === 1 ? '' : 's'} mapped.`)
+      void refresh()
+    },
+    onError: failure_ => setError(failure(failure_)),
+  })
 
   if (listing.isLoading) return <Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}><CircularProgress /></Box>
   if (listing.error || !listing.data) return <Alert severity="error">{failure(listing.error)}</Alert>
   const data = listing.data
   const vendors = [...new Map(data.devices.map(row => [row.vendor_company_id, row.vendor_name || 'Vendor'])).entries()]
   const rows = data.devices.filter(row => !vendor || row.vendor_company_id === vendor)
-  const busy = act.isPending
+  const busy = act.isPending || resolveExact.isPending
+  const exactMatches = status === 'missing' ? data.devices.filter(row => row.already_exists).length : 0
   const tile = (label: string, value: number, color: string, hint: string) => <Paper variant="outlined" sx={{ p: 1.5, borderRadius: 2 }}>
     <Typography sx={{ fontSize: 24, fontWeight: 700, color, lineHeight: 1.1 }}>{value}</Typography>
     <Typography sx={{ fontSize: 13, fontWeight: 600 }}>{label}</Typography>
@@ -117,6 +131,13 @@ export default function MissingDevicesTab() {
         <b>{item.products} product{item.products === 1 ? '' : 's'} not mapped:</b> {item.reason}</Typography>)}
     </Alert>}
     {error && !adding && !linking && <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError('')}>{error}</Alert>}
+    {notice && <Alert severity="success" sx={{ mb: 2 }} onClose={() => setNotice('')}>{notice}</Alert>}
+    {exactMatches > 0 && <Alert severity="info" sx={{ mb: 2 }} data-testid="missing-device-exact"
+      action={<Button color="inherit" size="small" disabled={busy} onClick={() => resolveExact.mutate()}>
+        {resolveExact.isPending ? 'Resolving…' : 'Resolve them'}</Button>}>
+      {exactMatches} name{exactMatches === 1 ? ' is' : 's are'} already in the Device Catalog with exactly the same name (added there after the vendor sync).
+      Resolving maps their products and removes them from this list. New devices added in the Device Catalog do this automatically.
+    </Alert>}
 
     <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5} sx={{ mb: 2, alignItems: { md: 'center' } }}>
       <ToggleButtonGroup size="small" exclusive value={status} onChange={(_, value) => { if (value) { setStatus(value); setExpanded(null); setVendor('') } }}>
@@ -152,6 +173,8 @@ export default function MissingDevicesTab() {
             </TableCell>
             <TableCell>
               {status === 'missing' && <Stack spacing={.5}>
+                {row.already_exists && <Chip size="small" color="success" icon={<LinkIcon />} label={`In catalog: ${row.already_exists.name}`}
+                  disabled={busy} onClick={() => { setError(''); setLinking({ row, device: row.already_exists || undefined }) }} sx={{ alignSelf: 'flex-start' }} />}
                 <Stack direction="row" spacing={.75} sx={{ alignItems: 'center' }}>
                   {typeIcon(row.suggested_device_type)}
                   <Typography variant="body2">{data.device_types.find(type => type.code === row.suggested_device_type)?.name || 'Choose a type'}
@@ -220,10 +243,16 @@ function AddDeviceDialog({ row, listing, busy, error, onClose, onSubmit }: { row
   const [name, setName] = useState(withoutManufacturer(row.vendor_device_name, row.suggested_manufacturer?.name))
   const [type, setType] = useState(listing.device_types.some(item => item.code === row.suggested_device_type) ? row.suggested_device_type! : '')
   const [compat, setCompat] = useState<Record<string, string>>({})
+  const [launchDate, setLaunchDate] = useState('')
   const existing = typeof manufacturer === 'string' ? listing.manufacturers.find(item => item.name.toLowerCase() === manufacturerName.toLowerCase()) : manufacturer
   const selectedType = listing.device_types.find(item => item.code === type)
   const typeName = selectedType?.name
-  const ready = !!manufacturerName && !!name.trim() && !!type
+  // Same entry rules as Device Catalog's Add New Device: the type's Required fields need an answer.
+  const rules = normalizedRules(selectedType?.compatibility_rules || {})
+  const missingAnswers = Object.keys(COMPATIBILITY_LABELS).filter(field => rules[field]?.mode === 'required' && !compat[field]
+    && !(field === 'memory_capacity' && (!compat.storage_expansion_compatibility || compat.storage_expansion_compatibility === 'Not Compatible'))
+    && !(field === 'wireless_charging_compatibility' && type === 'tablet'))
+  const ready = !!manufacturerName && !!name.trim() && !!type && !!launchDate && !missingAnswers.length
   return <Dialog open onClose={busy ? undefined : onClose} maxWidth="sm" fullWidth>
     <DialogTitle>Add device to the catalog</DialogTitle>
     <DialogContent>
@@ -246,10 +275,14 @@ function AddDeviceDialog({ row, listing, busy, error, onClose, onSubmit }: { row
           {listing.device_types.map(item => <MenuItem key={item.code} value={item.code}>
             <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>{typeIcon(item.code)}<span>{item.name}</span></Stack></MenuItem>)}
         </TextField>
+        <TextField label="Launch Date" type="date" value={launchDate} required disabled={busy} onChange={event => setLaunchDate(event.target.value)}
+          slotProps={{ inputLabel: { shrink: true } }} helperText="Devices are listed in launch order; a future date keeps the device inactive until then." />
         {selectedType?.compatibility_rules && Object.keys(selectedType.compatibility_rules).length > 0 && (
           <CompatibilityFields values={compat} onChange={(field, value) => setCompat(prev => ({ ...prev, [field]: value }))}
             rules={selectedType.compatibility_rules} deviceType={selectedType.code} />
         )}
+        {!!type && missingAnswers.length > 0 && <Typography variant="caption" color="warning.main">
+          Required for {typeName}: {missingAnswers.map(field => COMPATIBILITY_LABELS[field]).join(', ')}</Typography>}
         {ready && <Typography variant="body2" color="text.secondary">Will be saved as <b>{manufacturerName} {name.trim()}</b> · {typeName}</Typography>}
       </Stack>
     </DialogContent>
@@ -258,7 +291,7 @@ function AddDeviceDialog({ row, listing, busy, error, onClose, onSubmit }: { row
       <Button variant="contained" disabled={busy || !ready} startIcon={busy ? <CircularProgress size={16} /> : <AddIcon />}
         onClick={() => {
           const compatValues = Object.fromEntries(Object.entries(compat).filter(([, v]) => v))
-          onSubmit({ device_name: name.trim(), device_type_code: type,
+          onSubmit({ device_name: name.trim(), device_type_code: type, launch_date: launchDate,
             ...(existing ? { manufacturer_id: existing.id } : { manufacturer_name: manufacturerName }), ...compatValues })
         }}>
         {busy ? 'Adding…' : 'Add device and map products'}</Button>

@@ -234,17 +234,18 @@ export default function VendorCatalogConsole({ company, initialTab = 'config', i
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr auto' }, gap: 1.5, alignItems: 'start' }}>
             <TextField label="Vendor color" value={colorVendor} onChange={e => setColorVendor(e.target.value)} size="small"
               disabled={!!editingColor} helperText={editingColor ? 'Editing existing mapping' : 'Color name from vendor feed'}/>
-            <TextField label="System color" value={colorSystem} onChange={e => setColorSystem(e.target.value)} size="small"
-              helperText="Canonical CIXCI color (e.g. Black, Blue, Green, Red, Purple, Pink, Clear, White, Gold, Silver, Gray, Orange, Brown)"/>
+            <TextField label="System colors" value={colorSystem} onChange={e => setColorSystem(e.target.value)} size="small"
+              helperText="Canonical CIXCI colors, comma-separated when one vendor color has several (e.g. Gunmetal → Gray, Black). The first is primary."/>
             <Box sx={{ display: 'flex', gap: 1, pt: 0.5 }}>
               <Button variant="contained" size="small" disabled={busy || !colorVendor.trim() || !colorSystem.trim()}
                 onClick={() => perform(async () => {
+                  const systemColors = colorSystem.split(',').map(value => value.trim()).filter(Boolean)
                   if (editingColor) {
-                    await api.patch(`/catalog/vendor-color-mappings/${editingColor.id}/`, { system_color: colorSystem.trim(), status: 'active' })
+                    await api.patch(`/catalog/vendor-color-mappings/${editingColor.id}/`, { system_colors: systemColors, status: 'active' })
                   } else {
                     await api.post('/catalog/vendor-color-mappings/', {
                       vendor_company_reference: company.id, vendor_color: colorVendor.trim(),
-                      system_color: colorSystem.trim(), status: 'active',
+                      system_colors: systemColors, status: 'active',
                     })
                   }
                   setColorVendor(''); setColorSystem(''); setEditingColor(null)
@@ -260,12 +261,12 @@ export default function VendorCatalogConsole({ company, initialTab = 'config', i
               {(colorMappings.data || []).map((row: any) =>
                 <Box key={row.id} sx={{ display: 'flex', alignItems: 'center', gap: 1.5, p: 1, border: 1, borderColor: 'divider', borderRadius: 1 }}>
                   <Typography sx={{ flex: 1, fontWeight: 500 }}>
-                    {row.vendor_color} <Typography component="span" color="text.secondary">→</Typography> {row.system_color}
+                    {row.vendor_color} <Typography component="span" color="text.secondary">→</Typography> {(row.system_colors?.length ? row.system_colors : [row.system_color]).join(', ')}
                   </Typography>
                   <Chip label={row.status} size="small" color={row.status === 'active' ? 'success' : 'default'} variant="outlined"/>
                   <Typography variant="caption" color="text.secondary">{row.affected_product_count} products</Typography>
                   <Button size="small" disabled={busy} onClick={() => {
-                    setEditingColor(row); setColorVendor(row.vendor_color); setColorSystem(row.system_color)
+                    setEditingColor(row); setColorVendor(row.vendor_color); setColorSystem((row.system_colors?.length ? row.system_colors : [row.system_color]).join(', '))
                   }}>Edit</Button>
                   <Button size="small" color="error" disabled={busy} onClick={() => perform(async () => {
                     await api.delete(`/catalog/vendor-color-mappings/${row.id}/`)

@@ -64,8 +64,13 @@ export async function createAuditBrowser() {
       socket.send(JSON.stringify({ id, method, params }))
     })
     const evaluate = async expression => { const result = await call('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }); if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text); return result.result.value }
-    const until = async expression => { for (let n = 0; n < 450; n++) { if (await evaluate(expression)) return; await pause(100) } throw new Error('UI condition timed out: ' + expression + '\n' + await evaluate('document.body.innerText.slice(0,2500)')) }
-    const state = { rows: [], configs: [], requests: [], errors: [], failure: null }
+    // An expression may throw while a navigation swaps the document; keep polling until the timeout.
+    const until = async expression => {
+      let lastError = ''
+      for (let n = 0; n < 450; n++) { try { if (await evaluate(expression)) return } catch (error) { lastError = error.message } await pause(100) }
+      throw new Error('UI condition timed out: ' + expression + (lastError ? '\nLast error: ' + lastError : '') + '\n' + await evaluate('document.body?.innerText?.slice(0,2500) || ""'))
+    }
+    const state = { rows: [], configs: [], requests: [], errors: [], failure: null, unimported: [] }
     const status = row => row.review_errors.length ? 'review' : row.compatibility_mode==='direct_device' && !row.device_assertions.length ? 'no_devices' : !row.primary_image_url ? 'no_image' : 'ok'
     listeners.set('Runtime.exceptionThrown', [event => state.errors.push(event.exceptionDetails.exception?.description || event.exceptionDetails.text)])
     listeners.set('Fetch.requestPaused', [async event => {
@@ -89,11 +94,52 @@ export async function createAuditBrowser() {
           else if (endpoint.endsWith('/vendor-audit-stats/')) data = { total: state.rows.length, active: 2, mapped: state.rows.filter(row => row.device_assertions.length).length,
             unmapped: state.rows.filter(row => !row.device_assertions.length).length, review_products: state.rows.filter(row => row.review_errors.length).length,
             review_required: state.rows.filter(row => row.review_errors.length).length, no_image: state.rows.filter(row => !row.primary_image_url).length,
+            draft: state.rows.filter(row => row.status === 'draft').length, not_imported: state.unimported.length,
             brands: [{ brand_reference_id: vendorId, brand_reference__name: 'Fixture Brand' }] }
           else if (endpoint.endsWith('/vendor-audit/')) {
             const filter = url.searchParams.get('audit_status'), search = (url.searchParams.get('search') || '').toLowerCase()
-            const rows = state.rows.filter(row => (!filter || status(row) === filter) && (!search || (row.name + row.sku).toLowerCase().includes(search)))
+            const rows = state.rows.filter(row => (!filter || (filter === 'draft' ? row.status === 'draft' : status(row) === filter)) && (!search || (row.name + row.sku).toLowerCase().includes(search)))
             data = { count: rows.length, next: null, previous: null, results: rows.map(row => ({ ...row, audit_status: status(row) })) }
+          } else if (endpoint.endsWith('/vendor-audit-unimported/')) {
+            data = { count: state.unimported.length, results: state.unimported }
+          } else if (endpoint.endsWith('/vendor-audit-import-check/') && body.source_id === 'source-speaker') {
+            // A speaker: imports as Draft until the required charging answer is given, then Active.
+            const answered = !!body.corrections?.compatible_charging_interface
+            const step = (key, label, status, issues = []) => ({ key, label, status, issues, help: status === 'ok' ? '' : 'Answer them now.' })
+            data = { source_id: body.source_id, would_create: true, status_after_import: answered ? 'active' : 'draft', categories: ['Speakers'],
+              vendor_values: { msrp: '89.99', vendor_wholesale_price_amount: '30.60', map_price: '89.99', launch_date: '2026-09-16',
+                vendor_category: 'Speakers', inventory_level: '2997', image_count: 6, image: '' },
+              steps: [step('identity', 'Vendor identity (SKU and name)', 'ok'), step('prices', 'Prices (MSRP, wholesale lower than MSRP, MAP)', 'ok'),
+                answered ? step('compatibility', 'Compatibility answers and devices', 'ok')
+                  : step('compatibility', 'Compatibility answers and devices', 'draft', state.unimported.find(row => row.id === 'source-speaker')?.review_errors || [])] }
+          } else if (endpoint.endsWith('/vendor-audit-import-check/')) {
+            // Mirrors the importer: wholesale equal to MSRP stops the row until an admin corrects it.
+            const fixed = !!body.corrections?.vendor_wholesale_price_amount
+            const step = (key, label, status, issues = []) => ({ key, label, status, issues, help: status === 'ok' ? '' : 'Enter correct prices.' })
+            data = { source_id: body.source_id, would_create: fixed, status_after_import: fixed ? 'active' : null, categories: ['Cases', 'Phone Attachments'],
+              vendor_values: { msrp: '170.00', vendor_wholesale_price_amount: '170.00', map_price: '170.00', launch_date: '2026-01-01',
+                vendor_category: 'Other Accessories', inventory_level: '4', image_count: 0, image: '' },
+              steps: [step('identity', 'Vendor identity (SKU and name)', 'ok'), step('brand', 'Brand approved for this vendor', 'ok'),
+                step('category', 'Category mapped to an active CIXCI category', 'ok'), step('launch_date', 'Launch date', 'ok'),
+                fixed ? step('prices', 'Prices (MSRP, wholesale lower than MSRP, MAP)', 'ok')
+                  : step('prices', 'Prices (MSRP, wholesale lower than MSRP, MAP)', 'blocked', state.unimported[0]?.review_errors || []),
+                step('images', 'Images', 'info', [{ code: 'MEDIA_REVIEW_REQUIRED', field: 'images' }])] }
+          } else if (endpoint.endsWith('/vendor-audit-retry-import/')) {
+            state.unimported = state.unimported.filter(row => row.id !== body.source_id)
+            const draft = body.source_id === 'source-speaker' && !body.corrections?.compatible_charging_interface
+            data = { status: draft ? 'draft' : 'active', created: 1, updated: 0, review: 1, product_id: productIds[0], review_errors: [] }
+          } else if (endpoint.endsWith('/audit-set-colors/')) {
+            const row = state.rows.find(row => row.id === endpoint.split('/').at(-3))
+            Object.assign(row, { system_color: body.system_colors[0], system_colors: body.system_colors })
+            data = { status: 'ok', system_colors: body.system_colors, products_updated: 1 }
+          } else if (endpoint.endsWith('/audit-set-name/')) {
+            const row = state.rows.find(row => row.id === endpoint.split('/').at(-3))
+            Object.assign(row, body.use_vendor_name ? { name: row.vendor_values.name, name_override: null } : { name: body.name, name_override: body.name })
+            data = { status: 'ok', name: row.name, name_override: row.name_override }
+          } else if (endpoint.endsWith('/bulk-activate/')) {
+            const rows = state.rows.filter(row => body.product_ids.includes(row.id) && row.status === 'draft')
+            for (const row of rows) row.status = 'active'
+            data = { status: 'ok', updated: rows.length, total: body.product_ids.length, results: [], failures: [] }
           } else if (method==='GET' && endpoint.startsWith('/api/v1/catalog/products/')) {
             data={...state.rows.find(row=>row.id===endpoint.split('/').at(-2)),compatible_charging_interface:'',bluetooth_compatibility:'',compatible_device_types:[],universal_device_type_ids:[]}
           } else if (endpoint.endsWith('/bulk-map-devices/') || endpoint.endsWith('/map-devices/')) {
@@ -104,7 +150,11 @@ export async function createAuditBrowser() {
             }
             data = { status: 'ok', updated: ids.length, total: ids.length, device_count: body.device_ids.length, unapplied_device_ids: [], failures: [] }
           } else if (endpoint.endsWith('/bulk-set-compatibility/')) {
-            for (const row of state.rows.filter(row => body.product_ids.includes(row.id))) Object.assign(row, body.values)
+            for (const row of state.rows.filter(row => body.product_ids.includes(row.id))) {
+              Object.assign(row, body.values)
+              // The server clears a hold once the required answer is declared.
+              row.review_errors = row.review_errors.filter(issue => !(issue.code === 'COMPATIBILITY_ANSWER_REQUIRED' && body.values[issue.field]))
+            }
             data = { status: 'ok', updated: body.product_ids.length, total: body.product_ids.length, results: [], failures: [] }
           } else if (endpoint.endsWith('/resolve-review/') || endpoint.endsWith('/bulk-resolve-review/')) {
             const ids = body.product_ids || [endpoint.split('/').at(-3)]
@@ -134,6 +184,21 @@ export async function createAuditBrowser() {
         accessory_fields:index===3?['compatible_charging_interface','bluetooth_compatibility']:[],
         compatibility_rules:index===3?{compatible_charging_interface:{mode:'required',comparison:'informational'},bluetooth_compatibility:{mode:'required',comparison:'informational'}}:{}
       })).concat([{id:'color-black',field_name:'system_color',value:'Black',status:'active'},{id:'color-blue',field_name:'system_color',value:'Blue',status:'active'}])
+      state.unimported = [{ id: 'source-unimported', external_id: 'CCK-1', sku: 'CCK-1', name: 'Heat Press Machine', brand: 'Fixture Brand',
+        vendor_category: 'Other Accessories', image: '', last_seen_at: '2026-12-01T00:00:00Z',
+        review_errors: [{ code: 'PRODUCT_VALIDATION_REQUIRED', field: 'vendor_wholesale_price_amount', message: 'Vendor Wholesale Price must be lower than MSRP.' }] },
+        { id: 'source-speaker', external_id: 'SPK-1', sku: 'SPK-1', name: 'ZIZO Sonic Z5 Speaker', brand: 'Fixture Brand',
+          vendor_category: 'Speakers', image: '', last_seen_at: '2026-12-01T00:00:00Z',
+          review_errors: [{ code: 'COMPATIBILITY_ANSWER_REQUIRED', field: 'compatible_charging_interface', message: 'Category Speakers requires compatible charging interface; the vendor feed does not supply it.' }] }]
+      if(query.includes('draft=1')){
+        // A speaker imported as Draft: its category requires a charging answer the feed does not send.
+        Object.assign(state.rows[0], { status: 'draft', product_category: 'Speakers', compatibility_mode: 'universal_device_type',
+          review_errors: [{ code: 'COMPATIBILITY_ANSWER_REQUIRED', field: 'compatible_charging_interface', message: 'Category Speakers requires it.' }] })
+      }
+      if(query.includes('images=1')){
+        Object.assign(state.rows[0], { primary_image_url: 'https://images.example/stored-1.png', media_references: ['https://images.example/stored-1.png', 'https://images.example/stored-2.png'],
+          payload_images: ['https://vendor.example/a.jpg', 'https://vendor.example/b.jpg'] })
+      }
       if(query.includes('feature=1') || query.includes('bundle=1')){state.rows[0].product_category='Phone Attachments';state.rows[0].review_errors=[]}
       if(query.includes('derived=1')){
         // A Universal product in a Hybrid category: every current match is rule-derived.
@@ -148,7 +213,8 @@ export async function createAuditBrowser() {
       }
       await call('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false })
       await call('Page.navigate', { url: `http://127.0.0.1:${port}/tests/vendor-audit.html${query}` })
-      await until('!!document.querySelector(\'[data-testid="vendor-audit"]\') || document.body.innerText.includes("requires CIXCI")')
+      // document.body is briefly null while the page navigates.
+      await until('!!document.querySelector(\'[data-testid="vendor-audit"]\') || !!document.body?.innerText?.includes("requires CIXCI")')
     }
     const click = async selector => {
       await until(`!!document.querySelector(${JSON.stringify(selector)})`)

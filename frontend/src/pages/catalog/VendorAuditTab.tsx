@@ -4,7 +4,7 @@ import { useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { alpha } from '@mui/material/styles'
 import { Alert, Avatar, Box, Button, Checkbox, Chip, CircularProgress,
-  Dialog, DialogActions, DialogContent, DialogTitle, LinearProgress, MenuItem, Pagination,
+  Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, LinearProgress, MenuItem, Pagination,
   Paper, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow,
   TextField, Tooltip, Typography } from '@mui/material'
 import StorefrontIcon from '@mui/icons-material/StorefrontOutlined'
@@ -19,6 +19,8 @@ import PaletteIcon from '@mui/icons-material/PaletteOutlined'
 import TravelExploreIcon from '@mui/icons-material/TravelExplore'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import CompareArrowsIcon from '@mui/icons-material/CompareArrows'
+import EditIcon from '@mui/icons-material/EditOutlined'
+import PublishIcon from '@mui/icons-material/PublishOutlined'
 import api from '../../lib/apiClient'
 import { getImageUrl } from '../../lib/formatters'
 import { useDebouncedValue } from '../../hooks/useDebouncedValue'
@@ -28,9 +30,11 @@ import { useSnackbar } from '../../components/feedback/SnackbarProvider'
 import StatusChip from '../../components/data-display/StatusChip'
 import DevicePicker from './VendorAuditDevicePicker'
 import VendorAuditCategoryDrawer from './VendorAuditCategoryDrawer'
+import VendorAuditUnimported from './VendorAuditUnimported'
 import DropdownManagerDialog from './dialogs/DropdownManagerDialog'
-import { auditColors, auditLabels, comparable, deviceId, explicitDevices, responseRows } from './vendorAuditData'
-import type { AuditConfig, AuditDevice, AuditPage, AuditProduct, AuditStats, AuditStatus, AuditSubmit,
+import { auditColors, auditLabels, comparable, describeIssue, deviceId, explicitDevices, filterColors, filterLabels,
+  productImages, responseRows } from './vendorAuditData'
+import type { AuditConfig, AuditDevice, AuditFilter, AuditPage, AuditProduct, AuditStats, AuditSubmit,
   AuditUser, AuditVendor, AuditWriteBody, AuditWriteResult, LastSyncInfo, LiveSearchResult } from './vendorAuditData'
 
 interface VendorAuditTabProps { user: AuditUser; dropdownConfigs: AuditConfig[] }
@@ -52,6 +56,14 @@ const mutedTileBg = 'var(--bg-elevated, rgba(127,127,127,.08))'
 const imageUrl = (value?: string) => {
   if (!value || typeof value !== 'string') return ''
   try { const url = new URL(getImageUrl(value)); return ['http:', 'https:'].includes(url.protocol) ? url.href : '' } catch { return '' }
+}
+
+// Server failures arrive as a list, a {field: messages} object or a string
+function failureText(errors: unknown): string {
+  if (Array.isArray(errors)) return errors.map(failureText).join('; ')
+  if (errors && typeof errors === 'object') return Object.entries(errors as Record<string, unknown>)
+    .map(([field, value]) => `${field.replace(/_/g, ' ')}: ${failureText(value)}`).join('; ')
+  return String(errors ?? '')
 }
 
 export default function VendorAuditTab(props: VendorAuditTabProps) {
@@ -99,7 +111,8 @@ function VendorWorkspace({ vendor, user, dropdownConfigs, selector }: VendorAudi
   const [category, setCategory] = useState('')
   const [search, setSearch] = useState('')
   const debouncedSearch = useDebouncedValue(search, 400)
-  const [auditFilter, setAuditFilter] = useState<AuditStatus | 'all'>('all')
+  const [auditFilter, setAuditFilter] = useState<AuditFilter | 'all'>('all')
+  const showUnimported = auditFilter === 'not_imported'
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(25)
   const [sortBy, setSortBy] = useState('-updated_at')
@@ -112,7 +125,7 @@ function VendorWorkspace({ vendor, user, dropdownConfigs, selector }: VendorAudi
   const stats = useQuery({ queryKey: ['vendor-audit-stats', user.id, vendor], queryFn: async () =>
     (await api.get<AuditStats>(base + 'vendor-audit-stats/', { params: { vendor } })).data })
   const products = useQuery({ queryKey: ['vendor-audit', user.id, vendor, brand, category, debouncedSearch, auditFilter, page, pageSize, sortBy],
-    refetchOnWindowFocus: false,
+    refetchOnWindowFocus: false, enabled: !showUnimported,
     queryFn: async () => (await api.get<AuditPage>(base + 'vendor-audit/', { params: { vendor, brand: brand || undefined,
       product_category: category || undefined,
       search: debouncedSearch || undefined, audit_status: auditFilter === 'all' ? undefined : auditFilter, page, page_size: pageSize, ordering: sortBy } })).data })
@@ -131,14 +144,15 @@ function VendorWorkspace({ vendor, user, dropdownConfigs, selector }: VendorAudi
       else if (pendingSelections) showSnackbar('Selections saved. Future-device mappings will become active when the devices launch.', 'info')
       else if (additionalMatches) showSnackbar('Explicit selections saved; additional category matches remain active.', 'info')
       else showSnackbar('Changes saved.', 'success')
-      if (response.data.failures?.length) setBulkError(JSON.stringify(response.data.failures))
+      if (response.data.failures?.length) setBulkError(response.data.failures.map(failure =>
+        `${failure.sku || failure.product_id}: ${failureText(failure.errors)}`).join('\n'))
       else { setBulkOpen(false); setValuesOpen(false); setBulkValues({}); setBulkError('') }
       setPage(1)
       setSelectedIds((response.data.failures || []).map(failure => failure.product_id))
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['vendor-audit'] }),
         queryClient.invalidateQueries({ queryKey: ['vendor-audit-stats'] }),
-        ...['products', 'compatibility', 'my-projection', 'catalog-brand-options', 'vendor-catalog-items'].map(key => queryClient.invalidateQueries({ queryKey: [key] })),
+        ...['products', 'compatibility', 'my-projection', 'catalog-brand-options', 'vendor-catalog-items', 'vendor-audit-unimported'].map(key => queryClient.invalidateQueries({ queryKey: [key] })),
       ])
     },
     onError: error => showSnackbar(apiError(error), 'error'),
@@ -156,8 +170,11 @@ function VendorWorkspace({ vendor, user, dropdownConfigs, selector }: VendorAudi
     setSelectedId(id)
     if (window.matchMedia('(min-width: 1200px)').matches) workspaceRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
-  const statTiles = stats.data ? ([['Total', stats.data.total, 'default'], ['New', stats.data.new_count || 0, 'info'], ['Active', stats.data.active, 'success'], ['Mapped', stats.data.mapped, 'success'],
-    ['Unmapped', stats.data.unmapped, 'warning'], ['Review', stats.data.review_products, 'error'], ['No image', stats.data.no_image, 'warning']] as const) : []
+  const statTiles = stats.data ? ([['Total', stats.data.total, 'default', null], ['New', stats.data.new_count || 0, 'info', 'new'],
+    ['Active', stats.data.active, 'success', null], ['Draft', stats.data.draft || 0, 'warning', 'draft'], ['Mapped', stats.data.mapped, 'success', null],
+    ['Unmapped', stats.data.unmapped, 'warning', null], ['Review', stats.data.review_products, 'error', 'review'], ['No image', stats.data.no_image, 'warning', 'no_image'],
+    ['Not imported', stats.data.not_imported || 0, 'error', 'not_imported']] as const) : []
+  const filterCounts: Partial<Record<AuditFilter, number | undefined>> = { new: stats.data?.new_count, draft: stats.data?.draft, not_imported: stats.data?.not_imported }
   const hasCategories = !!stats.data?.category_counts?.length
   return <Box>
     {/* Toolbar: vendor, filters and vendor-level actions */}
@@ -185,12 +202,12 @@ function VendorWorkspace({ vendor, user, dropdownConfigs, selector }: VendorAudi
     {/* Vendor summary */}
     {stats.data && <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0,1fr)', lg: hasCategories ? 'minmax(0,1.35fr) minmax(0,1fr)' : 'minmax(0,1fr)' }, gap: 2, mb: 2 }}>
       <Paper variant="outlined" sx={panel} data-testid="audit-stats">
-        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(auto-fit, minmax(86px, 1fr))', lg: 'repeat(7, minmax(0, 1fr))' }, gap: .75, mb: stats.data.last_sync ? 1.5 : 0 }}>
-          {statTiles.map(([label, value, color]) =>
+        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(auto-fit, minmax(86px, 1fr))', lg: 'repeat(9, minmax(0, 1fr))' }, gap: .75, mb: stats.data.last_sync ? 1.5 : 0 }}>
+          {statTiles.map(([label, value, color, filter]) =>
             <Box key={label} sx={{ px: .75, py: 1, borderRadius: '12px', minWidth: 0, bgcolor: mutedTileBg,
-              border: 1, borderColor: 'transparent', cursor: label === 'New' && value ? 'pointer' : undefined,
-              '&:hover': label === 'New' && value ? { borderColor: 'info.main' } : undefined }}
-              onClick={() => { if (label === 'New' && value) { setAuditFilter('new'); resetFilters() } }}>
+              border: 1, borderColor: 'transparent', cursor: filter && value ? 'pointer' : undefined,
+              '&:hover': filter && value ? { borderColor: `${color}.main` } : undefined }}
+              onClick={() => { if (filter && value) { setAuditFilter(filter); resetFilters() } }}>
               <Stack direction="row" spacing={.5} sx={{ alignItems: 'center' }}>
                 <Box sx={{ width: 6, height: 6, borderRadius: '50%', flexShrink: 0, bgcolor: color === 'default' ? 'text.disabled' : `${color}.main` }} />
                 <Typography variant="caption" color="text.secondary" noWrap sx={{ letterSpacing: '-0.01em' }}>{label}</Typography>
@@ -207,22 +224,24 @@ function VendorWorkspace({ vendor, user, dropdownConfigs, selector }: VendorAudi
         </Box>
       </Paper>}
     </Box>}
-    {!!stats.data?.unlinked_review_required && <Alert severity="info" sx={{ mb: 2, py: .25 }}>
-      {stats.data.unlinked_review_required} source rows need review before a product can be created. Open API Import Review for those rows.
+    {!!stats.data?.not_imported && !showUnimported && <Alert severity="warning" sx={{ mb: 2, py: .25 }}
+      action={<Button color="inherit" size="small" onClick={() => { setAuditFilter('not_imported'); resetFilters() }}>Show them</Button>}>
+      {stats.data.not_imported} vendor product{stats.data.not_imported === 1 ? ' is' : 's are'} in the API feed but did not become a CIXCI product. Each one shows the reason.
     </Alert>}
     {[stats.error, products.error].filter(Boolean).map((error, index) => <Alert key={index} severity="error" sx={{ mb: 1 }}>{apiError(error)}</Alert>)}
-    {bulkError && <Alert severity="warning" onClose={() => setBulkError('')} sx={{ mb: 1, overflowWrap: 'anywhere' }}>{bulkError}</Alert>}
+    {bulkError && <Alert severity="warning" onClose={() => setBulkError('')} sx={{ mb: 1, overflowWrap: 'anywhere', whiteSpace: 'pre-line' }}>{bulkError}</Alert>}
 
     {/* Audit status filter */}
     <Stack direction="row" spacing={1} useFlexGap sx={{ mb: 1.5, flexWrap: 'wrap', alignItems: 'center' }}>
       <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, mr: .5 }}>Audit status</Typography>
-      {(['all', 'new', 'review', 'no_devices', 'no_image', 'ok'] as const).map(value => <Chip key={value}
-        label={value === 'all' ? 'All' : value === 'new' ? `New${stats.data?.new_count ? ` (${stats.data.new_count})` : ''}` : auditLabels[value]}
-        color={value === 'all' ? 'default' : auditColors[value]}
+      {(['all', 'new', 'draft', 'review', 'no_devices', 'no_image', 'ok', 'not_imported'] as const).map(value => <Chip key={value}
+        label={value === 'all' ? 'All' : `${filterLabels[value]}${filterCounts[value] ? ` (${filterCounts[value]})` : ''}`}
+        color={value === 'all' ? 'default' : filterColors[value]}
         variant={auditFilter === value ? 'filled' : 'outlined'} disabled={busy}
         onClick={() => { setAuditFilter(value); resetFilters() }} sx={{ height: 28, px: .5 }} />)}
     </Stack>
 
+    {showUnimported ? <VendorAuditUnimported vendor={vendor} /> : <>
     {/* Workspace: product list, comparison, actions */}
     <Box ref={workspaceRef} sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0,1fr)', lg: '320px minmax(0,1fr) 340px' }, gridTemplateRows: { lg: 'minmax(0,1fr)' },
       height: { lg: workspaceHeight }, minHeight: { lg: 520 }, gap: 2, alignItems: { xs: 'start', lg: 'stretch' }, mb: 2, scrollMarginTop: 64 }}>
@@ -279,6 +298,7 @@ function VendorWorkspace({ vendor, user, dropdownConfigs, selector }: VendorAudi
           <Button variant="contained" disabled={busy || selectedIds.length > 50} onClick={() => { setBulkDevices([]); setBulkOpen(true) }}>Map Devices to Selected</Button>
           <Button variant="outlined" disabled={busy || selectedIds.length > 200} onClick={() => { setBulkValues({}); setBulkError(''); setValuesOpen(true) }}>Set Compatibility Values</Button>
           <Button variant="outlined" color="warning" disabled={busy || selectedIds.length > 200} onClick={() => submit(base + 'bulk-resolve-review/', { product_ids: selectedIds })}>Resolve Review for Selected</Button>
+          <Button variant="outlined" color="success" disabled={busy || selectedIds.length > 200} onClick={() => submit(base + 'bulk-activate/', { product_ids: selectedIds })}>Activate Selected Drafts</Button>
           {selectedIds.length > 50 && <Typography variant="caption">Device mapping supports up to 50 products per request.</Typography>}
         </Stack>}
       </Paper>
@@ -293,6 +313,7 @@ function VendorWorkspace({ vendor, user, dropdownConfigs, selector }: VendorAudi
         </Typography>
       </Paper>}
     </Box>
+    </>}
     <LiveApiSearch vendor={vendor} />
     <Dialog open={valuesOpen} onClose={() => { if (!busy) setValuesOpen(false) }} fullWidth maxWidth="sm">
       <DialogTitle>Set Compatibility Values</DialogTitle>
@@ -364,10 +385,12 @@ function Comparison({ product }: { product: AuditProduct }) {
   const vendorModels = (product.payload_devices || []).map(device => String(device.name || ''))
   const systemModels = (product.device_assertions || []).map(device => device.name)
   const money = (value: unknown) => value === null || value === undefined || value === '' ? 'Not supplied' : Number(value).toFixed(2)
+  const vendorImages = product.payload_images || []
+  const systemImages = productImages(product)
   const fields: [string, unknown, unknown][] = [
     ['Name', raw.name, product.name], ['Category', product.payload_category, product.product_category],
-    ['Devices', vendorModels, systemModels], ['Color', raw.color, product.system_color],
-    ['Images', product.payload_images, product.primary_image_url ? [product.primary_image_url] : []],
+    ['Devices', vendorModels, systemModels], ['Color', raw.color, (product.system_colors?.length ? product.system_colors : [product.system_color]).filter(Boolean).join(', ')],
+    ['Images', vendorImages, systemImages],
     ['Brand', raw.brand, product.brand], ['MSRP', money(raw.msrp), money(product.msrp)],
     ['Wholesale', money(raw.vendor_wholesale_price_amount), money(product.vendor_wholesale_price_amount)],
     ['Inventory', raw.inventory_level, product.inventory_level],
@@ -377,6 +400,10 @@ function Comparison({ product }: { product: AuditProduct }) {
   const display = (value: unknown) => value === null || value === undefined || value === '' ? 'Not supplied' : String(value)
   const diffColor = (label: string, original: unknown, current: unknown) => {
     if (label === 'Status' || original === null || current === null) return undefined
+    // Vendor URLs are copied into CIXCI storage, so images match when every vendor image has a stored copy.
+    if (label === 'Images') return systemImages.length >= vendorImages.length ? 'success' : 'error'
+    // A vendor color stands for one or more system colors; it is compared in Color Mapping, not here.
+    if (label === 'Color') return current ? 'success' : 'error'
     return comparable(original) === comparable(current) ? 'success' : 'error'
   }
   const payload = product.vendor_payload || {}
@@ -404,7 +431,7 @@ function Comparison({ product }: { product: AuditProduct }) {
     </Stack>
     <Box sx={{ ...paneBodySx, p: 2, flex: { lg: 1 } }}>
     {!!product.review_errors?.length && <Alert severity="error" sx={{ mb: 2 }}>{product.review_errors.map((error, i) =>
-      <Typography key={i} variant="body2">{error.code}{error.field ? ` — ${error.field}` : ''}{error.message ? `: ${error.message}` : ''}</Typography>)}</Alert>}
+      <Typography key={i} variant="body2">{describeIssue(error)}</Typography>)}</Alert>}
     {showRaw ? <Box>
       <Typography variant="subtitle2" sx={{ mb: 1 }}>Raw Vendor API Payload</Typography>
       <TableContainer><Table size="small" aria-label="Full vendor API payload">
@@ -427,10 +454,10 @@ function Comparison({ product }: { product: AuditProduct }) {
           boxShadow: diff === 'error' ? `inset 3px 0 0 ${theme.palette.error.main}` : undefined,
           '& td': { verticalAlign: 'top', overflowWrap: 'anywhere' } })}>
         <TableCell sx={{ fontWeight: 600, fontSize: 12, whiteSpace: 'nowrap', overflowWrap: 'normal !important' }}>{label as string}</TableCell>
-        <TableCell>{label === 'Images' ? <Images urls={product.payload_images || []} size={96} /> : label === 'Devices'
+        <TableCell>{label === 'Images' ? <><Images urls={vendorImages} size={96} /><Typography variant="caption" color="text.secondary">{vendorImages.length} image{vendorImages.length === 1 ? '' : 's'}</Typography></> : label === 'Devices'
           ? <DeviceChips names={vendorModels} /> : display(original)}
           {label === 'Category' && <Typography variant="caption" sx={{ display: 'block' }}>Mapped category →</Typography>}</TableCell>
-        <TableCell>{label === 'Images' ? <Images urls={product.primary_image_url ? [product.primary_image_url] : []} size={96} /> : label === 'Devices'
+        <TableCell>{label === 'Images' ? <><Images urls={systemImages} size={96} /><Typography variant="caption" color="text.secondary">{systemImages.length} stored{systemImages.length < vendorImages.length ? ' — the rest are still downloading or failed' : ''}</Typography></> : label === 'Devices'
           ? <DeviceChips names={systemModels} />
           : label === 'Status' ? <StatusChip status={product.status} /> : current === null ? <Typography variant="caption" color="text.secondary">N/A</Typography> : display(current)}</TableCell>
         <TableCell sx={{ p: 0.5 }}>{diff === 'success' ? <Tooltip title="Values match"><CheckCircleIcon sx={{ fontSize: 16, color: 'success.main', display: 'block' }} /></Tooltip>
@@ -447,7 +474,13 @@ function ProductActions({ scope, product, configs, busy, submit }: { scope: stri
   const { showSnackbar } = useSnackbar()
   const [devices, setDevices] = useState<AuditDevice[]>(() => explicitDevices(product.device_assertions))
   const [category, setCategory] = useState(product.product_category || '')
-  const [color, setColor] = useState(product.system_color || '')
+  const [colors, setColors] = useState<string[]>(product.system_colors?.length ? product.system_colors : product.system_color ? [product.system_color] : [])
+  const [applyColor, setApplyColor] = useState(true)
+  const [name, setName] = useState(product.name)
+  const missingAnswers = [...new Set((product.review_errors || []).filter(issue => issue.code === 'COMPATIBILITY_ANSWER_REQUIRED' && issue.field)
+    .map(issue => issue.field as string))]
+  const [answers, setAnswers] = useState<Record<string, string>>({})
+  const vendorColor = String(product.vendor_values?.color || product.color || '')
   const [setupOpen, setSetupOpen] = useState(false)
   const [mappingRulesOpen, setMappingRulesOpen] = useState(false)
   const currentConfig = configs.find(item => item.field_name === 'product_category' && item.value === product.product_category)
@@ -455,7 +488,7 @@ function ProductActions({ scope, product, configs, busy, submit }: { scope: stri
     && ['device_specific', 'explicit', 'hybrid'].includes(currentConfig.compatibility_mode || '')
   const approved = (field: string) => configs.filter(item => item.field_name === field && item.status === 'active').map(item => item.value as string)
   const categories = approved('product_category')
-  const colors = approved('system_color')
+  const palette = approved('system_color')
   const refreshRules = () => {
     setMappingRulesOpen(false)
     showSnackbar('Category rules saved. Device selection follows the updated configuration.', 'success')
@@ -464,6 +497,42 @@ function ProductActions({ scope, product, configs, busy, submit }: { scope: stri
       queryClient.invalidateQueries({ queryKey: [key] })))
   }
   return <Paper variant="outlined" sx={{ ...panel, ...paneBodySx, p: 1.5 }} data-testid="audit-actions">
+    {product.status === 'draft' && <Box sx={{ ...sectionSx, border: 1, borderColor: 'warning.main' }} data-testid="audit-draft">
+      <Typography sx={sectionTitleSx}><PublishIcon sx={{ fontSize: 17, color: 'warning.main' }} />Draft — not visible to buyers</Typography>
+      {missingAnswers.length ? <>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+          The {product.product_category} category requires these answers and the vendor feed does not send them.
+        </Typography>
+        <CompatibilityFields values={answers} onChange={(field, value) => setAnswers(current => ({ ...current, [field]: value }))}
+          rules={Object.fromEntries(missingAnswers.map(field => [field, { mode: 'required' }]))} />
+        <Button fullWidth variant="outlined" sx={{ mt: 1, ...wrapButtonSx }} disabled={busy || !missingAnswers.every(field => answers[field])}
+          onClick={() => submit(base + 'bulk-set-compatibility/', { product_ids: [product.id], values: answers })}>Save answers</Button>
+      </> : <Typography variant="body2" color="text.secondary">Check the details, then activate the product.</Typography>}
+      <Button fullWidth variant="contained" color="success" sx={{ mt: 1, ...wrapButtonSx }} disabled={busy || missingAnswers.length > 0}
+        onClick={() => submit(base + 'bulk-activate/', { product_ids: [product.id] })}>Activate product</Button>
+    </Box>}
+    <Box sx={sectionSx}>
+      <Typography sx={sectionTitleSx}><EditIcon sx={{ fontSize: 17, color: 'primary.main' }} />Product Name</Typography>
+      <TextField fullWidth multiline size="small" label="Name in CIXCI" value={name} disabled={busy} sx={fieldSx}
+        onChange={event => setName(event.target.value)} slotProps={{ htmlInput: { maxLength: 300 } }} />
+      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: .5, overflowWrap: 'anywhere' }}>
+        Vendor sends: {String(product.vendor_values?.name || 'Not supplied')}
+      </Typography>
+      {product.name_override && <Typography variant="caption" color="info.main" sx={{ display: 'block' }}>Corrected by an admin — vendor syncs keep this name.</Typography>}
+      <Stack direction="row" spacing={1} sx={{ mt: 1 }}>
+        <Button fullWidth variant="outlined" sx={wrapButtonSx} disabled={busy || !name.trim() || (name.trim() === product.name && !!product.name_override)}
+          onClick={() => submit(base + product.id + '/audit-set-name/', { name: name.trim() })}>Save name</Button>
+        {product.name_override && <Button fullWidth sx={wrapButtonSx} disabled={busy}
+          onClick={() => submit(base + product.id + '/audit-set-name/', { use_vendor_name: true })}>Use vendor name</Button>}
+      </Stack>
+    </Box>
+    {!!Object.keys(product.field_overrides || {}).length && <Box sx={{ ...sectionSx, border: 1, borderColor: 'info.main' }} data-testid="audit-overrides">
+      <Typography sx={sectionTitleSx}>Admin corrections kept over the vendor feed</Typography>
+      {Object.entries(product.field_overrides || {}).map(([field, value]) => <Typography key={field} variant="body2" sx={{ overflowWrap: 'anywhere' }}>
+        {field.replace(/_/g, ' ')}: <b>{value}</b> (vendor sends {String(product.vendor_values?.[field] ?? 'nothing')})</Typography>)}
+      <Button fullWidth size="small" sx={{ mt: 1, ...wrapButtonSx }} disabled={busy}
+        onClick={() => submit(base + product.id + '/audit-clear-overrides/', {})}>Use vendor values from the next sync</Button>
+    </Box>}
     <Box sx={sectionSx}>
       <Typography sx={sectionTitleSx}><DevicesIcon sx={{ fontSize: 17, color: 'primary.main' }} />Device Mapping</Typography>
       {manual ? <DevicePicker scope={scope} value={devices} onChange={setDevices} disabled={busy} suggestions={product.payload_devices || []} />
@@ -491,17 +560,23 @@ function ProductActions({ scope, product, configs, busy, submit }: { scope: stri
     </Box>
     <Box sx={{ ...sectionSx, mb: product.audit_status === 'review' ? 1.5 : 0 }}>
       <Typography sx={sectionTitleSx}><PaletteIcon sx={{ fontSize: 17, color: 'primary.main' }} />Color Mapping</Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 1.25 }}>Vendor: {String(product.vendor_values?.color || 'Not supplied')}</Typography>
-      <TextField select fullWidth label="System color" size="small" value={color} disabled={busy} sx={fieldSx} onChange={event => setColor(event.target.value)}>
-        {!colors.includes(color) && <MenuItem value={color} disabled>{color || 'Select color'}</MenuItem>}
-        {colors.map(value => <MenuItem key={value} value={value}>{value}</MenuItem>)}
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 1.25 }}>Vendor: {vendorColor || 'Not supplied'}</Typography>
+      <TextField select fullWidth label="System colors" size="small" value={colors} disabled={busy} sx={fieldSx}
+        slotProps={{ select: { multiple: true, renderValue: selected => (selected as string[]).join(', ') || 'Select colors' } }}
+        onChange={event => { const value = event.target.value as unknown; setColors(typeof value === 'string' ? value.split(',') : value as string[]) }}>
+        {colors.filter(value => !palette.includes(value)).map(value => <MenuItem key={value} value={value} disabled>{value} (not active)</MenuItem>)}
+        {palette.map(value => <MenuItem key={value} value={value}><Checkbox size="small" checked={colors.includes(value)} sx={{ p: .25, mr: 1 }} />{value}</MenuItem>)}
       </TextField>
-      <Button fullWidth variant="outlined" sx={{ mt: 1 }} disabled={busy || !color || !colors.includes(color)} onClick={() => submit(base + product.id + '/',
-        { system_color: color, system_colors: [color] }, 'patch')}>Save color</Button>
+      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: .5 }}>Choose every color the product has; the first one is the primary color.</Typography>
+      {!!vendorColor && <FormControlLabel sx={{ mt: .5, alignItems: 'flex-start' }} control={<Checkbox size="small" checked={applyColor} disabled={busy}
+        onChange={event => setApplyColor(event.target.checked)} sx={{ pt: .25 }} />}
+        label={<Typography variant="caption">Use for every product of this vendor with color “{vendorColor}”, now and in later syncs</Typography>} />}
+      <Button fullWidth variant="outlined" sx={{ mt: 1 }} disabled={busy || !colors.length || colors.some(value => !palette.includes(value))}
+        onClick={() => submit(base + product.id + '/audit-set-colors/', { system_colors: colors, apply_to_vendor_color: applyColor && !!vendorColor })}>Save colors</Button>
     </Box>
     {product.audit_status === 'review' && <Box sx={{ p: 1.5, border: 1, borderColor: 'error.main', borderRadius: '12px' }}>
       <Typography color="error" variant="subtitle2" sx={{ display: 'flex', alignItems: 'center', gap: .75, fontWeight: 700 }}><ErrorIcon sx={{ fontSize: 17 }} />Review Required</Typography>
-      {product.review_errors.map((error, i) => <Typography key={i} variant="caption" sx={{ display: 'block', overflowWrap: 'anywhere' }}>{error.code}: {error.field}</Typography>)}
+      {product.review_errors.map((error, i) => <Typography key={i} variant="caption" sx={{ display: 'block', overflowWrap: 'anywhere' }}>{describeIssue(error)}</Typography>)}
       <Button fullWidth variant="contained" color="warning" sx={{ mt: 1 }} disabled={busy} onClick={() => submit(base + product.id + '/resolve-review/', {})}>Resolve Review</Button>
     </Box>}
     {setupOpen && <VendorAuditCategoryDrawer product={product} category={category} configs={configs} scope={scope}
@@ -648,8 +723,11 @@ function LiveApiSearch({ vendor }: { vendor: string }) {
         <TableBody>{results.map((item, i) => <Fragment key={item.sku + i}><TableRow
           sx={{ bgcolor: item.in_system ? undefined : alpha('#eab308', .08) }}>
           <TableCell sx={{ fontFamily: 'monospace', fontSize: 12 }}>{item.sku || item.external_id}</TableCell>
-          <TableCell>{item.name}</TableCell><TableCell>{item.brand}</TableCell><TableCell>{item.category}</TableCell>
-          <TableCell>{item.in_system ? <Chip label="Yes" color="success" size="small" /> : <Chip label="Missing" color="warning" size="small" />}</TableCell>
+          <TableCell>{item.name}{!!item.not_imported_reasons?.length && item.not_imported_reasons.map((issue, index) =>
+            <Typography key={index} variant="caption" color="error" sx={{ display: 'block' }}>{describeIssue(issue)}</Typography>)}</TableCell>
+          <TableCell>{item.brand}</TableCell><TableCell>{item.category}</TableCell>
+          <TableCell>{item.in_system ? <Chip label="Yes" color="success" size="small" />
+            : <Chip label={item.not_imported_reasons?.length ? 'Not imported' : 'Missing'} color="warning" size="small" />}</TableCell>
           <TableCell><Stack direction="row" spacing={.5}>
             {!item.in_system && <Button size="small" variant="contained" disabled={syncProduct.isPending}
               onClick={() => syncProduct.mutate(item.payload)}>Sync</Button>}

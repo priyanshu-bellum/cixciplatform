@@ -2,6 +2,15 @@
 
 Active task: TASK-019 — in_progress.
 
+TASK-029 (2026-12-02, uncommitted on main): backend catalog/{api,compatibility_values,
+mapping_api,missing_devices,models,normalization,vendor_audit}.py, migration 0048, new
+command fix_device_spelling, devices/views.py, integration/catalog_import.py, tests
+test_vendor_audit_followups.py (new) and test_media.py; frontend VendorAuditTab,
+vendorAuditData, MissingDevicesTab, VendorCatalogConsole, browser test + harness.
+Next: user review/commit; deploy with `migrate`, then 100% Sync, answer Charging
+Interface for the new Speakers/Headphones Drafts and activate; fix_device_spelling dry
+run; Missing Devices "Resolve them"; report 3 wholesale = MSRP SKUs to Balaji.
+
 TASK-027/TASK-028 (2026-11-29, uncommitted on main): changed frontend/src/App.tsx;
 deleted the Telco mock storefront page; backend/apps/shared_api.py (PurchaseOrderViewSet.create),
 config/urls.py (BuyerSchemaView), tests/test_po_orchestration.py; deleted

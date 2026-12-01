@@ -33,6 +33,24 @@ from .serializers import (
 )
 from .services import add_device_to_portfolio, remove_device_from_portfolio
 
+import logging
+
+logger = logging.getLogger(__name__)
+
+
+def resolve_missing_vendor_names(actor, devices):
+    """A device added to the catalog resolves vendor names that exactly name it."""
+    devices = [device for device in devices if device is not None]
+    if not devices:
+        return []
+    try:
+        from apps.catalog.missing_devices import resolve_catalog_matches
+        return resolve_catalog_matches(actor, devices=devices)
+    except Exception:
+        # The device itself is saved; the names stay listed for the admin panel.
+        logger.exception("Resolving missing vendor device names failed")
+        return []
+
 
 class DeviceTypeViewSet(CheckAccessMixin, viewsets.ModelViewSet):
     queryset = DeviceType.objects.all()
@@ -211,14 +229,18 @@ class DeviceViewSet(CheckAccessMixin, viewsets.ModelViewSet):
         if not (user and user.is_authenticated and getattr(user, "is_cixci_admin", False)):
             from rest_framework.exceptions import PermissionDenied
             raise PermissionDenied("Only CIXCI Admins can create device records.")
-        serializer.save(actor_id=user.id)
+        device = serializer.save(actor_id=user.id)
+        resolve_missing_vendor_names(user, [device])
 
     def perform_update(self, serializer):
         user = self.request.user
         if not (user and user.is_authenticated and getattr(user, "is_cixci_admin", False)):
             from rest_framework.exceptions import PermissionDenied
             raise PermissionDenied("Only CIXCI Admins can edit device records.")
-        serializer.save(actor_id=user.id)
+        old_name = (serializer.instance.name, serializer.instance.manufacturer_id)
+        device = serializer.save(actor_id=user.id)
+        if (device.name, device.manufacturer_id) != old_name:
+            resolve_missing_vendor_names(user, [device])
 
     def perform_destroy(self, instance):
         user = self.request.user
@@ -561,6 +583,7 @@ class DeviceViewSet(CheckAccessMixin, viewsets.ModelViewSet):
         validation_errors = []
         imported_count = 0
         updated_count = 0
+        created_devices = []
         from apps.devices.models import Manufacturer, DeviceType, Device
 
         manufacturers_by_name = {m.name.strip().lower(): m for m in Manufacturer.objects.filter(is_active=True)}
@@ -707,7 +730,7 @@ class DeviceViewSet(CheckAccessMixin, viewsets.ModelViewSet):
                             serializer_data["lifecycle_status"] = "available"
                             serializer = DeviceDetailSerializer(data=serializer_data)
                             if serializer.is_valid():
-                                serializer.save(actor_id=request.user.id)
+                                created_devices.append(serializer.save(actor_id=request.user.id))
                                 imported_count += 1
                 except Exception as ex:
                     validation_errors.append({
@@ -738,10 +761,12 @@ class DeviceViewSet(CheckAccessMixin, viewsets.ModelViewSet):
             actor_id=request.user.id if request.user else None,
             status="success"
         )
+        resolved_names = resolve_missing_vendor_names(request.user, created_devices)
         return Response({
             "status": "success" if not validation_errors else "partial_success",
             "created_count": imported_count,
             "updated_count": updated_count,
+            "missing_device_names_resolved": len(resolved_names),
             "errors": validation_errors
         })
 

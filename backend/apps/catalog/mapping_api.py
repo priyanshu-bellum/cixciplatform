@@ -297,12 +297,29 @@ class VendorColorMappingSerializer(serializers.ModelSerializer):
         model = VendorColorMapping
         fields = [
             "id", "vendor_company_reference", "vendor_company_name",
-            "vendor_color", "system_color", "status",
+            "vendor_color", "system_color", "system_colors", "status",
             "affected_product_count",
             "created_at", "updated_at",
             "created_by", "created_by_name",
         ]
         read_only_fields = ["id", "created_at", "updated_at"]
+        extra_kwargs = {"system_color": {"required": False}}
+
+    def validate(self, attrs):
+        """system_colors (primary first) and system_color always agree."""
+        colors = attrs.get("system_colors")
+        if colors is not None:
+            if not isinstance(colors, list) or any(not isinstance(value, str) for value in colors):
+                raise serializers.ValidationError({"system_colors": "Supply a list of system color names."})
+            colors = list(dict.fromkeys(value.strip() for value in colors if value.strip()))
+            if not colors:
+                raise serializers.ValidationError({"system_colors": "Choose at least one system color."})
+            attrs["system_colors"], attrs["system_color"] = colors, colors[0]
+        elif attrs.get("system_color"):
+            attrs["system_colors"] = [attrs["system_color"].strip()]
+        elif self.instance is None:
+            raise serializers.ValidationError({"system_color": "Choose a system color."})
+        return attrs
 
     def get_vendor_company_name(self, obj):
         try:
@@ -334,6 +351,33 @@ class VendorColorMappingSerializer(serializers.ModelSerializer):
         return super().create(validated_data)
 
 
+def apply_color_mapping_to_products(mapping):
+    """Give the vendor's products with this vendor color the mapped system colors."""
+    if mapping.status != VendorColorMappingStatus.ACTIVE:
+        return 0
+    vendor_id = mapping.vendor_company_reference
+    color_mappings_lower = {row.vendor_color.strip().casefold(): row.colors() for row in VendorColorMapping.objects.filter(
+        vendor_company_reference=vendor_id, status=VendorColorMappingStatus.ACTIVE).only('vendor_color', 'system_color', 'system_colors')}
+    colors = mapping.colors()
+    if not colors:
+        return 0
+    exact = Product.objects.filter(vendor_company_reference=vendor_id, color__iexact=mapping.vendor_color.strip())
+    count = exact.update(system_color=colors[0], system_colors=colors)
+    compound = Product.objects.filter(
+        vendor_company_reference=vendor_id,
+        color__icontains=mapping.vendor_color.strip(),
+    ).exclude(color__iexact=mapping.vendor_color.strip())
+    from apps.catalog.normalization import resolve_system_colors
+    for product in compound:
+        colors_list, primary, _ = resolve_system_colors(product.color, color_mappings_lower)
+        if colors_list:
+            product.system_color = primary
+            product.system_colors = colors_list
+            product.save(update_fields=['system_color', 'system_colors', 'updated_at'])
+            count += 1
+    return count
+
+
 class VendorColorMappingViewSet(CheckAccessMixin, viewsets.ModelViewSet):
     queryset = VendorColorMapping.objects.all().order_by('-created_at')
     serializer_class = VendorColorMappingSerializer
@@ -362,15 +406,15 @@ class VendorColorMappingViewSet(CheckAccessMixin, viewsets.ModelViewSet):
         instance = serializer.save()
         count = self._apply_color_to_products(instance)
         self._audit_log("catalog.color_mapping.created", instance,
-                        f"Created color mapping: '{instance.vendor_color}' → '{instance.system_color}' ({count} products updated)")
+                        f"Created color mapping: '{instance.vendor_color}' → '{', '.join(instance.colors())}' ({count} products updated)")
 
     @transaction.atomic
     def perform_update(self, serializer):
-        old_color = serializer.instance.system_color
+        old_color = ', '.join(serializer.instance.colors())
         instance = serializer.save()
         count = self._apply_color_to_products(instance)
         self._audit_log("catalog.color_mapping.updated", instance,
-                        f"Updated color mapping: '{instance.vendor_color}' → '{instance.system_color}' (was '{old_color}', {count} products updated)")
+                        f"Updated color mapping: '{instance.vendor_color}' → '{', '.join(instance.colors())}' (was '{old_color}', {count} products updated)")
 
     def perform_destroy(self, instance):
         self._audit_log("catalog.color_mapping.deleted", instance,
@@ -378,33 +422,7 @@ class VendorColorMappingViewSet(CheckAccessMixin, viewsets.ModelViewSet):
         super().perform_destroy(instance)
 
     def _apply_color_to_products(self, mapping):
-        if mapping.status != VendorColorMappingStatus.ACTIVE:
-            return 0
-        vendor_id = mapping.vendor_company_reference
-        color_mappings = dict(
-            VendorColorMapping.objects.filter(
-                vendor_company_reference=vendor_id, status=VendorColorMappingStatus.ACTIVE,
-            ).values_list('vendor_color', 'system_color')
-        )
-        color_mappings_lower = {k.strip().casefold(): v for k, v in color_mappings.items()}
-        exact = Product.objects.filter(
-            vendor_company_reference=vendor_id,
-            color__iexact=mapping.vendor_color.strip(),
-        )
-        count = exact.update(system_color=mapping.system_color, system_colors=[mapping.system_color])
-        compound = Product.objects.filter(
-            vendor_company_reference=vendor_id,
-            color__icontains=mapping.vendor_color.strip(),
-        ).exclude(color__iexact=mapping.vendor_color.strip())
-        from apps.catalog.normalization import resolve_system_colors
-        for product in compound:
-            colors_list, primary, _ = resolve_system_colors(product.color, color_mappings_lower)
-            if colors_list:
-                product.system_color = primary
-                product.system_colors = colors_list
-                product.save(update_fields=['system_color', 'system_colors', 'updated_at'])
-                count += 1
-        return count
+        return apply_color_mapping_to_products(mapping)
 
     def _audit_log(self, event_code, mapping, description):
         try:
@@ -587,12 +605,13 @@ class MissingDeviceViewSet(viewsets.ViewSet):
         # Only types an admin has activated: a device of another type would not map.
         device_types = {dt.code: {"id": str(dt.id), "code": dt.code, "name": dt.name, "compatibility_rules": dt.compatibility_rules or {}}
                         for dt in DeviceType.objects.filter(is_active=True, status="active")}
-        catalog = {}
+        catalog, catalog_ids = {}, {}
         if status_filter == "missing" and rows:
             for device in Device.objects.select_related("manufacturer").iterator():
                 # Vendors write a model with or without its manufacturer.
-                catalog[name_key(device.name)] = device
-                catalog[name_key(f"{device.manufacturer.name} {device.name}")] = device
+                for key in {name_key(device.name), name_key(f"{device.manufacturer.name} {device.name}")}:
+                    catalog[key] = device
+                    catalog_ids.setdefault(key, set()).add(device.pk)
         catalog_keys = list(catalog)
 
         result = []
@@ -617,6 +636,10 @@ class MissingDeviceViewSet(viewsets.ViewSet):
                 close = difflib.get_close_matches(row.name_key, catalog_keys, n=3, cutoff=0.82)
                 similar = {str(catalog[key].pk): str(catalog[key]) for key in close}
                 item["similar_devices"] = [{"id": identifier, "name": label} for identifier, label in similar.items()]
+                # Exactly one catalog device already has this name: one click resolves it.
+                if len(catalog_ids.get(row.name_key, ())) == 1:
+                    exact = catalog[row.name_key]
+                    item["already_exists"] = {"id": str(exact.pk), "name": str(exact)}
             result.append(item)
 
         counts = {row["status"]: row["total"] for row in VendorDeviceMapping.objects.values("status").annotate(total=Count("id"))}
@@ -709,37 +732,70 @@ class MissingDeviceViewSet(viewsets.ViewSet):
             device_type = DeviceType.objects.get(code=device_type_code, is_active=True, status="active")
         except DeviceType.DoesNotExist:
             return Response({"error": f"Device type '{device_type_code}' is not an active Device Type."}, status=status.HTTP_400_BAD_REQUEST)
-
-        with transaction.atomic():
-            if manufacturer_id:
+        launch_date = None
+        raw_launch = str(request.data.get("launch_date") or "").strip()
+        if raw_launch:
+            from datetime import datetime
+            for pattern in ("%Y-%m-%d", "%m/%d/%Y"):
                 try:
-                    manufacturer = Manufacturer.objects.filter(pk=manufacturer_id, is_active=True).first()
-                except (ValueError, DjangoValidationErrorForIds):
-                    manufacturer = None
-                if manufacturer is None:
-                    return Response({"error": "Manufacturer not found."}, status=status.HTTP_400_BAD_REQUEST)
-            else:
-                manufacturer = Manufacturer.objects.filter(name__iexact=manufacturer_name).first()
-                if manufacturer is None:
-                    manufacturer = Manufacturer.objects.create(name=manufacturer_name, is_active=True)
-                elif not manufacturer.is_active:
-                    return Response({"error": f"Manufacturer '{manufacturer.name}' is inactive."}, status=status.HTTP_400_BAD_REQUEST)
-            device = Device.objects.filter(manufacturer=manufacturer, name__iexact=device_name).first()
-            created = device is None
-            if created:
-                device = Device(manufacturer=manufacturer, device_type=device_type, name=device_name,
-                    lifecycle_status="available", imported_by=request.user.id)
-                from apps.catalog.compatibility_contract import normalized_rules as norm_rules, COMPATIBILITY_FIELDS
-                rules = norm_rules(device_type.compatibility_rules or {})
-                for field in COMPATIBILITY_FIELDS:
-                    if field not in rules:
-                        continue
-                    model_attr = "maximum_supported_storage" if field == "memory_capacity" else field
-                    value = str(request.data.get(field) or "").strip()
-                    if value:
-                        setattr(device, model_attr, value)
-                device.save()
-            return self._resolve(request, mapping, device, created)
+                    launch_date = datetime.strptime(raw_launch, pattern).date()
+                    break
+                except ValueError:
+                    continue
+            if launch_date is None:
+                return Response({"error": "Launch Date must be a date (YYYY-MM-DD or MM/DD/YYYY)."}, status=status.HTTP_400_BAD_REQUEST)
+
+        from django.core.exceptions import ValidationError as DjangoValidationError
+        try:
+            with transaction.atomic():
+                if manufacturer_id:
+                    try:
+                        manufacturer = Manufacturer.objects.filter(pk=manufacturer_id, is_active=True).first()
+                    except (ValueError, DjangoValidationErrorForIds):
+                        manufacturer = None
+                    if manufacturer is None:
+                        return Response({"error": "Manufacturer not found."}, status=status.HTTP_400_BAD_REQUEST)
+                else:
+                    manufacturer = Manufacturer.objects.filter(name__iexact=manufacturer_name).first()
+                    if manufacturer is None:
+                        manufacturer = Manufacturer.objects.create(name=manufacturer_name, is_active=True)
+                    elif not manufacturer.is_active:
+                        return Response({"error": f"Manufacturer '{manufacturer.name}' is inactive."}, status=status.HTTP_400_BAD_REQUEST)
+                device = Device.objects.filter(manufacturer=manufacturer, name__iexact=device_name).first()
+                created = device is None
+                if created:
+                    device = Device(manufacturer=manufacturer, device_type=device_type, name=device_name,
+                        lifecycle_status="available", imported_by=request.user.id, launch_date=launch_date)
+                    from apps.catalog.compatibility_contract import normalized_rules as norm_rules, COMPATIBILITY_FIELDS
+                    # Only the fields the Device Type's admin-configured rules use are taken from the request.
+                    rules = norm_rules(device_type.compatibility_rules or {})
+                    for field in COMPATIBILITY_FIELDS:
+                        if field not in rules:
+                            continue
+                        model_attr = "maximum_supported_storage" if field == "memory_capacity" else field
+                        value = str(request.data.get(field) or "").strip()
+                        if value:
+                            setattr(device, model_attr, value)
+                    device.save(actor_id=request.user.id)
+                response = self._resolve(request, mapping, device, created)
+        except DjangoValidationError as error:
+            detail = getattr(error, "message_dict", None)
+            message = "; ".join(f"{field.replace('_', ' ')}: {' '.join(messages)}" for field, messages in detail.items()) if detail else " ".join(error.messages)
+            return Response({"error": message}, status=status.HTTP_400_BAD_REQUEST)
+        if created:
+            # Other vendors that wrote exactly this name are resolved to the new device too.
+            from .missing_devices import resolve_catalog_matches
+            resolve_catalog_matches(request.user, devices=[device])
+        return response
+
+    @action(detail=False, methods=["post"])
+    def resolve_catalog_matches(self, request):
+        """Resolve every missing name that exactly names one device already in the catalog."""
+        self._require_admin(request)
+        from .missing_devices import resolve_catalog_matches
+        results = resolve_catalog_matches(request.user)
+        return Response({"resolved": len(results), "products_matched": sum(row["products_matched"] for row in results),
+            "results": results[:200]})
 
     @action(detail=False, methods=["post"])
     def link_device(self, request):

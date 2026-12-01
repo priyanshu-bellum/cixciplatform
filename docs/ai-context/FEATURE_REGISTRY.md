@@ -163,14 +163,14 @@ known_issues: ["ISSUE-012"]
 feature_id: CAT-002
 feature_name: Vendor product audit and manual review
 status: implemented
-description: Admin source/system comparison, filtered paginated diagnostics, audited single/bulk device mapping and explicit review resolution with responsive catalog UI, direct governed manual-mapping setup and notification deep links.
+description: Admin source/system comparison, filtered paginated diagnostics, audited single/bulk device mapping and explicit review resolution with responsive catalog UI, direct governed manual-mapping setup and notification deep links. Since TASK-029 also Draft answers and activation, a "Not imported" view of feed rows without a product (reasons + retry), admin name overrides kept by syncs, and multi-color system colors with vendor color mappings.
 frontend_files: ["frontend/src/pages/catalog/VendorAuditTab.tsx", "frontend/src/pages/catalog/VendorAuditCategoryDrawer.tsx", "frontend/src/pages/catalog/VendorAuditDevicePicker.tsx", "frontend/src/pages/catalog/vendorAuditData.ts", "frontend/src/pages/catalog/CatalogPage.tsx", "frontend/src/pages/catalog/dialogs/DropdownManagerDialog.tsx"]
-backend_files: ["backend/apps/catalog/api.py", "backend/apps/catalog/vendor_audit.py", "backend/apps/integration/catalog_notifications.py"]
-database_entities: ["catalog.Product", "catalog.ProductCompatibilityAssertion", "integration.VendorCatalogItem", "notification.InAppNotification", "audit.AuditRecord"]
-api_endpoints: ["GET /api/v1/catalog/products/vendor-audit/", "GET /api/v1/catalog/products/vendor-audit-stats/", "POST /api/v1/catalog/products/{pk}/map-devices/", "POST /api/v1/catalog/products/{pk}/resolve-review/", "POST /api/v1/catalog/products/bulk-map-devices/", "POST /api/v1/catalog/products/bulk-resolve-review/"]
+backend_files: ["backend/apps/catalog/api.py", "backend/apps/catalog/vendor_audit.py", "backend/apps/integration/catalog_notifications.py", "backend/apps/integration/catalog_import.py", "backend/apps/catalog/compatibility_values.py", "backend/apps/catalog/normalization.py"]
+database_entities: ["catalog.Product", "catalog.ProductCompatibilityAssertion", "catalog.VendorColorMapping", "integration.VendorCatalogItem", "notification.InAppNotification", "audit.AuditRecord"]
+api_endpoints: ["GET /api/v1/catalog/products/vendor-audit/", "GET /api/v1/catalog/products/vendor-audit-stats/", "POST /api/v1/catalog/products/{pk}/map-devices/", "POST /api/v1/catalog/products/{pk}/resolve-review/", "POST /api/v1/catalog/products/bulk-map-devices/", "POST /api/v1/catalog/products/bulk-resolve-review/", "GET /api/v1/catalog/products/vendor-audit-unimported/", "POST /api/v1/catalog/products/vendor-audit-retry-import/", "POST /api/v1/catalog/products/bulk-activate/", "POST /api/v1/catalog/products/{pk}/audit-set-name/", "POST /api/v1/catalog/products/{pk}/audit-set-colors/", "POST /api/v1/catalog/products/vendor-audit-import-check/", "POST /api/v1/catalog/products/{pk}/audit-clear-overrides/"]
 dependencies: ["CAT-001", "CMP-001", "INT-002", "NTF-001", "AUD-001", "AUTH-001"]
-business_rules: ["BR-CAT-002", "BR-CAT-003", "BR-TEN-001", "BR-AUD-001", "BR-SRC-001"]
-related_tests: ["backend/tests/test_vendor_audit_api.py", "frontend/src/pages/catalog/__tests__/VendorAuditTab.test.tsx", "scripts/run-vendor-audit-tests.mjs"]
+business_rules: ["BR-CAT-002", "BR-CAT-003", "BR-CAT-005", "BR-CAT-006", "BR-TEN-001", "BR-AUD-001", "BR-SRC-001"]
+related_tests: ["backend/tests/test_vendor_audit_api.py", "backend/tests/test_vendor_audit_followups.py", "frontend/src/pages/catalog/__tests__/VendorAuditTab.test.tsx", "scripts/run-vendor-audit-tests.mjs"]
 known_issues: ["ISSUE-013"]
 ```
 

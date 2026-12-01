@@ -436,7 +436,7 @@ class VendorAuditProductSerializer(ProductListSerializer):
 
     class Meta(ProductListSerializer.Meta):
         fields = ProductListSerializer.Meta.fields + ['vendor_payload','vendor_values','audit_status','review_errors',
-            'device_assertions','payload_devices','payload_images','payload_category','created_at']
+            'device_assertions','payload_devices','payload_images','payload_category','created_at','name_override','field_overrides']
 
     def _source(self, obj):
         return self.context.get('bulk_sources',{}).get(obj.pk,{})
@@ -778,7 +778,12 @@ class ProductDetailSerializer(ProductSerializerBase):
                 config = DynamicDropdownConfig.objects.filter(field_name='product_category', value=category).first()
                 if config is None or config.status != 'active':
                     raise CompatibilityValidationError({'product_category': 'Select an active configured product category.'})
-                validate_compatibility_values(attrs, instance=self.instance, rules=config.compatibility_rules, assigned_fields=config.accessory_fields)
+                # A Draft may still lack a required answer; activation enforces it.
+                # An explicit category change still collects the target's answers (BR-CAT-003).
+                draft = attrs.get('status', self.instance.status if self.instance else 'draft') == 'draft'
+                category_changed = bool(self.instance) and category != self.instance.product_category
+                validate_compatibility_values(attrs, instance=self.instance, rules=config.compatibility_rules, assigned_fields=config.accessory_fields,
+                    require_answers=not draft or category_changed)
         except CompatibilityValidationError as error:
             raise serializers.ValidationError(error.message_dict) from error
 
@@ -1278,6 +1283,13 @@ class ProductViewSet(CheckAccessMixin, viewsets.ModelViewSet):
         "vendor_live_search": "catalog.product.list",
         "vendor_sync_product": "catalog.product.update",
         "vendor_force_sync": "catalog.product.update",
+        "vendor_audit_unimported": "catalog.product.list",
+        "vendor_audit_retry_import": "catalog.product.update",
+        "vendor_audit_import_check": "catalog.product.list",
+        "audit_clear_overrides": "catalog.product.update",
+        "bulk_activate": "catalog.product.update",
+        "audit_set_name": "catalog.product.update",
+        "audit_set_colors": "catalog.product.update",
     }
 
     def get_throttles(self):
@@ -1303,7 +1315,9 @@ class ProductViewSet(CheckAccessMixin, viewsets.ModelViewSet):
         super().check_permissions(request)
         if self.action in {'vendor_audit','vendor_audit_stats','map_devices',
                 'bulk_map_devices','resolve_review','bulk_resolve_review','bulk_set_compatibility',
-                'vendor_live_search','vendor_sync_product','vendor_force_sync'} and not request.user.is_cixci_admin:
+                'vendor_live_search','vendor_sync_product','vendor_force_sync','vendor_audit_unimported',
+                'vendor_audit_retry_import','bulk_activate','audit_set_name','audit_set_colors',
+                'vendor_audit_import_check','audit_clear_overrides'} and not request.user.is_cixci_admin:
             from rest_framework.exceptions import PermissionDenied
             raise PermissionDenied('Vendor product audit requires CIXCI System Admin authority.')
         if self.action in ["create", "update", "partial_update", "destroy", "bulk_upload"]:
@@ -1687,6 +1701,9 @@ class ProductViewSet(CheckAccessMixin, viewsets.ModelViewSet):
         reviews = VendorCatalogItem.objects.filter(connection__vendor_company_id=vendor.pk,review_required=True)
         stats['review_required'] = reviews.count()
         stats['unlinked_review_required'] = reviews.filter(product_id__isnull=True).count()
+        stats['not_imported'] = VendorCatalogItem.objects.filter(connection__vendor_company_id=vendor.pk,
+            connection__is_retired=False, product_id__isnull=True, is_listed=True).count()
+        stats['draft'] = products.filter(status='draft').count()
         stats['brands'] = list(products.exclude(brand_reference_id=None).order_by('brand_reference__name').values(
             'brand_reference_id','brand_reference__name').distinct())
         cat_qs = products.exclude(product_category__isnull=True).exclude(product_category='').values('product_category').annotate(
@@ -1750,7 +1767,7 @@ class ProductViewSet(CheckAccessMixin, viewsets.ModelViewSet):
         from django.core.exceptions import ValidationError as DjangoValidationError
         from .compatibility_contract import COMPATIBILITY_FIELDS
         from .services import defer_buyer_projection_refresh, invalidate_buyer_projection_cache
-        from .vendor_audit import BulkCompatibilitySerializer, record_action, validated
+        from .vendor_audit import BulkCompatibilitySerializer, clear_answered_issues, record_action, validated
         data = validated(BulkCompatibilitySerializer, request.data)
         ids = list(dict.fromkeys(data['product_ids']))
         products = {product.pk: product for product in self.get_queryset().filter(pk__in=ids)}
@@ -1771,6 +1788,7 @@ class ProductViewSet(CheckAccessMixin, viewsets.ModelViewSet):
                         saved = serializer.save()
                         after = {field: getattr(saved, field) for field in COMPATIBILITY_FIELDS if field in data['values']}
                         record_action(saved, request.user, 'compatibility_values_set', before=before, after=after)
+                        clear_answered_issues(saved)
                 except (DjangoValidationError, serializers.ValidationError) as error:
                     failures.append({'product_id': str(identifier), 'sku': product.sku,
                         'errors': getattr(error, 'message_dict', None) or getattr(error, 'detail', None) or [str(error)]})
@@ -1850,6 +1868,117 @@ class ProductViewSet(CheckAccessMixin, viewsets.ModelViewSet):
         except (ValueError, Exception) as error:
             return Response({'error': str(error)}, status=400)
         return Response({'status': 'ok', 'run_id': str(run.pk), 'run_status': run.status})
+
+    @action(detail=False, methods=['get'], url_path='vendor-audit-unimported')
+    def vendor_audit_unimported(self, request):
+        """Rows the vendor feed lists that never became a Product, with the reasons."""
+        from apps.tenant.models import Company
+        from .vendor_audit import is_uuid, unimported_sources
+        vendor_id = request.query_params.get('vendor')
+        vendor = Company.objects.filter(pk=vendor_id, company_type='vendor').first() if is_uuid(vendor_id) else None
+        if vendor is None:
+            return Response({'error': 'vendor is required.'}, status=400)
+        total, rows = unimported_sources(vendor.pk)
+        return Response({'count': total, 'results': rows})
+
+    def _held_source(self, data):
+        from apps.integration.models import VendorCatalogItem
+        from .vendor_audit import ImportRequestSerializer, validated
+        values = validated(ImportRequestSerializer, data)
+        source = VendorCatalogItem.objects.select_related('connection').filter(
+            pk=values['source_id'], connection__is_retired=False).first()
+        return source, values['corrections']
+
+    @action(detail=False, methods=['post'], url_path='vendor-audit-import-check')
+    def vendor_audit_import_check(self, request):
+        """Step-by-step result of the import rules for one held row (dry run, nothing saved)."""
+        from .vendor_audit import import_check
+        source, corrections = self._held_source(request.data)
+        if source is None:
+            return Response({'error': 'Source row not found.'}, status=404)
+        return Response(import_check(source, request.user, corrections))
+
+    @action(detail=False, methods=['post'], url_path='vendor-audit-retry-import')
+    def vendor_audit_retry_import(self, request):
+        """Import one held row with the normal rules, optionally with admin corrections."""
+        from .vendor_audit import import_source
+        source, corrections = self._held_source(request.data)
+        if source is None:
+            return Response({'error': 'Source row not found.'}, status=404)
+        if source.product_id:
+            return Response({'error': 'This vendor row already has a product.'}, status=400)
+        result = import_source(source, request.user, corrections)
+        if result.get('product_id'):
+            from .services import invalidate_buyer_projection_cache
+            invalidate_buyer_projection_cache('vendor_audit_retry_import')
+        return Response(result)
+
+    @action(detail=True, methods=['post'], url_path='audit-clear-overrides')
+    def audit_clear_overrides(self, request, pk=None):
+        from .vendor_audit import clear_field_overrides
+        before = clear_field_overrides(self.get_object(), request.user)
+        return Response({'status': 'ok', 'cleared': before})
+
+    @action(detail=False, methods=['post'], url_path='bulk-activate')
+    def bulk_activate(self, request):
+        """Activate Draft products; required answers, media and price rules still apply."""
+        from django.core.exceptions import ValidationError as DjangoValidationError
+        from .vendor_audit import BulkActivateSerializer, record_action, validated
+        from apps.integration.catalog_import import first_message
+        from .services import defer_buyer_projection_refresh, invalidate_buyer_projection_cache
+        ids = list(dict.fromkeys(validated(BulkActivateSerializer, request.data)['product_ids']))
+        products = {product.pk: product for product in self.get_queryset().filter(pk__in=ids)}
+        failures, results = [], []
+        with defer_buyer_projection_refresh():
+            for identifier in sorted(ids, key=str):
+                product = products.get(identifier)
+                if product is None:
+                    failures.append({'product_id': str(identifier), 'errors': ['Product not found.']})
+                    continue
+                if product.status != 'draft':
+                    failures.append({'product_id': str(identifier), 'sku': product.sku, 'errors': [f'Only Draft products can be activated here (status is {product.status}).']})
+                    continue
+                serializer = ProductDetailSerializer(product, data={'status': 'active', 'selling_status': 'for_sale'},
+                    partial=True, context=self.get_serializer_context())
+                try:
+                    serializer.is_valid(raise_exception=True)
+                    with transaction.atomic():
+                        saved = serializer.save()
+                        record_action(saved, request.user, 'activated', before={'status': 'draft'}, after={'status': saved.status})
+                except (DjangoValidationError, serializers.ValidationError) as error:
+                    detail = getattr(error, 'message_dict', None) or getattr(error, 'detail', None) or str(error)
+                    messages = [f"{field}: {first_message(value)}" for field, value in detail.items()] if isinstance(detail, dict) else [first_message(detail)]
+                    failures.append({'product_id': str(identifier), 'sku': product.sku, 'errors': messages})
+                    continue
+                results.append({'product_id': str(identifier), 'status': saved.status})
+        if results:
+            invalidate_buyer_projection_cache('vendor_audit_activated')
+        return Response({'status': 'partial' if failures else 'ok', 'updated': len(results), 'total': len(ids),
+            'results': results, 'failures': failures})
+
+    @action(detail=True, methods=['post'], url_path='audit-set-name')
+    def audit_set_name(self, request, pk=None):
+        from django.core.exceptions import ValidationError as DjangoValidationError
+        from .vendor_audit import SetNameSerializer, set_product_name, validated
+        data = validated(SetNameSerializer, request.data)
+        try:
+            product = set_product_name(self.get_object(), request.user, data)
+        except DjangoValidationError as error:
+            raise serializers.ValidationError(getattr(error, 'message_dict', error.messages)) from error
+        return Response({'status': 'ok', 'name': product.name, 'name_override': product.name_override})
+
+    @action(detail=True, methods=['post'], url_path='audit-set-colors')
+    def audit_set_colors(self, request, pk=None):
+        from django.core.exceptions import ValidationError as DjangoValidationError
+        from .vendor_audit import SetColorsSerializer, set_product_colors, validated
+        data = validated(SetColorsSerializer, request.data)
+        try:
+            result = set_product_colors(self.get_object(), request.user, data)
+        except DjangoValidationError as error:
+            raise serializers.ValidationError(getattr(error, 'message_dict', error.messages)) from error
+        from .services import invalidate_buyer_projection_cache
+        invalidate_buyer_projection_cache('vendor_audit_colors_set')
+        return Response(result)
 
     def destroy(self, request, *args, **kwargs):
         instance = self.get_object()
