@@ -1,13 +1,36 @@
 # Persistent tasks
 
-Latest completion: TASK-029 (Balaji products held by required answers; Vendor Audit/Missing Devices client follow-ups); TASK-028 (BeQuick plan); TASK-027 (Telco key removal).
+Latest completion: TASK-030 (client video fixes: colors, labels, eligible types, supported categories); TASK-029 (Balaji products held by required answers; Vendor Audit/Missing Devices client follow-ups); TASK-028 (BeQuick plan); TASK-027 (Telco key removal).
 Open follow-up: ISSUE-018 (revoke the exposed Telco key on every environment); TASK-014 (provider mappings/images and remote test diagnostics).
 TASK-002–008 record earlier discoveries. IDs are permanent.
+
+## TASK-030 — Client test-env video fixes: colors, combination labels, eligible types, supported categories
+
+- Status: completed
+- State: uncommitted on main; local clone migrated to catalog 0050.
+- Related features: CAT-001, CAT-002, CMP-001, DEV-001; BR-CMP-002.
+- Fixed (each root cause confirmed in code):
+  - New system color hidden from Vendor Audit color mapping: system_color is not a
+    managed compatibility field, so new rows took the model default status
+    setup_required while Vendor Audit lists Active colors. New system colors are now
+    Active; migration 0050 activates system colors left in setup_required (0023 had done
+    the same once); retired/inactive colors untouched.
+  - Wireless combination matrix showed value codes, not the edited display labels.
+  - Category editor sent saved eligible types that are no longer Active (no checkbox)
+    → "inactive or ineligible Device Types" with an ID. Editor now lists them by name to
+    uncheck; backend error names the type and its status.
+  - Device "Compatible Products" category filter listed every category; it now lists
+    the device type's supported accessory categories (empty = all). Product matching
+    itself is unchanged.
+- Not done (need input): live Wireless Chargers error (exact message needed); Wearable
+  Tech band-size → watch-case-size mapping (business rule to confirm).
+- Verification: backend tests+apps 1,093 passed; followup tests 22/22; browser 20/20;
+  tsc 0; eslint error counts unchanged on the three touched files (pre-existing `any`s).
 
 ## TASK-029 — Balaji products held by required compatibility answers; client video follow-ups
 
 - Status: completed
-- State: uncommitted on main; not deployed.
+- State: pushed to origin/main as e047978 (2026-12-02); not yet deployed.
 - Related features: INT-001, CAT-001, CAT-002, DEV-001, CMP-001; BR-INT-001, BR-INT-003, BR-CAT-002;
   new BR-CAT-005, BR-CAT-006, BR-INT-004.
 - Trigger (2026-12-02): client video (Vendor Audit) plus "some speakers/headphones are not

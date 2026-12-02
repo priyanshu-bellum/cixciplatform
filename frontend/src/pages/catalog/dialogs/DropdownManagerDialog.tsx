@@ -25,6 +25,7 @@ import Tooltip from '@mui/material/Tooltip'
 import CloseIcon from '@mui/icons-material/Close'
 import DeleteIcon from '@mui/icons-material/Delete'
 import SettingsIcon from '@mui/icons-material/Settings'
+import { useQuery } from '@tanstack/react-query'
 import api from '../../../lib/apiClient'
 import { apiError, normalizedRules, useCompatibilityOptions } from '../../../hooks/useCompatibilityOptions'
 
@@ -93,6 +94,11 @@ export default function DropdownManagerDialog({
   const [rulesDraft, setRulesDraft] = useState('{}')
   const [rulesError, setRulesError] = useState('')
   const { data: compatibilityOptions } = useCompatibilityOptions()
+  // Every Device Type (any status), to name a saved eligible type that is no longer Active.
+  const { data: allDeviceTypes } = useQuery({ queryKey: ['device-types-all'], enabled: open,
+    queryFn: async () => { const data = (await api.get('/devices/types/', { params: { paginate: 'false' } })).data; return (data?.results ?? data ?? []) as { id: string; name: string; status?: string }[] } })
+  const activeTypeIds = new Set(((compatibilityOptions?.device_types || []) as { id: string }[]).map(type => String(type.id)))
+  const inactiveEligibleTypes = categoryConfigEligibleTypes.filter(id => !activeTypeIds.has(String(id)))
   useEffect(() => {
     setRulesDraft(previous => {
       try { if (JSON.stringify(JSON.parse(previous)) === JSON.stringify(categoryConfigRules)) return previous } catch { /* A visual edit replaces an invalid draft. */ }
@@ -359,6 +365,17 @@ export default function DropdownManagerDialog({
                   />
                 ))}
               </Box>
+              {/* A type saved earlier that is no longer Active has no checkbox above but would still be sent. */}
+              {!!inactiveEligibleTypes.length && compatibilityOptions && <Alert severity="warning" sx={{ mt: 1 }} data-testid="inactive-eligible-types">
+                <Typography variant="body2" sx={{ mb: .5 }}>
+                  This category still lists Device Types that are not Active. An Active category cannot be saved with them; uncheck them, or activate the type in Device Catalog.
+                </Typography>
+                {inactiveEligibleTypes.map(id => {
+                  const type = (allDeviceTypes || []).find(item => String(item.id) === String(id))
+                  return <FormControlLabel key={id} control={<Checkbox size="small" checked onChange={() => toggleEligibleType(id)} />}
+                    label={<Typography variant="body2">{type ? `${type.name} (${type.status === 'active' ? 'inactive' : (type.status || 'inactive').replace(/_/g, ' ')})` : 'Removed Device Type'}</Typography>} />
+                })}
+              </Alert>}
             </Box>
 
             {/* Accessory Fields with Rule Modes */}

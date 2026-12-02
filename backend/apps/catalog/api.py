@@ -1044,6 +1044,10 @@ class DynamicDropdownConfigSerializer(serializers.ModelSerializer):
                     attrs.setdefault("status", "active")
                 if attrs.get("status", self.instance.status if self.instance else "active") not in ("active", "inactive", "retired", "setup_required"):
                     raise ConfigurationValidationError({"status": "Invalid controlled value status."})
+            elif attrs["field_name"] == "system_color" and self.instance is None:
+                # A system color has no setup step: an added color is usable at once,
+                # including in Vendor Audit's color mapping (which lists Active colors).
+                attrs.setdefault("status", "active")
         except ConfigurationValidationError as error:
             raise serializers.ValidationError(error.message_dict) from error
         return attrs

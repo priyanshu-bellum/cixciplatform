@@ -95,7 +95,8 @@ def resolve_device_types(values, *, field="compatible_device_types", eligible=Tr
             continue
         record = candidates[0]
         if eligible and not usable_device_type(record):
-            invalid.append(str(value))
+            # Name the type: a saved ID alone does not tell the admin what to fix.
+            invalid.append(f"{record.name} ({'inactive' if not record.is_active else record.status.replace('_', ' ')})")
             continue
         if record.id not in {r.id for r in result}:
             result.append(record)

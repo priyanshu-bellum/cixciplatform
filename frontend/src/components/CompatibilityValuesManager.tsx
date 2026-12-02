@@ -28,6 +28,10 @@ export default function CompatibilityValuesManager() {
     try { await operation(); await refresh(); return true } catch (error) { setError(apiError(error)); return false } finally { setBusy(false) }
   }
   const wireless: string[] = (data?.fields?.wireless_charging_compatibility || []).map((option: any) => option.value).filter((value: string) => value !== 'Not Compatible')
+  // Combinations store value identities; show each value's current display label.
+  const wirelessLabel = (value: string) => ((data?.fields?.wireless_charging_compatibility || []) as { value: string; label: string }[])
+    .find(option => option.value === value)?.label || value
+  const comboText = (values: string[]) => values.map(wirelessLabel).join(' + ')
   const policy = data?.wireless_policy || {}
   const keyFor = (values: string[]) => JSON.stringify([...new Set(values)].sort())
   const savedRows = new Map<string, 'allowed' | 'prohibited' | ''>()
@@ -80,15 +84,15 @@ export default function CompatibilityValuesManager() {
         {' '}A prohibited combination also blocks any selection containing it. Not Compatible must always be selected alone.
       </Typography>
       {[...rows].map(([key, rule]) => <Box key={key} sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-        <Typography sx={{ flex: 1 }}>{(JSON.parse(key) as string[]).join(' + ')}</Typography>
-        <Select size="small" displayEmpty value={rule} disabled={busy} inputProps={{ 'aria-label': `Rule for ${(JSON.parse(key) as string[]).join(' + ')}` }} onChange={event => setRule(key, event.target.value as 'allowed' | 'prohibited' | '')}>
+        <Typography sx={{ flex: 1 }}>{comboText(JSON.parse(key) as string[])}</Typography>
+        <Select size="small" displayEmpty value={rule} disabled={busy} inputProps={{ 'aria-label': `Rule for ${comboText(JSON.parse(key) as string[])}` }} onChange={event => setRule(key, event.target.value as 'allowed' | 'prohibited' | '')}>
           <MenuItem value="">Remove explicit rule</MenuItem><MenuItem value="allowed">Allowed</MenuItem><MenuItem value="prohibited">Prohibited</MenuItem>
         </Select>
       </Box>)}
       <TextField select size="small" label="Combination values" value={combinationValues}
-        slotProps={{ select: { multiple: true, renderValue: selected => (selected as string[]).join(' + ') } }}
+        slotProps={{ select: { multiple: true, renderValue: selected => comboText(selected as string[]) } }}
         onChange={event => setCombinationValues(typeof event.target.value === 'string' ? event.target.value.split(',') : event.target.value)} disabled={busy}>
-        {wireless.map(value => <MenuItem key={value} value={value}>{value}</MenuItem>)}
+        {wireless.map(value => <MenuItem key={value} value={value}>{wirelessLabel(value)}</MenuItem>)}
       </TextField>
       <TextField select size="small" label="Combination rule" value={combinationRule} disabled={busy}
         onChange={event => setCombinationRule(event.target.value as 'allowed' | 'prohibited')}>

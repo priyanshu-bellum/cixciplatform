@@ -90,6 +90,7 @@ export async function createAuditBrowser() {
           else if (method==='PATCH' && endpoint.startsWith('/api/v1/catalog/dropdown-configs/')) {
             const config=state.configs.find(config=>config.id===endpoint.split('/').at(-2));Object.assign(config,body);data=config
           }
+          else if (endpoint === '/api/v1/devices/types/') data = [{ id: phoneTypeId, code: 'phone', name: 'Phone', status: 'active', is_active: true }]
           else if (endpoint === '/api/v1/devices/devices/') data = { results: devices.filter(device => !url.searchParams.get('search') || (device.manufacturer_name + ' ' + device.name).toLowerCase().includes(url.searchParams.get('search').toLowerCase())) }
           else if (endpoint.endsWith('/vendor-audit-stats/')) data = { total: state.rows.length, active: 2, mapped: state.rows.filter(row => row.device_assertions.length).length,
             unmapped: state.rows.filter(row => !row.device_assertions.length).length, review_products: state.rows.filter(row => row.review_errors.length).length,

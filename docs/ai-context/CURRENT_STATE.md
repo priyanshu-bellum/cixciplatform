@@ -2,7 +2,11 @@
 
 Active task: TASK-019 — in_progress.
 
-TASK-029 (2026-12-02, completed, uncommitted on main, not deployed): Balaji API is
+TASK-030 (2026-12-02, completed, uncommitted): system colors default Active (+ migration
+catalog 0050), combination matrix shows labels, category editor names non-Active eligible
+types, device Compatible Products category filter follows supported categories.
+
+TASK-029 (2026-12-02, completed, pushed e047978, not deployed): Balaji API is
 complete (1,766 rows, 0 dropped); 71 speakers/headsets were held by a Required Charging
 Interface the feed lacks. Required answers now gate activation, not import (Draft +
 review, BR-CAT-005). Vendor Audit gains Not imported view, Draft activation, name

@@ -503,6 +503,11 @@ export default function DevicesPage() {
 
   const activeManufacturers = manufacturers.filter((m: any) => m.is_active !== false)
   const activeDeviceTypes = deviceTypes.filter((t: any) => t.is_active !== false && t.status === 'active')
+  // The Compatible Products category filter lists only the device type's supported
+  // accessory categories; an empty selection on the type means every category.
+  const supportedCategories: string[] = (deviceTypes as { id: string; supported_accessory_categories?: string[] }[])
+    .find(t => t.id === editingDevice?.device_type)?.supported_accessory_categories || []
+  const compProductCategories = supportedCategories.length ? categories.filter((c: string) => supportedCategories.includes(c)) : categories
 
   // Set of device IDs currently in the portfolio
   const portfolioDeviceIds = new Set(
@@ -2327,7 +2332,7 @@ export default function DevicesPage() {
                       displayEmpty
                     >
                       <MenuItem value="">All Categories</MenuItem>
-                      {categories.map((c: string) => (
+                      {compProductCategories.map((c: string) => (
                         <MenuItem key={c} value={c}>{c}</MenuItem>
                       ))}
                     </Select>

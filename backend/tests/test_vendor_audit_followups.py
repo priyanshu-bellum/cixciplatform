@@ -310,6 +310,34 @@ class NameAndColorTests(FeedTestCase):
         self.assertEqual(single.data['system_colors'], ['Silver'])
 
 
+class ConfigurationFollowupTests(FeedTestCase):
+    def test_added_system_color_is_active_and_usable_in_vendor_audit(self):
+        response = self.client.post('/api/v1/catalog/dropdown-configs/', {'field_name': 'system_color', 'value': 'Espresso'}, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(DynamicDropdownConfig.objects.get(field_name='system_color', value='Espresso').status, 'active')
+        self.ingest([self.row('BR-1', category='Phone Cases', color='Mocha')])
+        product = Product.objects.get(sku='BR-1')
+        saved = self.client.post(BASE + str(product.pk) + '/audit-set-colors/', {'system_colors': ['Espresso']}, format='json')
+        self.assertEqual(saved.status_code, 200, saved.data)
+
+    def test_migration_activates_colors_left_in_setup(self):
+        from importlib import import_module
+        from django.apps import apps as django_apps
+        DynamicDropdownConfig.objects.update_or_create(field_name='system_color', value='Tan', defaults={'status': 'setup_required'})
+        DynamicDropdownConfig.objects.update_or_create(field_name='system_color', value='Rust', defaults={'status': 'retired'})
+        import_module('apps.catalog.migrations.0050_activate_added_system_colors').activate(django_apps, None)
+        self.assertEqual(DynamicDropdownConfig.objects.get(value='Tan').status, 'active')
+        self.assertEqual(DynamicDropdownConfig.objects.get(value='Rust').status, 'retired')
+
+    def test_inactive_eligible_type_error_names_the_type(self):
+        laptop = DeviceType.objects.create(code='laptop', name='Laptop', status='setup_required', is_active=True)
+        config = DynamicDropdownConfig.objects.get(field_name='product_category', value='Cases')
+        response = self.client.patch(f'/api/v1/catalog/dropdown-configs/{config.pk}/',
+            {'eligible_device_types': [str(self.phone.pk), str(laptop.pk)]}, format='json')
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertIn('Laptop (setup required)', json.dumps(response.data))
+
+
 class MissingDeviceFollowupTests(FeedTestCase):
     def declare(self, sku, *names):
         self.ingest([self.row(sku, name='Case ' + sku, category='Phone Cases', compatible_devices=[{'name': name} for name in names])])
