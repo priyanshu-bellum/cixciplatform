@@ -28,6 +28,7 @@ import SettingsIcon from '@mui/icons-material/Settings'
 import { useQuery } from '@tanstack/react-query'
 import api from '../../../lib/apiClient'
 import { apiError, normalizedRules, useCompatibilityOptions } from '../../../hooks/useCompatibilityOptions'
+import { errorText } from '../../../lib/apiErrors'
 
 interface DropdownManagerDialogProps {
   open: boolean
@@ -171,11 +172,7 @@ export default function DropdownManagerDialog({
       setNewDropdownValue('')
       onConfigChanged()
     } catch (err: any) {
-      setDropdownError(
-        err.response?.data?.detail ||
-          err.response?.data?.value?.[0] ||
-          'Failed to add value.'
-      )
+      setDropdownError(errorText(err, 'Failed to add value.'))
     }
   }
 
@@ -185,7 +182,7 @@ export default function DropdownManagerDialog({
       await api.delete(`/catalog/dropdown-configs/${id}/`)
       onConfigChanged()
     } catch (err: any) {
-      setDropdownError(err.response?.data?.detail || 'Failed to delete value.')
+      setDropdownError(errorText(err, 'Failed to delete value.'))
     }
   }
 
@@ -193,6 +190,15 @@ export default function DropdownManagerDialog({
     e.preventDefault()
     if (!editingCategoryConfig) return
     if (rulesError) return
+    // A newly assigned field needs an explicit matching decision; say which one before saving.
+    // Fields saved earlier keep their operation server-side; only new ones need a choice.
+    const savedFields: string[] = editingCategoryConfig.accessory_fields || []
+    const unchosen = categoryConfigAccessoryFields.filter(field => !savedFields.includes(field) && !categoryConfigRules?.[field]?.comparison)
+    if (unchosen.length) {
+      const names = unchosen.map(field => ACCESSORY_FIELD_OPTIONS.find(option => option.value === field)?.label || field)
+      setDropdownError(`Choose a matching role for ${names.join(', ')}: "Use in matching" to match devices by it, or "Informational only".`)
+      return
+    }
     setDropdownError(null)
     try {
       await api.patch(`/catalog/dropdown-configs/${editingCategoryConfig.id}/`, {
@@ -429,7 +435,11 @@ export default function DropdownManagerDialog({
                             <MenuItem value="defaulted">Defaulted</MenuItem>
                             <MenuItem value="conditional">Conditional</MenuItem>
                           </Select>
-                          <Select size="small" displayEmpty value={rule.comparison || ''} onChange={event => setCategoryConfigRules((previous: any) => ({ ...previous, [opt.value]: { ...previous[opt.value], comparison: event.target.value } }))}>
+                          <Typography variant="caption" color={rule.comparison ? 'text.secondary' : 'error'}>
+                            Matching:
+                          </Typography>
+                          <Select size="small" displayEmpty value={rule.comparison || ''} error={!rule.comparison} inputProps={{ 'aria-label': `Matching role for ${opt.label}` }}
+                            onChange={event => setCategoryConfigRules((previous: any) => ({ ...previous, [opt.value]: { ...previous[opt.value], comparison: event.target.value } }))}>
                             <MenuItem value="">Choose matching role…</MenuItem>
                             <MenuItem value="informational">Informational only</MenuItem>
                             <MenuItem value={compatibilityOptions?.field_operations?.[opt.value] || 'equals'}>Use in matching ({compatibilityOptions?.field_operations?.[opt.value] || 'equals'})</MenuItem>

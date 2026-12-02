@@ -7,6 +7,7 @@ import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
 import api from '../../lib/apiClient'
 import { useSnackbar } from '../../components/feedback/SnackbarProvider'
+import { errorText } from '../../lib/apiErrors'
 
 interface ReviewRegionConfigDialogProps {
   open: boolean
@@ -28,7 +29,7 @@ export default function ReviewRegionConfigDialog({ open, onClose, onSaved, dc }:
       onSaved()
       onClose()
     } catch (err: any) {
-      const msg = err.response?.data?.detail || err.response?.data?.error || 'Failed to review region config'
+      const msg = errorText(err, 'Failed to review region config')
       showSnackbar(msg, 'error')
     } finally {
       setSubmitting(false)

@@ -26,7 +26,8 @@ export default class ErrorBoundary extends Component<Props, State> {
         <Box sx={{ p: 3, maxWidth: 600, mx: 'auto', mt: 4 }}>
           <Alert severity="error">
             <AlertTitle>Something went wrong</AlertTitle>
-            {this.state.error.message}
+            This screen ran into a problem. Your saved data is safe. Try again, or refresh the page; if it keeps happening, tell support what you were doing.
+            {import.meta.env.DEV && <Box component="pre" sx={{ mt: 1, fontSize: 12, whiteSpace: 'pre-wrap' }}>{this.state.error.message}</Box>}
             <Box sx={{ mt: 2 }}>
               <Button
                 size="small"

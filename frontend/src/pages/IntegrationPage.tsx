@@ -53,6 +53,7 @@ import { useAuthStore } from '../stores/authStore'
 import { Link } from 'react-router-dom'
 import CarrierTrackingPanel from './integration/CarrierTrackingPanel'
 import BuyerWebhooksPanel from './integration/BuyerWebhooksPanel'
+import { errorText } from '../lib/apiErrors'
 
 /* ── connector type chip colour mapping ── */
 const CONNECTOR_COLOR: Record<string, 'success' | 'info' | 'secondary' | 'default'> = {
@@ -216,8 +217,7 @@ export default function IntegrationPage() {
       refetchKeys()
     } catch (err: any) {
       console.error(err)
-      const detail = err?.response?.data?.detail || err?.response?.data?.company_scope_reference?.[0]
-      setModalError(detail || 'Failed to generate API Key. Please try again.')
+      setModalError(errorText(err, 'Failed to generate API Key. Please try again.'))
     } finally {
       setIsCreatingKey(false)
     }
@@ -307,9 +307,7 @@ export default function IntegrationPage() {
       queryClient.invalidateQueries({ queryKey: ['integration-commerce-profiles'] })
       setCommerceModalOpen(false)
     } catch (err: any) {
-      const detail = err?.response?.data?.detail || err?.response?.data?.non_field_errors?.[0]
-        || JSON.stringify(err?.response?.data) || 'Failed to save commerce profile.'
-      setCommerceError(detail)
+      setCommerceError(errorText(err, 'Failed to save commerce profile.'))
     } finally {
       setIsSavingProfile(false)
     }
@@ -333,9 +331,7 @@ export default function IntegrationPage() {
       setOutboundSecretDialog(true)
       queryClient.invalidateQueries({ queryKey: ['integration-commerce-profiles'] })
     } catch (err: any) {
-      const detail = err?.response?.data?.detail?.[0] || err?.response?.data?.detail
-        || JSON.stringify(err?.response?.data) || 'Failed to generate signing secret.'
-      showSnackbar(detail, 'error')
+      showSnackbar(errorText(err, 'Failed to generate signing secret.'), 'error')
     } finally {
       setIsGeneratingSecret(false)
     }
@@ -348,9 +344,7 @@ export default function IntegrationPage() {
       showSnackbar(`Finance sync (${kind}) triggered`, 'success')
       setTimeout(() => refetchFinance(), 2000)
     } catch (err: any) {
-      const detail = err?.response?.data?.detail || err?.response?.data?.adapter?.[0]
-        || JSON.stringify(err?.response?.data) || 'Failed to trigger finance sync.'
-      showSnackbar(detail, 'error')
+      showSnackbar(errorText(err, 'Failed to trigger finance sync.'), 'error')
     } finally {
       setIsSyncing(false)
     }
@@ -370,9 +364,7 @@ export default function IntegrationPage() {
       showSnackbar('Order cancelled successfully', 'success')
       refetchDispatches()
     } catch (err: any) {
-      const detail = err?.response?.data?.detail || err?.response?.data?.dispatch_id?.[0]
-        || JSON.stringify(err?.response?.data) || 'Failed to cancel order.'
-      showSnackbar(detail, 'error')
+      showSnackbar(errorText(err, 'Failed to cancel order.'), 'error')
     } finally {
       setIsCancelling(null)
     }

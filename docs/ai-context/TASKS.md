@@ -1,13 +1,60 @@
 # Persistent tasks
 
-Latest completion: TASK-030 (client video fixes: colors, labels, eligible types, supported categories); TASK-029 (Balaji products held by required answers; Vendor Audit/Missing Devices client follow-ups); TASK-028 (BeQuick plan); TASK-027 (Telco key removal).
+Latest completion: TASK-031 (watch bands: series mapping, watch size mapping); TASK-030 (client video fixes: colors, labels, eligible types, supported categories); TASK-029 (Balaji products held by required answers; Vendor Audit/Missing Devices client follow-ups); TASK-028 (BeQuick plan); TASK-027 (Telco key removal).
 Open follow-up: ISSUE-018 (revoke the exposed Telco key on every environment); TASK-014 (provider mappings/images and remote test diagnostics).
 TASK-002–008 record earlier discoveries. IDs are permanent.
+
+## TASK-031 — Watch bands: series → category mapping and watch case size mapping
+
+- Status: completed
+- State: pushed to origin/main (2026-12-02); local clone migrated to catalog 0051; not deployed.
+- Related features: INT-001, CAT-002, CMP-001; new BR-CAT-007.
+- Live evidence (read-only, user-run 2026-12-02): Wearable Tech is already Feature Based
+  on Watch Case Size (optional, equals) for Smartwatch, but holds 1 product; Balaji sends
+  bands as category "Other Accessories" (→ Phone Attachments) with series "Watch Bands",
+  size only in the name ("38/40/41/42mm"), compatible_devices just "Apple Watch".
+- User decisions: 1-A (sizes from the name are suggestions an admin approves, like colors);
+  2-A (series → category rule), made configurable per connection so other series names work.
+- Done: product watch case size holds several approved sizes ("38mm+40mm", devices still
+  one); engine matches when the device size is in the product's sizes. Connection config
+  `series_category_map` (visual editor section; requires the series field) applies before
+  the vendor category map; a product category override still wins. VendorSizeMapping
+  (migration 0051): unmapped size texts are saved review_required with suggested approved
+  sizes, product imports with informational WATCH_SIZE_MAPPING_REQUIRED; approving (vendor
+  settings → Watch Sizes, or Vendor Audit product "Watch case sizes" with apply-to-text)
+  sets sizes on every product with that text and later syncs.
+- Admin steps after deploy: Balaji connection → Series mapping "Watch Bands" → Wearable Tech
+  (save bumps config so the next sync reprocesses rows); run 100% Sync; vendor settings →
+  Watch Sizes → approve texts.
+- Verification: followup tests 27/27 (5 new watch band); browser 21/21; tsc 0; eslint
+  counts unchanged on touched files, new file clean.
+- Also fixed (user report, React error #31 "object with keys {non_field_errors}"): the
+  backend handler (config/exceptions.py) wraps errors as {error: true, status_code, detail},
+  but ~45 frontend spots rendered `response.data.detail` (an object for validation errors)
+  or `response.data.error` (the boolean) directly. New `lib/apiErrors.ts` `errorText()`
+  flattens any error to readable text; `apiError()` now uses it; the raw spots use it.
+  Trigger seen: adding a duplicate value in Manage Dropdowns / category rules.
+- Readable errors everywhere (user request): `errorText()` also turns field codes into screen
+  words (compatible_watch_case_size → Watch Case Size), rewrites framework duplicates to
+  "This value already exists.", drops machine details, explains 5xx/403/404/network errors;
+  `syncErrorText()` explains vendor sync codes (console status, run history); review issues
+  use `describeIssue` + `humanize`; the global error snackbar, StubPages, ProductForm and the
+  crash screen use them (the crash screen shows the raw message only in dev). Category rules:
+  a new field's "Matching" choice is labelled, red until chosen, and checked before save.
+  Unit tests: `node --test scripts/api-errors.test.mjs` 5/5.
+- Tab markers (user request): `GET /catalog/products/admin-work-counts/` (admin-only) counts
+  feed rows not imported, vendor products with source review, vendor Drafts, and missing
+  device names; CatalogPage shows a gradient highlight travelling around the whole tab border
+  (`workTabSx` + `WorkTabStyles`, animated `@property --work-angle`) plus a `WorkBadge` count
+  with tooltip breakdown (static border under prefers-reduced-motion) on Vendor Audit and
+  Missing Devices; hidden at 0; refreshed every minute and after audit/missing-device actions.
+- Local clone note: its Wearable Tech config is Hybrid with no fields (live is Feature Based
+  with Watch Case Size), so the size section appears there only after adding the field.
 
 ## TASK-030 — Client test-env video fixes: colors, combination labels, eligible types, supported categories
 
 - Status: completed
-- State: uncommitted on main; local clone migrated to catalog 0050.
+- State: pushed to origin/main as 499d777; local clone migrated to catalog 0050.
 - Related features: CAT-001, CAT-002, CMP-001, DEV-001; BR-CMP-002.
 - Fixed (each root cause confirmed in code):
   - New system color hidden from Vendor Audit color mapping: system_color is not a

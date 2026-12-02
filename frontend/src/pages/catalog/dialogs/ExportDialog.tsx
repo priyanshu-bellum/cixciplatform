@@ -18,6 +18,7 @@ import LinearProgress from '@mui/material/LinearProgress'
 import CloseIcon from '@mui/icons-material/Close'
 import FileDownloadIcon from '@mui/icons-material/FileDownload'
 import api from '../../../lib/apiClient'
+import { errorText } from '../../../lib/apiErrors'
 
 // ---------------------------------------------------------------------------
 // Types
@@ -85,13 +86,7 @@ export default function ExportDialog({
       setSuccess('Export job created successfully. You will be notified when it is ready.')
       onExported()
     } catch (err: any) {
-      const msg =
-        err.response?.data?.detail ||
-        err.response?.data?.error ||
-        err.response?.data?.message ||
-        err.message ||
-        'Failed to create export job'
-      setError(typeof msg === 'string' ? msg : JSON.stringify(msg))
+            setError(errorText(err, 'Failed to create export job'))
     } finally {
       setExporting(false)
     }

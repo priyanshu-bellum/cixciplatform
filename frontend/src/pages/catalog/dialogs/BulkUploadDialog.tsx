@@ -25,6 +25,7 @@ import api from '../../../lib/apiClient'
 import { previewCsvFile } from '../../../lib/csvPreview'
 import TextField from '@mui/material/TextField'
 import { useSupplierCompanies } from '../../../hooks/useSupplierCompanies'
+import { errorText } from '../../../lib/apiErrors'
 
 // ---------------------------------------------------------------------------
 // CellInput -- inline editable table cell
@@ -398,13 +399,7 @@ export default function BulkUploadDialog({
         setUploadError('No products were imported. Review the selected file and update mode.')
       }
     } catch (err: any) {
-      const msg =
-        err.response?.data?.detail ||
-        err.response?.data?.error ||
-        err.response?.data?.message ||
-        err.message ||
-        'Upload failed'
-      setUploadError(typeof msg === 'string' ? msg : JSON.stringify(msg))
+            setUploadError(errorText(err, 'Upload failed'))
     } finally {
       setUploading(false)
     }
@@ -438,13 +433,7 @@ export default function BulkUploadDialog({
       setZipSuccess('Images uploaded successfully.')
       onUploaded()
     } catch (err: any) {
-      const msg =
-        err.response?.data?.detail ||
-        err.response?.data?.error ||
-        err.response?.data?.message ||
-        err.message ||
-        'ZIP upload failed'
-      setZipError(typeof msg === 'string' ? msg : JSON.stringify(msg))
+            setZipError(errorText(err, 'ZIP upload failed'))
     } finally {
       setZipUploading(false)
     }

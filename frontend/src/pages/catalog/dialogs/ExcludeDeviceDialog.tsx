@@ -17,6 +17,7 @@ import LinearProgress from '@mui/material/LinearProgress'
 import CloseIcon from '@mui/icons-material/Close'
 import api from '../../../lib/apiClient'
 import { useCompatibilityOptions } from '../../../hooks/useCompatibilityOptions'
+import { errorText } from '../../../lib/apiErrors'
 
 // ---------------------------------------------------------------------------
 // Types
@@ -79,13 +80,7 @@ export default function ExcludeDeviceDialog({
       onSaved()
       onClose()
     } catch (err: any) {
-      const msg =
-        err.response?.data?.detail ||
-        err.response?.data?.error ||
-        err.response?.data?.message ||
-        err.message ||
-        'Failed to save exclusion'
-      setError(typeof msg === 'string' ? msg : JSON.stringify(msg))
+            setError(errorText(err, 'Failed to save exclusion'))
     } finally {
       setSaving(false)
     }

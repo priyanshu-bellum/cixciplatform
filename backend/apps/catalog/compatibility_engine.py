@@ -15,7 +15,7 @@ from .compatibility_contract import (
     capacity_in_gb, configured_type_ids, eligible_devices, normalized_rules,
     product_universal_types, usable_device_type,
 )
-from .compatibility_values import NEGATIVE, normalized_value, normalized_wireless, value_catalog
+from .compatibility_values import NEGATIVE, normalized_value, normalized_watch_sizes, normalized_wireless, value_catalog
 
 DERIVED_BASES = {"feature_evidence", "universal_device_type"}
 
@@ -52,6 +52,11 @@ def _field_matches(field, product, device, catalog, cache=None):
         left = _cached(cache, ("product", field), lambda: set(normalized_wireless(raw, catalog).split("+")) - {"", NEGATIVE})
         right = set(normalized_wireless(other, catalog).split("+")) - {"", NEGATIVE}
         return bool(left & right)
+    if field == "compatible_watch_case_size":
+        # A band lists every case size it fits; the watch has one.
+        left = _cached(cache, ("product", field), lambda: set(normalized_watch_sizes(raw, catalog).split("+")) - {"", NEGATIVE})
+        right = normalized_value(field, other, catalog)
+        return right not in ("", NEGATIVE) and right in left
     left = _cached(cache, ("product", field), lambda: normalized_value(field, raw, catalog))
     right = normalized_value(field, other, catalog)
     if left in ("", NEGATIVE, "No") or right in ("", NEGATIVE, "No"):

@@ -49,6 +49,7 @@ import ConfirmDialog from '../components/feedback/ConfirmDialog'
 import { useConfirmDialog } from '../hooks/useConfirmDialog'
 import { useSnackbar } from '../components/feedback/SnackbarProvider'
 import { formatCurrency, formatDate, formatETDate } from '../lib/formatters'
+import { errorText } from '../lib/apiErrors'
 
 type TabKey = 'handoffs' | 'sla' | 'policies' | 'exportLogs' | 'returns' | 'returnLogs' | 'shippingLogs'
 
@@ -300,7 +301,7 @@ export default function FulfillmentPage() {
       setSelectedLogForReexport(null)
       refetchLogs()
     } catch (err: any) {
-      showSnackbar(err.response?.data?.detail || 'Failed to trigger re-export.', 'error')
+      showSnackbar(errorText(err, 'Failed to trigger re-export.'), 'error')
     } finally {
       setReexportingId(null)
     }
@@ -354,7 +355,7 @@ export default function FulfillmentPage() {
       if (Array.isArray(errors) && errors.length > 0) {
         setImportError(errors.map((e: any) => `${e.row}: ${e.errors?.join(', ')}`).join('\n'))
       } else {
-        setImportError(err.response?.data?.detail || 'Failed to process return import preview.')
+        setImportError(errorText(err, 'Failed to process return import preview.'))
       }
     } finally {
       setImporting(false)
@@ -383,7 +384,7 @@ export default function FulfillmentPage() {
       if (Array.isArray(errors) && errors.length > 0) {
         setImportError(errors.map((e: any) => `${e.row}: ${e.errors?.join(', ')}`).join('\n'))
       } else {
-        setImportError(err.response?.data?.detail || 'Failed to apply return import.')
+        setImportError(errorText(err, 'Failed to apply return import.'))
       }
     } finally {
       setImporting(false)
@@ -403,7 +404,7 @@ export default function FulfillmentPage() {
       link.click()
       document.body.removeChild(link)
     } catch (err: any) {
-      showSnackbar(err.response?.data?.detail || 'Failed to export return requests.', 'error')
+      showSnackbar(errorText(err, 'Failed to export return requests.'), 'error')
     }
   }
 
@@ -432,7 +433,7 @@ export default function FulfillmentPage() {
       if (Array.isArray(errors) && errors.length > 0) {
         setShippingImportError(errors.map((e: any) => `${e.row}: ${e.errors?.join(', ')}`).join('\n'))
       } else {
-        setShippingImportError(err.response?.data?.detail || 'Failed to process shipping import preview.')
+        setShippingImportError(errorText(err, 'Failed to process shipping import preview.'))
       }
     } finally {
       setShippingImporting(false)
@@ -461,7 +462,7 @@ export default function FulfillmentPage() {
       if (Array.isArray(errors) && errors.length > 0) {
         setShippingImportError(errors.map((e: any) => `${e.row}: ${e.errors?.join(', ')}`).join('\n'))
       } else {
-        setShippingImportError(err.response?.data?.detail || 'Failed to apply shipping import.')
+        setShippingImportError(errorText(err, 'Failed to apply shipping import.'))
       }
     } finally {
       setShippingImporting(false)
@@ -1127,7 +1128,7 @@ export default function FulfillmentPage() {
                 <DescriptionIcon sx={{ fontSize: 40 }} />
                 <Typography variant="subtitle1">Failed to load return requests</Typography>
                 <Typography variant="caption">
-                  {(returnsError as any)?.response?.data?.detail || (returnsError as any)?.message || 'An error occurred while loading return requests.'}
+                  {errorText(returnsError, 'An error occurred while loading return requests.')}
                 </Typography>
               </Box>
             ) : returnRequests.length === 0 ? (

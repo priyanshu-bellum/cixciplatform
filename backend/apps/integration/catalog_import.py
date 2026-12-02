@@ -176,6 +176,15 @@ def ingest_rows(connection, run, items, actor, *, corrections=None, notify=True)
         vendor_company_reference=connection.vendor_company_id, status='active'
     ).only('vendor_color', 'system_color', 'system_colors').iterator():
         color_mappings[mapping.vendor_color.strip().casefold()] = mapping.colors()
+    # Series → category (e.g. "Watch Bands" → Wearable Tech): admin-edited per connection,
+    # used before the vendor category mapping when the vendor category is too broad.
+    series_categories = {str(raw).strip().casefold(): canonical for raw, canonical in
+                         (connection.config.get('series_category_map') or {}).items()}
+    # Watch case size text in names ("38/40/41/42mm") → approved sizes, approved by an admin.
+    from apps.catalog.models import VendorSizeMapping
+    size_mappings = {row.size_text.casefold(): row for row in VendorSizeMapping.objects.filter(
+        vendor_company_reference=connection.vendor_company_id)}
+    unresolved_sizes = {}
 
     counts = {"created_count": 0, "updated_count": 0, "unchanged_count": 0, "review_count": 0, "error_count": 0}
     from apps.devices.models import Device
@@ -206,6 +215,9 @@ def ingest_rows(connection, run, items, actor, *, corrections=None, notify=True)
         category, category_errors = resolved_category(fields.get('vendor_category'), cached_product or products.get(safe_sku),
             configured_categories, approved_categories, connection.config.get('default_category'))
         known = cached_product or products.get(safe_sku)
+        series_category = series_categories.get(str(fields.get('series') or '').strip().casefold())
+        if series_category and not (known and known.product_category_override):
+            category, category_errors = series_category, []
         row_corrections = (corrections or {}).get(identifier) or {}
         applied = {key: value for key, value in (getattr(known, 'field_overrides', None) or {}).items() if key in CORRECTABLE_FIELDS}
         applied.update({key: value for key, value in row_corrections.items() if key in CORRECTABLE_FIELDS})
@@ -396,6 +408,17 @@ def ingest_rows(connection, run, items, actor, *, corrections=None, notify=True)
                         _dn = _dn.strip()
                         if _dn and _dn.casefold() != 'universal':
                             missing_device_names.add(_dn)
+        if config and "compatible_watch_case_size" in (config.accessory_fields or []) and "compatible_watch_case_size" not in attrs:
+            # The feed has no case-size field; the size is written in the name.
+            from apps.catalog.normalization import watch_size_text
+            text, suggested = watch_size_text(str(fields.get('name') or ''))
+            mapping = size_mappings.get(text.casefold()) if text else None
+            if mapping is not None and mapping.status == 'active' and mapping.sizes:
+                attrs["compatible_watch_case_size"] = "+".join(mapping.sizes)
+            elif text:
+                unresolved_sizes.setdefault(text, suggested)
+                errors.append({"code": "WATCH_SIZE_MAPPING_REQUIRED", "field": "compatible_watch_case_size",
+                    "message": f'Approve which watch case sizes "{text}" stands for in Watch size mappings.'})
         if config and (product is None or product.status == "draft"):
             # A required answer the vendor does not send holds the product in
             # Draft for an admin to declare; it does not stop the import.
@@ -412,7 +435,7 @@ def ingest_rows(connection, run, items, actor, *, corrections=None, notify=True)
             # active product with open review errors would never receive later
             # price or stock updates. Media and device-mapping notes do not block.
             needs_review = {error["code"] for error in errors} - {"MEDIA_REVIEW_REQUIRED", "SENSITIVE_DATA_REMOVED",
-                "SEO_PRODUCT_FACT_CONFLICT", "MISSING_DEVICE_REVIEW", "COMPATIBILITY_REVIEW_REQUIRED", "ADMIN_CORRECTION_APPLIED"}
+                "SEO_PRODUCT_FACT_CONFLICT", "MISSING_DEVICE_REVIEW", "COMPATIBILITY_REVIEW_REQUIRED", "ADMIN_CORRECTION_APPLIED", "WATCH_SIZE_MAPPING_REQUIRED"}
             attrs.update(company_scope_reference=connection.vendor_company_id, product_type="accessory",
                 status="draft" if needs_review else "active", selling_status="not_for_sale" if needs_review else "for_sale")
         # Vendor APIs return null for absent text fields; DRF CharFields reject None.
@@ -437,7 +460,7 @@ def ingest_rows(connection, run, items, actor, *, corrections=None, notify=True)
         new_product = False
         identity_fatal = {"OFFER_ALREADY_MANAGED", "REQUIRED_FIELD", "REMOTE_ID_REQUIRED", "CONFLICTING_DUPLICATE", "CONFLICTING_SKU_IDENTITY", "SKU_CHANGE_REQUIRES_REVIEW", "BRAND_CHANGE_REQUIRES_REVIEW", "CATEGORY_MAPPING_CONFLICT"}
         compat_fatal = {"COMPATIBILITY_REVIEW_REQUIRED"}
-        informational = {"MEDIA_REVIEW_REQUIRED", "SENSITIVE_DATA_REMOVED", "SEO_PRODUCT_FACT_CONFLICT", "MISSING_DEVICE_REVIEW", "ADMIN_CORRECTION_APPLIED"}
+        informational = {"MEDIA_REVIEW_REQUIRED", "SENSITIVE_DATA_REMOVED", "SEO_PRODUCT_FACT_CONFLICT", "MISSING_DEVICE_REVIEW", "ADMIN_CORRECTION_APPLIED", "WATCH_SIZE_MAPPING_REQUIRED"}
         error_codes = {error["code"] for error in errors}
         fatal = bool(error_codes & identity_fatal)
         compat_only = not fatal and bool(error_codes & compat_fatal)
@@ -515,6 +538,12 @@ def ingest_rows(connection, run, items, actor, *, corrections=None, notify=True)
                 [DynamicDropdownConfig(field_name="brand", value=name, display_name=name) for name in new_brands],
                 ignore_conflicts=True,
             )
+
+    if unresolved_sizes:
+        approved_sizes = {option["value"] for option in value_options["fields"].get("compatible_watch_case_size", [])}
+        VendorSizeMapping.objects.bulk_create([VendorSizeMapping(vendor_company_reference=connection.vendor_company_id,
+            size_text=text, suggested_sizes=[size for size in suggested if size in approved_sizes])
+            for text, suggested in unresolved_sizes.items() if text.casefold() not in size_mappings], ignore_conflicts=True)
 
     if missing_products:
         from apps.catalog.missing_devices import record_missing

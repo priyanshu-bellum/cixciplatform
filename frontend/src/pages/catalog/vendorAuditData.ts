@@ -1,3 +1,4 @@
+import { humanize } from '../../lib/apiErrors'
 export type AuditStatus = 'review' | 'no_devices' | 'no_image' | 'ok' | 'new'
 // List filters: row statuses plus Draft products and vendor rows that never became a product
 export type AuditFilter = AuditStatus | 'draft' | 'not_imported'
@@ -40,7 +41,7 @@ export interface AuditProduct {
   id: string; name: string; sku: string; brand: string; brand_reference?: string
   product_category: string; product_category_override?: string; system_color: string; system_colors?: string[]
   status: string; compatibility_mode: string; name_override?: string | null; color?: string | null
-  field_overrides?: Record<string, string>
+  field_overrides?: Record<string, string>; compatible_watch_case_size?: string
   primary_image_url?: string; media_references?: unknown[]; vendor_payload: Record<string, unknown>; audit_status: AuditStatus
   vendor_values?: Record<string, unknown>
   review_errors: ReviewIssue[]
@@ -62,8 +63,8 @@ const issueText: Record<string, string> = {
   BRAND_RELATIONSHIP_REQUIRED: 'Brand relationship not approved', COMPATIBILITY_REVIEW_REQUIRED: 'Compatibility declaration needs review',
 }
 export const describeIssue = (issue: ReviewIssue) => {
-  const field = issue.field ? issue.field.replace(/_/g, ' ') : ''
-  if (issue.message) return field ? `${field}: ${issue.message}` : issue.message
+  const field = issue.field ? humanize(issue.field) : ''
+  if (issue.message) return field ? `${field}: ${humanize(issue.message)}` : humanize(issue.message)
   return issueText[issue.code || ''] ? `${issueText[issue.code || '']}${field ? ` (${field})` : ''}` : `${issue.code || 'Issue'}${field ? ` — ${field}` : ''}`
 }
 // The importer's rule steps (backend vendor_audit.IMPORT_STEPS); used to group held rows by reason

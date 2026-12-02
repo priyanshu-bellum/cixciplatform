@@ -118,7 +118,7 @@ function ImportDetail({ row, vendor, onImported }: { row: UnimportedRow; vendor:
         showSnackbar(data.status === 'draft' ? 'Imported as Draft. Find it under the Draft filter to finish and activate it.' : 'Imported.', 'success')
         onImported()
       } else showSnackbar('Still not imported — see the updated steps.', 'warning')
-      void Promise.all(['vendor-audit-unimported', 'vendor-audit', 'vendor-audit-stats', 'products', 'vendor-audit-import-check'].map(key =>
+      void Promise.all(['vendor-audit-unimported', 'vendor-audit', 'vendor-audit-stats', 'catalog-work-counts', 'products', 'vendor-audit-import-check'].map(key =>
         queryClient.invalidateQueries({ queryKey: [key] })))
     },
     onError: error => showSnackbar(apiError(error), 'error'),
@@ -233,7 +233,7 @@ function AnswersDrawer({ row, fields, corrections, onClose, onImported }: { row:
     onSuccess: ({ result, imported }) => {
       if (imported?.product_id) {
         showSnackbar(imported.status === 'active' ? 'Imported as Active with your answers.' : 'Imported.', 'success')
-        void Promise.all(['vendor-audit-unimported', 'vendor-audit', 'vendor-audit-stats', 'products', 'vendor-audit-import-check'].map(key =>
+        void Promise.all(['vendor-audit-unimported', 'vendor-audit', 'vendor-audit-stats', 'catalog-work-counts', 'products', 'vendor-audit-import-check'].map(key =>
           queryClient.invalidateQueries({ queryKey: [key] })))
         onImported()
       } else setBlocked(result.steps.filter(step => step.status === 'blocked' || step.status === 'draft'))

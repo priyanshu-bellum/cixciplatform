@@ -16,6 +16,7 @@ import ErrorIcon from '@mui/icons-material/Error'
 import DevicesIcon from '@mui/icons-material/DevicesOutlined'
 import CategoryIcon from '@mui/icons-material/CategoryOutlined'
 import PaletteIcon from '@mui/icons-material/PaletteOutlined'
+import WatchIcon from '@mui/icons-material/WatchOutlined'
 import TravelExploreIcon from '@mui/icons-material/TravelExplore'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import CompareArrowsIcon from '@mui/icons-material/CompareArrows'
@@ -24,7 +25,7 @@ import PublishIcon from '@mui/icons-material/PublishOutlined'
 import api from '../../lib/apiClient'
 import { getImageUrl } from '../../lib/formatters'
 import { useDebouncedValue } from '../../hooks/useDebouncedValue'
-import { COMPATIBILITY_LABELS, apiError } from '../../hooks/useCompatibilityOptions'
+import { COMPATIBILITY_LABELS, apiError, useCompatibilityOptions } from '../../hooks/useCompatibilityOptions'
 import CompatibilityFields from '../../components/CompatibilityFields'
 import { useSnackbar } from '../../components/feedback/SnackbarProvider'
 import StatusChip from '../../components/data-display/StatusChip'
@@ -152,6 +153,7 @@ function VendorWorkspace({ vendor, user, dropdownConfigs, selector }: VendorAudi
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['vendor-audit'] }),
         queryClient.invalidateQueries({ queryKey: ['vendor-audit-stats'] }),
+        queryClient.invalidateQueries({ queryKey: ['catalog-work-counts'] }),
         ...['products', 'compatibility', 'my-projection', 'catalog-brand-options', 'vendor-catalog-items', 'vendor-audit-unimported'].map(key => queryClient.invalidateQueries({ queryKey: [key] })),
       ])
     },
@@ -481,6 +483,12 @@ function ProductActions({ scope, product, configs, busy, submit }: { scope: stri
     .map(issue => issue.field as string))]
   const [answers, setAnswers] = useState<Record<string, string>>({})
   const vendorColor = String(product.vendor_values?.color || product.color || '')
+  const [watchSizes, setWatchSizes] = useState<string[]>((product.compatible_watch_case_size || '').split('+').filter(size => size && size !== 'Not Compatible'))
+  const [applySizes, setApplySizes] = useState(true)
+  const sizeText = (/(\d{2}(?:\s*\/\s*\d{2})*)\s*mm\b/i.exec(product.name)?.[1] || '').replace(/\s+/g, '')
+  const { data: compatibilityOptions } = useCompatibilityOptions()
+  const watchChoices = ((compatibilityOptions?.fields?.compatible_watch_case_size || []) as { value: string }[])
+    .map(option => option.value).filter(size => size !== 'Not Compatible')
   const [setupOpen, setSetupOpen] = useState(false)
   const [mappingRulesOpen, setMappingRulesOpen] = useState(false)
   const currentConfig = configs.find(item => item.field_name === 'product_category' && item.value === product.product_category)
@@ -558,6 +566,22 @@ function ProductActions({ scope, product, configs, busy, submit }: { scope: stri
       </TextField>
       <Button fullWidth variant="outlined" sx={{ mt: 1, ...wrapButtonSx }} disabled={busy || !category || !categories.includes(category)} onClick={() => setSetupOpen(true)}>Review category setup</Button>
     </Box>
+    {(currentConfig?.accessory_fields || []).includes('compatible_watch_case_size') && <Box sx={sectionSx} data-testid="audit-watch-sizes">
+      <Typography sx={sectionTitleSx}><WatchIcon sx={{ fontSize: 17, color: 'primary.main' }} />Watch case sizes</Typography>
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 1.25 }}>
+        Size in the name: {sizeText ? `${sizeText}mm` : 'none found'}. The product maps only to watches of the sizes you choose.
+      </Typography>
+      <TextField select fullWidth label="Fits case sizes" size="small" value={watchSizes} disabled={busy} sx={fieldSx}
+        slotProps={{ select: { multiple: true, renderValue: selected => (selected as string[]).join(', ') || 'Choose sizes' } }}
+        onChange={event => { const value = event.target.value as unknown; setWatchSizes(typeof value === 'string' ? value.split(',') : value as string[]) }}>
+        {watchChoices.map(size => <MenuItem key={size} value={size}><Checkbox size="small" checked={watchSizes.includes(size)} sx={{ p: .25, mr: 1 }} />{size}</MenuItem>)}
+      </TextField>
+      {!!sizeText && <FormControlLabel sx={{ mt: .5, alignItems: 'flex-start' }} control={<Checkbox size="small" checked={applySizes} disabled={busy}
+        onChange={event => setApplySizes(event.target.checked)} sx={{ pt: .25 }} />}
+        label={<Typography variant="caption">Use for every product of this vendor whose name says “{sizeText}mm”, now and in later syncs</Typography>} />}
+      <Button fullWidth variant="outlined" sx={{ mt: 1 }} disabled={busy || !watchSizes.length}
+        onClick={() => submit(base + product.id + '/audit-set-watch-sizes/', { sizes: watchSizes, apply_to_size_text: applySizes && !!sizeText })}>Save sizes</Button>
+    </Box>}
     <Box sx={{ ...sectionSx, mb: product.audit_status === 'review' ? 1.5 : 0 }}>
       <Typography sx={sectionTitleSx}><PaletteIcon sx={{ fontSize: 17, color: 'primary.main' }} />Color Mapping</Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 1.25 }}>Vendor: {vendorColor || 'Not supplied'}</Typography>
@@ -655,7 +679,7 @@ function ForceSyncButton({ vendor, busy }: { vendor: string; busy: boolean }) {
     onSuccess: (response) => {
       showSnackbar(`Full sync started (run ${response.data.run_status}). Products will appear after sync completes.`, 'success')
       void queryClient.invalidateQueries({ queryKey: ['vendor-audit'] })
-      void queryClient.invalidateQueries({ queryKey: ['vendor-audit-stats'] })
+      void queryClient.invalidateQueries({ queryKey: ['vendor-audit-stats'] }); void queryClient.invalidateQueries({ queryKey: ['catalog-work-counts'] })
     },
     onError: error => showSnackbar(apiError(error), 'error'),
   })
@@ -685,7 +709,7 @@ function LiveApiSearch({ vendor }: { vendor: string }) {
       const d = response.data
       showSnackbar(`Synced: ${d.created} created, ${d.updated} updated, ${d.review} review`, 'success')
       void queryClient.invalidateQueries({ queryKey: ['vendor-audit'] })
-      void queryClient.invalidateQueries({ queryKey: ['vendor-audit-stats'] })
+      void queryClient.invalidateQueries({ queryKey: ['vendor-audit-stats'] }); void queryClient.invalidateQueries({ queryKey: ['catalog-work-counts'] })
       void queryClient.invalidateQueries({ queryKey: ['products'] })
     },
     onError: error => showSnackbar(apiError(error), 'error'),

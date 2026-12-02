@@ -94,7 +94,7 @@ def path_value(data, path, default=None):
 
 
 def validate_config(value):
-    if not isinstance(value, dict) or set(value) - set(BALAJI_CONFIG) - {"page_param", "offset_param", "has_more_path", "updated_since_param", "compatibility", "search_param"}:
+    if not isinstance(value, dict) or set(value) - set(BALAJI_CONFIG) - {"page_param", "offset_param", "has_more_path", "updated_since_param", "compatibility", "search_param", "series_category_map"}:
         raise ValidationError("Use the supported catalog configuration fields.")
     config = deepcopy(value)
     if config.get("version") != 1 or config.get("pagination") not in ("cursor", "page", "offset", "none"):
@@ -135,6 +135,11 @@ def validate_config(value):
         raise ValidationError("Category mappings must associate source labels with approved CIXCI category labels.")
     if not isinstance(config.get("default_category", ""), str):
         raise ValidationError("Default category must be an explicit approved category label.")
+    series = config.get("series_category_map", {})
+    if not isinstance(series, dict) or any(not isinstance(k, str) or not k.strip() or not isinstance(v, str) for k, v in series.items()):
+        raise ValidationError("Series mappings must associate source series names with approved CIXCI category labels.")
+    if series and "series" not in fields:
+        raise ValidationError("Map the series field before adding series-to-category mappings.")
     compatibility = config.get('compatibility', {})
     if not isinstance(compatibility, dict) or set(compatibility) - {'name_path', 'id_path', 'slug_path', 'manufacturer_path', 'device_map', 'universal_type_map'}:
         raise ValidationError('Use supported device-reference paths and explicit canonical mappings.')

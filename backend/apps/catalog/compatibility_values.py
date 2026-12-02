@@ -91,6 +91,30 @@ def normalized_wireless(value, catalog=None):
     return "+".join(values)
 
 
+WATCH_FIELD = "compatible_watch_case_size"
+
+
+def normalized_watch_sizes(value, catalog=None):
+    """One or more approved watch case sizes, joined by '+' (a band fits several cases).
+
+    A device stores one size; a product may list every case size it fits.
+    """
+    catalog = catalog or value_catalog()
+    if value in (None, "", []):
+        return ""
+    if isinstance(value, str):
+        tokens = re.split(r"[+,;]", value)
+    elif isinstance(value, list):
+        tokens = value
+    else:
+        raise ValidationError({WATCH_FIELD: "Supply approved watch case sizes."})
+    values = list(dict.fromkeys(normalized_value(WATCH_FIELD, token, catalog) for token in tokens if str(token).strip()))
+    if NEGATIVE in values and len(values) > 1:
+        raise ValidationError({WATCH_FIELD: "Not Compatible cannot be combined with a case size."})
+    values.sort(key=lambda size: float(re.sub(r"[^\d.]", "", size) or 0))
+    return "+".join(values)
+
+
 def validate_wireless_policy(rules, catalog=None):
     if not isinstance(rules, dict) or set(rules) - {"allowed_combinations", "prohibited_combinations"}:
         raise ValidationError({"compatibility_rules": "Set allowed_combinations and/or prohibited_combinations."})
@@ -176,7 +200,9 @@ def validate_compatibility_values(attrs, *, instance=None, rules=None, assigned_
             parent_value = str(values.get(parent, "") or "").strip().casefold()
             if parent_value in {str(value).strip().casefold() for value in rule.get("condition_values", [])} and raw in (None, ""):
                 raise ValidationError({key: "This field is required by the saved condition."})
-        values[field] = normalized_wireless(raw, catalog) if field == "wireless_charging_compatibility" else normalized_value(field, raw, catalog)
+        values[field] = (normalized_wireless(raw, catalog) if field == "wireless_charging_compatibility"
+                         else normalized_watch_sizes(raw, catalog) if field == WATCH_FIELD and not device
+                         else normalized_value(field, raw, catalog))
     if device and device_type.code == "tablet":
         values["wireless_charging_compatibility"] = NEGATIVE
     if device and device_type.code != "smartwatch" and values["compatible_watch_case_size"] not in ("", NEGATIVE):

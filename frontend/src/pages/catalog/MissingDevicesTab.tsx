@@ -71,7 +71,7 @@ export default function MissingDevicesTab() {
     queryFn: async () => (await api.get<Listing>(BASE, { params: { status, search: debounced || undefined } })).data })
 
   const refresh = () => Promise.all(['missing-devices', 'missing-device-products', 'import-alerts', 'import-alerts-count', 'vendor-audit',
-    'vendor-audit-stats', 'products'].map(key => queryClient.invalidateQueries({ queryKey: [key] })))
+    'vendor-audit-stats', 'catalog-work-counts', 'products'].map(key => queryClient.invalidateQueries({ queryKey: [key] })))
   const act = useMutation({
     mutationFn: async (request: { path: string; body: Record<string, unknown>; row: MissingDevice }) =>
       ({ data: (await api.post(BASE + request.path, request.body)).data, request }),

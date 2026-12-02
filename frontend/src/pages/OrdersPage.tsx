@@ -46,6 +46,7 @@ import { useSnackbar } from '../components/feedback/SnackbarProvider'
 import { useConfirmDialog } from '../hooks/useConfirmDialog'
 import { formatCurrency, formatDate, getImageUrl } from '../lib/formatters'
 import { useAuthStore } from '../stores/authStore'
+import { errorText } from '../lib/apiErrors'
 
 const DEFAULT_FORM_DATA = {
   buyer_order_number: '',
@@ -287,7 +288,7 @@ export default function OrdersPage() {
           navigate('/fulfillment?tab=exportLogs', { state: { tab: 'exportLogs' } })
           return
         } catch (exportErr: any) {
-          const exportErrDetail = exportErr.response?.data?.detail || 'Failed to auto-retry export after updating shipping.'
+          const exportErrDetail = errorText(exportErr, 'Failed to auto-retry export after updating shipping.')
           setShippingError(exportErrDetail)
           setIsUpdatingShipping(false)
           return
@@ -299,7 +300,7 @@ export default function OrdersPage() {
         setShowShippingModal(false)
       }, 800)
     } catch (err: any) {
-      setShippingError(err.response?.data?.detail || 'Failed to update shipping information.')
+      setShippingError(errorText(err, 'Failed to update shipping information.'))
     } finally {
       setIsUpdatingShipping(false)
     }
@@ -322,7 +323,7 @@ export default function OrdersPage() {
       refetchSuborders()
       navigate('/fulfillment?tab=exportLogs', { state: { tab: 'exportLogs' } })
     } catch (err: any) {
-      const errorDetail = err.response?.data?.detail || ''
+      const errorDetail = errorText(err, '')
       const ineligibleSuborders = err.response?.data?.preview?.ineligible_suborders || []
       const errorList = ineligibleSuborders.flatMap((item: any) => item.errors || [])
 

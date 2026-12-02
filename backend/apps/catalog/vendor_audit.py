@@ -352,12 +352,13 @@ IMPORT_STEPS = [
     ('prices', 'Prices (MSRP, wholesale lower than MSRP, MAP)', {'MSRP_REQUIRED'},
         {'msrp', 'vendor_wholesale_price_amount', 'map_price', 'sale_price'}),
     ('compatibility', 'Compatibility answers and devices', {'COMPATIBILITY_ANSWER_REQUIRED', 'COMPATIBILITY_REVIEW_REQUIRED',
-        'MISSING_DEVICE_REVIEW'}, set()),
+        'MISSING_DEVICE_REVIEW', 'WATCH_SIZE_MAPPING_REQUIRED'}, set()),
     ('images', 'Images', {'MEDIA_REVIEW_REQUIRED'}, set()),
 ]
 BLOCKING_CODES = {'REQUIRED_FIELD', 'REMOTE_ID_REQUIRED', 'CONFLICTING_DUPLICATE', 'CONFLICTING_SKU_IDENTITY', 'OFFER_ALREADY_MANAGED',
     'SKU_CHANGE_REQUIRES_REVIEW', 'BRAND_CHANGE_REQUIRES_REVIEW', 'CATEGORY_MAPPING_CONFLICT', 'PRODUCT_VALIDATION_REQUIRED'}
-INFO_CODES = {'MEDIA_REVIEW_REQUIRED', 'SENSITIVE_DATA_REMOVED', 'SEO_PRODUCT_FACT_CONFLICT', 'MISSING_DEVICE_REVIEW', 'ADMIN_CORRECTION_APPLIED'}
+INFO_CODES = {'MEDIA_REVIEW_REQUIRED', 'SENSITIVE_DATA_REMOVED', 'SEO_PRODUCT_FACT_CONFLICT', 'MISSING_DEVICE_REVIEW', 'ADMIN_CORRECTION_APPLIED',
+    'WATCH_SIZE_MAPPING_REQUIRED'}
 STEP_HELP = {
     'identity': 'Only the vendor can fix its SKU or identity; ask them to correct the feed.',
     'brand': 'Approve the brand for this vendor in its integration settings, then check again.',
@@ -497,6 +498,43 @@ def set_product_name(product, actor, data):
     product.refresh_from_db()
     record_action(product, actor, 'name_set', before=before, after={'name': product.name, 'name_override': product.name_override})
     return product
+
+
+class SetWatchSizesSerializer(serializers.Serializer):
+    sizes = serializers.ListField(child=serializers.CharField(max_length=20), min_length=1, max_length=12)
+    apply_to_size_text = serializers.BooleanField(default=True)
+
+    def validate_sizes(self, value):
+        from django.core.exceptions import ValidationError as DjangoValidationError
+        from .compatibility_values import normalized_watch_sizes
+        try:
+            return [size for size in normalized_watch_sizes(value).split('+') if size]
+        except DjangoValidationError as error:
+            raise serializers.ValidationError(error.messages) from error
+
+
+@transaction.atomic
+def set_product_watch_sizes(product, actor, data):
+    """Case sizes a band fits; optionally the mapping of its name's size text for every product and later syncs."""
+    from .mapping_api import apply_size_mapping_to_products
+    from .models import VendorSizeMapping
+    from .normalization import watch_size_text
+    product = Product.objects.select_for_update().get(pk=product.pk)
+    before = product.compatible_watch_case_size
+    product.compatible_watch_case_size = '+'.join(data['sizes'])
+    product.save(actor_id=actor.pk)
+    text, suggested = watch_size_text(product.name)
+    updated = 0
+    if data['apply_to_size_text'] and text:
+        mapping = VendorSizeMapping.objects.select_for_update().filter(
+            vendor_company_reference=product.vendor_company_reference, size_text__iexact=text).first() or VendorSizeMapping(
+            vendor_company_reference=product.vendor_company_reference, size_text=text, suggested_sizes=suggested)
+        mapping.sizes, mapping.status, mapping.approved_by = data['sizes'], 'active', actor.pk
+        mapping.save()
+        updated, _ = apply_size_mapping_to_products(mapping, actor.pk)
+    record_action(product, actor, 'watch_sizes_set', before=before, after=product.compatible_watch_case_size,
+                  size_text=text, mapping_applied=bool(data['apply_to_size_text'] and text), products_updated=updated)
+    return {'status': 'ok', 'sizes': data['sizes'], 'size_text': text, 'products_updated': updated}
 
 
 @transaction.atomic

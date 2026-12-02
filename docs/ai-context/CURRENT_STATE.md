@@ -2,7 +2,10 @@
 
 Active task: TASK-019 — in_progress.
 
-TASK-030 (2026-12-02, completed, uncommitted): system colors default Active (+ migration
+TASK-031 (2026-12-02, completed, pushed, not deployed): watch bands — configurable series → category
+mapping, multi-size watch case values and admin-approved size-text mappings (catalog 0051).
+
+TASK-030 (2026-12-02, completed, pushed 499d777): system colors default Active (+ migration
 catalog 0050), combination matrix shows labels, category editor names non-Active eligible
 types, device Compatible Products category filter follows supported categories.
 

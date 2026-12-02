@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import api from '../lib/apiClient'
+import { errorText } from '../lib/apiErrors'
 
 export const COMPATIBILITY_LABELS: Record<string, string> = {
   compatible_charging_interface: 'Charging Interface', headphone_jack_compatibility: 'Headphone Jack',
@@ -14,9 +15,8 @@ export function normalizedRules(rules: Record<string, any> = {}) {
 export function useCompatibilityOptions() {
   return useQuery({ queryKey: ['compatibility-options'], queryFn: async () => (await api.get('/catalog/dropdown-configs/compatibility-options/')).data, staleTime: 30_000 })
 }
-export function apiError(error: any) {
-  const value = error?.response?.data || error?.message || 'The change could not be saved.'
-  return typeof value === 'string' ? value : JSON.stringify(value)
+export function apiError(error: unknown) {
+  return errorText(error, 'The change could not be saved.')
 }
 export function wirelessError(values: string[], policy: any) {
   if (values.includes('Not Compatible') && values.length > 1) return 'Not Compatible must be selected alone.'

@@ -25,6 +25,17 @@ export default function CompatibilityFields({ values, onChange, rules: rawRules,
         choices = data.storage_capacity_options?.[values.storage_expansion_compatibility] || []
         label = deviceType ? 'Maximum Supported Storage' : label
       }
+      if (field === 'compatible_watch_case_size' && !deviceType) {
+        // A product (band) can fit several case sizes; a device keeps one.
+        const selected = value.split('+').filter(Boolean)
+        return <Box key={field} sx={{ gridColumn: '1 / -1' }}>
+          <Typography variant="body2">{label}{required ? ' *' : ''}</Typography>
+          {choices.map(option => <FormControlLabel key={option} label={optionLabel(field, option)} control={<Checkbox size="small" checked={selected.includes(option)} onChange={() => {
+            const next = selected.includes(option) ? selected.filter(item => item !== option) : option === 'Not Compatible' ? [option] : [...selected.filter(item => item !== 'Not Compatible'), option]
+            onChange(field, next.join('+'))
+          }} />}/>)}
+        </Box>
+      }
       if (field === 'wireless_charging_compatibility') {
         const selected = value.split('+').filter(Boolean)
         const warning = wirelessError(selected, data.wireless_policy)

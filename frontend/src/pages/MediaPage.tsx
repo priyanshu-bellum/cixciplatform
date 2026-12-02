@@ -41,6 +41,7 @@ import FileUploadField from '../components/forms/FileUploadField'
 import { useSnackbar } from '../components/feedback/SnackbarProvider'
 import { useConfirmDialog } from '../hooks/useConfirmDialog'
 import ConfirmDialog from '../components/feedback/ConfirmDialog'
+import { errorText } from '../lib/apiErrors'
 
 const ASSET_TYPE_COLOR: Record<string, 'primary' | 'secondary' | 'warning' | 'default'> = {
   product_image: 'primary',
@@ -125,7 +126,7 @@ export default function MediaPage() {
       queryClient.invalidateQueries({ queryKey: ['media-assets'] })
     },
     onError: (err: any) => {
-      const msg = err?.response?.data?.error || err?.message || 'ZIP upload failed'
+      const msg = errorText(err, 'ZIP upload failed')
       showSnackbar(msg, 'error')
     },
   })
@@ -747,7 +748,7 @@ export default function MediaPage() {
 
               {zipUploadMutation.isError && (
                 <Alert severity="error" sx={{ mb: 2 }}>
-                  {(zipUploadMutation.error as any)?.response?.data?.error || (zipUploadMutation.error as any)?.message || 'ZIP upload failed'}
+                  {errorText(zipUploadMutation.error, 'ZIP upload failed')}
                 </Alert>
               )}
 

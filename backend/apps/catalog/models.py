@@ -1275,6 +1275,31 @@ class VendorColorMapping(models.Model):
         return f"VendorColorMapping({self.vendor_color} → {self.system_color})"
 
 
+class VendorSizeMapping(models.Model):
+    """
+    Maps the watch case size text a vendor writes in a product name
+    ("38/40/41/42mm") to approved watch case sizes. Found texts wait in
+    review_required with suggested sizes until an admin approves them.
+    """
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    vendor_company_reference = models.UUIDField(db_index=True, help_text="Vendor company ID")
+    size_text = models.CharField(max_length=100, help_text="Size text as found in vendor product names, normalized")
+    sizes = models.JSONField(default=list, blank=True, help_text="Approved watch case sizes this text stands for")
+    suggested_sizes = models.JSONField(default=list, blank=True, help_text="Sizes read from the text, for the admin to confirm")
+    status = models.CharField(max_length=20, choices=VendorColorMappingStatus.choices,
+                              default=VendorColorMappingStatus.REVIEW_REQUIRED)
+    created_at = models.DateTimeField(default=timezone.now)
+    updated_at = models.DateTimeField(auto_now=True)
+    approved_by = models.UUIDField(null=True, blank=True)
+
+    class Meta:
+        db_table = "catalog_vendor_size_mapping"
+        unique_together = [("vendor_company_reference", "size_text")]
+
+    def __str__(self):
+        return f"VendorSizeMapping({self.size_text} → {'+'.join(self.sizes)})"
+
+
 class VendorDeviceMapping(models.Model):
     """
     A device name exactly as a vendor writes it, and what CIXCI decided it means.

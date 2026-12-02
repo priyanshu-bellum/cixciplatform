@@ -50,6 +50,7 @@ import SearchBar from '../components/forms/SearchBar'
 import { useSnackbar } from '../components/feedback/SnackbarProvider'
 import { formatCurrency, formatDate } from '../lib/formatters'
 import { useAuthStore } from '../stores/authStore'
+import { errorText } from '../lib/apiErrors'
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -327,7 +328,7 @@ export default function InvoicingPage() {
       queryClient.invalidateQueries({ queryKey: ['invoice-runs'] })
     },
     onError: (err: any) => {
-      const msg = err?.response?.data?.error || err?.message || 'Failed to generate invoice from orders'
+      const msg = errorText(err, 'Failed to generate invoice from orders')
       showSnackbar(msg, 'error')
     },
   })
@@ -347,7 +348,7 @@ export default function InvoicingPage() {
       queryClient.invalidateQueries({ queryKey: ['invoice-detail', selectedInvoiceId] })
     },
     onError: (err: any) => {
-      const msg = err?.response?.data?.error || err?.message || 'Failed to issue invoice'
+      const msg = errorText(err, 'Failed to issue invoice')
       showSnackbar(msg, 'error')
     },
   })
@@ -362,7 +363,7 @@ export default function InvoicingPage() {
       queryClient.invalidateQueries({ queryKey: ['invoice-detail', selectedInvoiceId] })
     },
     onError: (err: any) => {
-      const msg = err?.response?.data?.error || err?.message || 'Status transition failed'
+      const msg = errorText(err, 'Status transition failed')
       showSnackbar(msg, 'error')
     },
   })
@@ -375,7 +376,7 @@ export default function InvoicingPage() {
       queryClient.invalidateQueries({ queryKey: ['invoice-reconciliation', selectedInvoiceId] })
     },
     onError: (err: any) => {
-      const msg = err?.response?.data?.error || err?.message || 'Failed to create reconciliation job'
+      const msg = errorText(err, 'Failed to create reconciliation job')
       showSnackbar(msg, 'error')
     },
   })

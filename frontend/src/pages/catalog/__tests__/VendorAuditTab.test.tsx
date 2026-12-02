@@ -175,6 +175,22 @@ test('name correction is saved as an override and can go back to the vendor name
   assert.equal(h.state.rows[0].name_override, null)
 })
 
+test('watch band sizes are chosen per product and offered for every product with the same size text', async () => {
+  await h.reset('?watch=1')
+  await h.until('document.querySelectorAll(\'[data-testid="audit-product"]\').length===2')
+  await h.click(`[data-product-id="${h.productIds[0]}"]`)
+  await h.until('!!document.querySelector(\'[data-testid="audit-watch-sizes"]\')')
+  assert.match(String(await h.evaluate('document.querySelector(\'[data-testid="audit-watch-sizes"]\').innerText')), /38\/40\/41\/42mm/)
+  await h.select('Fits case sizes', '41mm')
+  await h.click('[role="option"][data-value="42mm"]')
+  await h.evaluate('document.activeElement?.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}))')
+  await h.button('Save sizes')
+  await h.until('document.body.innerText.includes("Changes saved.")')
+  const request = h.state.requests.find(request => request.endpoint.endsWith('/audit-set-watch-sizes/'))!
+  assert.deepEqual(request.body as Record<string, unknown>, { sizes: ['41mm', '42mm'], apply_to_size_text: true })
+  assert.equal((h.state.rows[0] as AuditProduct).compatible_watch_case_size, '41mm+42mm')
+})
+
 test('images match when every vendor image has a stored copy, and all stored images are shown', async () => {
   await h.reset('?images=1')
   await h.until('document.querySelectorAll(\'[data-testid="audit-product"]\').length===2')

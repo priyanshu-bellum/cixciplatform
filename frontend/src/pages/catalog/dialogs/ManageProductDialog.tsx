@@ -27,6 +27,7 @@ import ExcludeDeviceDialog from './ExcludeDeviceDialog'
 import TextField from '@mui/material/TextField'
 import MenuItem from '@mui/material/MenuItem'
 import { useCompatibilityOptions, apiError } from '../../../hooks/useCompatibilityOptions'
+import { errorText } from '../../../lib/apiErrors'
 
 interface ManageProductDialogProps {
   open: boolean
@@ -224,7 +225,7 @@ export default function ManageProductDialog({
       onClose()
       onProductUpdated()
     } catch (err: any) {
-      showSnackbar('Failed to delete product: ' + (err.response?.data?.detail || err.message), 'error')
+      showSnackbar('Failed to delete product: ' + errorText(err), 'error')
     }
   }
 
@@ -260,7 +261,7 @@ export default function ManageProductDialog({
       })
       refetchCompatibilities()
     } catch (err: any) {
-      showSnackbar('Failed to restore device: ' + (err.response?.data?.error || err.message), 'error')
+      showSnackbar('Failed to restore device: ' + errorText(err), 'error')
     }
   }
 
@@ -277,7 +278,7 @@ export default function ManageProductDialog({
       })
       refetchCompatibilities()
     } catch (err: any) {
-      showSnackbar('Failed to lock mapping: ' + (err.response?.data?.error || err.message), 'error')
+      showSnackbar('Failed to lock mapping: ' + errorText(err), 'error')
     }
   }
 
@@ -294,7 +295,7 @@ export default function ManageProductDialog({
       })
       refetchCompatibilities()
     } catch (err: any) {
-      showSnackbar('Failed to convert exclusion: ' + (err.response?.data?.error || err.message), 'error')
+      showSnackbar('Failed to convert exclusion: ' + errorText(err), 'error')
     }
   }
 
@@ -308,7 +309,7 @@ export default function ManageProductDialog({
       refetchCompatibilities()
       setQuickAddDeviceId('')
     } catch (err: any) {
-      showSnackbar('Failed to add compatibility: ' + (err.response?.data?.error || err.message), 'error')
+      showSnackbar('Failed to add compatibility: ' + errorText(err), 'error')
     }
   }
 
@@ -357,7 +358,7 @@ export default function ManageProductDialog({
       refetchCompatibilities()
       showSnackbar('Compatibility recalculated successfully.', 'success')
     } catch (err: any) {
-      showSnackbar('Failed to recalculate compatibility: ' + (err.response?.data?.error || err.message), 'error')
+      showSnackbar('Failed to recalculate compatibility: ' + errorText(err), 'error')
     } finally {
       setIsRecalculating(false)
     }

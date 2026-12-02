@@ -86,7 +86,8 @@ export async function createAuditBrowser() {
           else if (endpoint === '/api/v1/catalog/dropdown-configs/compatibility-options/') data = {
             device_types: [{id:phoneTypeId,code:'phone',name:'Phone'}], field_operations: {bluetooth_compatibility:'boolean'},
             fields: {compatible_charging_interface:[{value:'USB-C',label:'USB-C'},{value:'Not Compatible',label:'Not Compatible'}],
-              bluetooth_compatibility:[{value:'Yes',label:'Yes'},{value:'No',label:'No'}]}, storage_capacity_options:{}, wireless_policy:{} }
+              bluetooth_compatibility:[{value:'Yes',label:'Yes'},{value:'No',label:'No'}],
+              compatible_watch_case_size:['38mm','40mm','41mm','42mm','45mm','Not Compatible'].map(value=>({value,label:value}))}, storage_capacity_options:{}, wireless_policy:{} }
           else if (method==='PATCH' && endpoint.startsWith('/api/v1/catalog/dropdown-configs/')) {
             const config=state.configs.find(config=>config.id===endpoint.split('/').at(-2));Object.assign(config,body);data=config
           }
@@ -133,6 +134,10 @@ export async function createAuditBrowser() {
             const row = state.rows.find(row => row.id === endpoint.split('/').at(-3))
             Object.assign(row, { system_color: body.system_colors[0], system_colors: body.system_colors })
             data = { status: 'ok', system_colors: body.system_colors, products_updated: 1 }
+          } else if (endpoint.endsWith('/audit-set-watch-sizes/')) {
+            const row = state.rows.find(row => row.id === endpoint.split('/').at(-3))
+            row.compatible_watch_case_size = body.sizes.join('+')
+            data = { status: 'ok', sizes: body.sizes, size_text: '38/40/41/42mm', products_updated: 1 }
           } else if (endpoint.endsWith('/audit-set-name/')) {
             const row = state.rows.find(row => row.id === endpoint.split('/').at(-3))
             Object.assign(row, body.use_vendor_name ? { name: row.vendor_values.name, name_override: null } : { name: body.name, name_override: body.name })
@@ -195,6 +200,11 @@ export async function createAuditBrowser() {
         // A speaker imported as Draft: its category requires a charging answer the feed does not send.
         Object.assign(state.rows[0], { status: 'draft', product_category: 'Speakers', compatibility_mode: 'universal_device_type',
           review_errors: [{ code: 'COMPATIBILITY_ANSWER_REQUIRED', field: 'compatible_charging_interface', message: 'Category Speakers requires it.' }] })
+      }
+      if(query.includes('watch=1')){
+        state.configs.push({id:'config-watch',field_name:'product_category',value:'Wearable Tech',status:'active',eligible_device_types:[phoneTypeId],
+          compatibility_mode:'feature_based',accessory_fields:['compatible_watch_case_size'],compatibility_rules:{compatible_watch_case_size:{mode:'optional',comparison:'equals'}}})
+        Object.assign(state.rows[0], { product_category: 'Wearable Tech', name: 'Woven Loop Band for Apple Watch 38/40/41/42mm', compatible_watch_case_size: '' })
       }
       if(query.includes('images=1')){
         Object.assign(state.rows[0], { primary_image_url: 'https://images.example/stored-1.png', media_references: ['https://images.example/stored-1.png', 'https://images.example/stored-2.png'],

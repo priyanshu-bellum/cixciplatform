@@ -3,8 +3,11 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Alert, Box, Button, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, MenuItem, Paper, Tab, Tabs, TextField, Tooltip, Typography } from '@mui/material'
 import api from '../lib/apiClient'
 import { apiError } from '../hooks/useCompatibilityOptions'
+import WatchSizeMappings from './WatchSizeMappings'
 import VendorCatalogConfigEditor from './VendorCatalogConfigEditor'
 import { Link } from 'react-router-dom'
+import { syncErrorText } from '../lib/apiErrors'
+import { describeIssue } from '../pages/catalog/vendorAuditData'
 
 const base = '/integration/vendor-catalog-connections/'
 const list = (value: any) => value?.results || value || []
@@ -40,7 +43,7 @@ function _suggestSystem(vendorColor: string): string {
 export default function VendorCatalogConsole({ company, initialTab = 'config', initialConnection = '' }: { company: any; initialTab?: string; initialConnection?: string }) {
   const queryClient = useQueryClient()
   const enabled = savedMode(company) === 'api'
-  const [tab, setTab] = useState(enabled && ['config', 'brands', 'colors', 'review', 'history'].includes(initialTab) ? initialTab : 'brands')
+  const [tab, setTab] = useState(enabled && ['config', 'brands', 'colors', 'sizes', 'review', 'history'].includes(initialTab) ? initialTab : 'brands')
   const initialApplied = useRef(false)
   const [id, setId] = useState('')
   const [label, setLabel] = useState('')
@@ -161,15 +164,15 @@ export default function VendorCatalogConsole({ company, initialTab = 'config', i
           {' '}{probe.detail}
           {(probe.samples || []).map((sample: any, index: number) => <Typography key={index} variant="body2">{sample.sku} · {sample.name} · {sample.brand}</Typography>)}
         </Alert>}
-        {selected && <Typography variant="body2">Last sync: {selected.last_synced_at || 'Never'} · Next weekly sync: {selected.next_sync_at || 'Disabled'} · Latest run: {selected.last_run?.status || 'None'}{selected.last_run?.error_code ? ` (${selected.last_run.error_code})` : ''}</Typography>}
-        {syncActive && <Alert severity="info" role="status" sx={{ mt: 1 }}>Synchronization {lastRun.status}. {lastRun.page_index} page(s) saved; progress and imported rows refresh automatically.{lastRun.next_retry_at ? ` Next retry: ${lastRun.next_retry_at}.` : ''}{lastRun.error_code ? ` ${lastRun.error_code}.` : ''}</Alert>}
-        {lastRun?.status === 'failed' && <Alert severity="error" sx={{ mt: 1 }}>Synchronization failed: {lastRun.error_code || 'Check Run History'}. Previously saved data is retained. Review the connection before retrying.</Alert>}
+        {selected && <Typography variant="body2">Last sync: {selected.last_synced_at || 'Never'} · Next weekly sync: {selected.next_sync_at || 'Disabled'} · Latest run: {selected.last_run?.status || 'None'}{selected.last_run?.error_code ? ` — ${syncErrorText(selected.last_run.error_code)}` : ''}</Typography>}
+        {syncActive && <Alert severity="info" role="status" sx={{ mt: 1 }}>Synchronization {lastRun.status}. {lastRun.page_index} page(s) saved; progress and imported rows refresh automatically.{lastRun.next_retry_at ? ` Next retry: ${lastRun.next_retry_at}.` : ''}{lastRun.error_code ? ` ${syncErrorText(lastRun.error_code)}` : ''}</Alert>}
+        {lastRun?.status === 'failed' && <Alert severity="error" sx={{ mt: 1 }}>Synchronization failed: {lastRun.error_code ? syncErrorText(lastRun.error_code) : 'see Run History.'} Previously saved data is retained. Review the connection before retrying.</Alert>}
         {selected?.last_run && <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, 1fr)' }, gap: 1.5, my: 2 }}>
           {[['Rows in latest run', lastRun.rows_seen], ['Products created', lastRun.created_count], ['Products updated', lastRun.updated_count], ['Unchanged rows', lastRun.unchanged_count], ['Rows needing review', lastRun.review_count], ['Source errors', lastRun.error_count]].map(([label, value]) =>
             <Paper key={label} variant="outlined" sx={{ p: 1.5, borderRadius: 1.5 }}><Typography variant="caption" color="text.secondary">{label}</Typography><Typography variant="h6" sx={{ fontWeight: 600 }}>{value}</Typography></Paper>)}
         </Box>}
         <Tabs value={tab} onChange={(_, value) => setTab(value)} variant="scrollable" scrollButtons="auto" sx={{ mb: 2 }}>
-          <Tab value="config" label="Connection & Mapping" disabled={!enabled}/><Tab value="brands" label="Vendor Brands"/><Tab value="colors" label="Color Mappings"/><Tab value="review" label="Imported Rows & Review" disabled={!enabled || !id}/><Tab value="history" label="Run History" disabled={!enabled || !id}/>
+          <Tab value="config" label="Connection & Mapping" disabled={!enabled}/><Tab value="brands" label="Vendor Brands"/><Tab value="colors" label="Color Mappings"/><Tab value="sizes" label="Watch Sizes"/><Tab value="review" label="Imported Rows & Review" disabled={!enabled || !id}/><Tab value="history" label="Run History" disabled={!enabled || !id}/>
         </Tabs>
         {tab === 'config' && <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           {!id && <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -278,6 +281,7 @@ export default function VendorCatalogConsole({ company, initialTab = 'config', i
           </>}
           {!colorMappings.isFetching && !(colorMappings.data || []).length && <Typography color="text.secondary">No color mappings yet. Create mappings above, or click unresolved colors to quick-map them.</Typography>}
         </Box>}
+        {tab === 'sizes' && <WatchSizeMappings vendorId={company.id} />}
         {tab === 'review' && <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
           <Button component={Link} to={`/catalog?tab=api-imports&connection=${id}`} sx={{ alignSelf: 'flex-start' }}>View imports in Product Catalog</Button>
           <Typography>Invalid updates hold only the affected offer from future Buyer catalog/export. Last saved Product data and historical transactions are preserved. Correct its source/mapping or complete canonical Product setup, then recheck.</Typography>
@@ -289,7 +293,7 @@ export default function VendorCatalogConsole({ company, initialTab = 'config', i
               {' · '}Wholesale {row.source_summary?.vendor_wholesale_price_amount ?? 'Not supplied'} {row.source_summary?.vendor_wholesale_price_currency || ''}
               {' · '}Stock {row.source_summary?.inventory_level ?? 'Not supplied'}
             </Typography>
-            <Typography variant="body2">{(row.review_errors || []).map((error: any) => `${error.field}: ${error.code}`).join('; ') || 'No outstanding source errors.'}</Typography>
+            <Typography variant="body2">{(row.review_errors || []).map((error: any) => describeIssue(error)).join('; ') || 'No outstanding source errors.'}</Typography>
             <Button onClick={() => setInspected(row)}>Inspect Source Row</Button>
             <Typography variant="caption" sx={{ display: 'block' }}>{row.product ? `Product Catalog ID: ${row.product}` : 'No canonical Product yet. Complete the supplier/SKU entry in Product Catalog with verified required data, then Recheck Review Rows.'}</Typography>
           </Box>)}
@@ -297,7 +301,7 @@ export default function VendorCatalogConsole({ company, initialTab = 'config', i
           <Box sx={{ display: 'flex', gap: 1 }}><Button disabled={!itemCursor || items.isFetching} onClick={() => setItemCursor(null)}>First page</Button><Button disabled={!items.data?.next || items.isFetching} onClick={() => setItemCursor(cursor(items.data.next))}>Next rows</Button></Box>
         </Box>}
         {tab === 'history' && <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-          {list(runs.data).map((run: any) => <Box key={run.id} sx={{ p: 1.5, border: 1, borderColor: 'divider', borderRadius: 1 }}><Typography sx={{ fontWeight: 600 }}>{run.trigger} · {run.status} · {run.created_at}</Typography><Typography variant="body2">Rows {run.rows_seen} · Created {run.created_count} · Updated {run.updated_count} · Unchanged {run.unchanged_count} · Review {run.review_count} · Errors {run.error_count}{run.error_code ? ` · ${run.error_code}` : ''}</Typography></Box>)}
+          {list(runs.data).map((run: any) => <Box key={run.id} sx={{ p: 1.5, border: 1, borderColor: 'divider', borderRadius: 1 }}><Typography sx={{ fontWeight: 600 }}>{run.trigger} · {run.status} · {run.created_at}</Typography><Typography variant="body2">Rows {run.rows_seen} · Created {run.created_count} · Updated {run.updated_count} · Unchanged {run.unchanged_count} · Review {run.review_count} · Errors {run.error_count}{run.error_code ? ` · ${syncErrorText(run.error_code)}` : ''}</Typography></Box>)}
           {!runs.isFetching && !list(runs.data).length && <Typography>No synchronization runs yet.</Typography>}
           <Box sx={{ display: 'flex', gap: 1 }}><Button disabled={!runCursor || runs.isFetching} onClick={() => setRunCursor(null)}>First runs</Button><Button disabled={!runs.data?.next || runs.isFetching} onClick={() => setRunCursor(cursor(runs.data.next))}>Next runs</Button></Box>
         </Box>}

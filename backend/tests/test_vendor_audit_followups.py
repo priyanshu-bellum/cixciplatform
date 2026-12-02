@@ -15,7 +15,7 @@ from django.test import TestCase
 from rest_framework.test import APIClient
 
 from apps.audit.models import AuditRecord
-from apps.catalog.models import DynamicDropdownConfig, Product, VendorColorMapping, VendorDeviceMapping
+from apps.catalog.models import DynamicDropdownConfig, Product, VendorColorMapping, VendorDeviceMapping, VendorSizeMapping
 from apps.devices.models import Device, DeviceType, Manufacturer
 from apps.integration.catalog_config import BALAJI_CONFIG
 from apps.integration.catalog_import import ingest_rows
@@ -329,6 +329,20 @@ class ConfigurationFollowupTests(FeedTestCase):
         self.assertEqual(DynamicDropdownConfig.objects.get(value='Tan').status, 'active')
         self.assertEqual(DynamicDropdownConfig.objects.get(value='Rust').status, 'retired')
 
+    def test_admin_work_counts_feed_the_tab_markers(self):
+        empty = self.client.get(BASE + 'admin-work-counts/')
+        self.assertEqual(empty.status_code, 200, empty.data)
+        self.assertEqual((empty.data['vendor_audit']['total'], empty.data['missing_devices']['total']), (0, 0))
+        self.ingest([self.row('SPK-W1'), self.row('CCK-W1', category='Other Accessories', unit_price_cents=17000, msrp_cents=17000, map_price_cents=17000),
+                     self.row('CASE-W1', category='Phone Cases', compatible_devices=[{'name': 'Unknown Phone Z'}])])
+        counts = self.client.get(BASE + 'admin-work-counts/').data
+        # SPK-W1: Draft with review; CCK-W1: not imported; CASE-W1: review (media + missing device).
+        self.assertEqual(counts['vendor_audit'], {'not_imported': 1, 'review': 2, 'draft': 1, 'total': 4})
+        self.assertEqual(counts['missing_devices'], {'missing': 1, 'total': 1})
+        other = User.objects.create_user(email='counts@cixci.test', password='test-only', entity=CompanyEntity.objects.filter(company=self.vendor).first())
+        self.client.force_authenticate(other)
+        self.assertIn(self.client.get(BASE + 'admin-work-counts/').status_code, (403, 404))
+
     def test_inactive_eligible_type_error_names_the_type(self):
         laptop = DeviceType.objects.create(code='laptop', name='Laptop', status='setup_required', is_active=True)
         config = DynamicDropdownConfig.objects.get(field_name='product_category', value='Cases')
@@ -336,6 +350,89 @@ class ConfigurationFollowupTests(FeedTestCase):
             {'eligible_device_types': [str(self.phone.pk), str(laptop.pk)]}, format='json')
         self.assertEqual(response.status_code, 400, response.data)
         self.assertIn('Laptop (setup required)', json.dumps(response.data))
+
+
+class WatchBandTests(FeedTestCase):
+    """Watch bands: series → Wearable Tech, size text in the name → approved case sizes."""
+    def setUp(self):
+        super().setUp()
+        self.watch_type, _ = DeviceType.objects.update_or_create(code='smartwatch', defaults={'name': 'Smartwatch', 'status': 'active', 'is_active': True})
+        apple = Manufacturer.objects.create(name='Apple', is_active=True)
+        self.watch41 = Device.objects.create(name='Watch Series 9 41mm', manufacturer=apple, device_type=self.watch_type,
+            lifecycle_status='available', launch_date=date(2025, 1, 1), compatible_watch_case_size='41mm')
+        self.watch45 = Device.objects.create(name='Watch Series 9 45mm', manufacturer=apple, device_type=self.watch_type,
+            lifecycle_status='available', launch_date=date(2025, 1, 1), compatible_watch_case_size='45mm')
+        eligible = [str(self.watch_type.pk)]
+        DynamicDropdownConfig.objects.update_or_create(field_name='product_category', value='Wearable Tech', defaults={
+            'status': 'active', 'compatibility_mode': 'feature_based', 'eligible_device_types': eligible,
+            'accessory_fields': ['compatible_watch_case_size'],
+            'compatibility_rules': {'_eligible_type_ids': eligible, 'compatible_watch_case_size': {'mode': 'optional', 'comparison': 'equals'}}})
+        self.connection.config = {**self.connection.config, 'series_category_map': {'Watch Bands': 'Wearable Tech'}}
+        self.connection.save()
+
+    def band(self, sku, name='Nimbus9 Woven Loop Band for Apple Watch 38/40/41/42mm', series='Watch Bands'):
+        return self.row(sku, name=name, series=series, category='Other Accessories', brand='Nimbus9')
+
+    def matched(self, product):
+        return set(product.compatibility_assertions.filter(is_compatible=True, is_excluded=False).values_list('device_reference', flat=True))
+
+    def test_series_sends_band_to_wearable_tech_and_size_text_waits_for_approval(self):
+        self.ingest([self.band('BAND-1')])
+        product = Product.objects.get(sku='BAND-1')
+        self.assertEqual((product.product_category, product.status, product.compatible_watch_case_size), ('Wearable Tech', 'active', ''))
+        self.assertIn(('WATCH_SIZE_MAPPING_REQUIRED', 'compatible_watch_case_size'), self.codes('BAND-1'))
+        mapping = VendorSizeMapping.objects.get(vendor_company_reference=self.vendor.pk)
+        self.assertEqual((mapping.size_text, mapping.status, mapping.suggested_sizes), ('38/40/41/42mm', 'review_required', ['38mm', '40mm', '41mm', '42mm']))
+        self.assertEqual(self.matched(product), set())
+
+    def test_approved_size_mapping_maps_only_watches_of_those_sizes_and_survives_sync(self):
+        self.ingest([self.band('BAND-2')])
+        mapping = VendorSizeMapping.objects.get(vendor_company_reference=self.vendor.pk)
+        response = self.client.patch(f'/api/v1/catalog/vendor-size-mappings/{mapping.pk}/',
+            {'sizes': ['42mm', '38mm', '41mm', '40mm'], 'status': 'active'}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['products_updated'], 1)
+        product = Product.objects.get(sku='BAND-2')
+        self.assertEqual(product.compatible_watch_case_size, '38mm+40mm+41mm+42mm')
+        self.assertEqual(self.matched(product), {self.watch41.pk})
+        self.ingest([self.band('BAND-2', name='Nimbus9 Woven Loop Band for Apple Watch 38/40/41/42mm v2')])
+        product.refresh_from_db()
+        self.assertEqual((product.compatible_watch_case_size, self.matched(product)), ('38mm+40mm+41mm+42mm', {self.watch41.pk}))
+        self.assertNotIn(('WATCH_SIZE_MAPPING_REQUIRED', 'compatible_watch_case_size'), self.codes('BAND-2'))
+
+    def test_vendor_audit_sets_sizes_for_every_band_with_the_same_text(self):
+        self.ingest([self.band('BAND-3'), self.band('BAND-4', name='Nimbus9 Sport Band for Apple Watch 38/40/41/42mm')])
+        product = Product.objects.get(sku='BAND-3')
+        bad = self.client.post(BASE + str(product.pk) + '/audit-set-watch-sizes/', {'sizes': ['39mm']}, format='json')
+        self.assertEqual(bad.status_code, 400, bad.data)
+        response = self.client.post(BASE + str(product.pk) + '/audit-set-watch-sizes/', {'sizes': ['41mm', '45mm']}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['products_updated'], 1)
+        for sku in ('BAND-3', 'BAND-4'):
+            band = Product.objects.get(sku=sku)
+            self.assertEqual((band.compatible_watch_case_size, self.matched(band)), ('41mm+45mm', {self.watch41.pk, self.watch45.pk}), sku)
+        self.assertEqual(VendorSizeMapping.objects.get(vendor_company_reference=self.vendor.pk).status, 'active')
+
+    def test_unmapped_series_keeps_the_vendor_category_mapping_and_override_wins(self):
+        self.ingest([self.band('BAND-5', series='Apple Watch Straps')])
+        self.assertEqual(Product.objects.get(sku='BAND-5').product_category, 'Phone Attachments')
+        Product.objects.filter(sku='BAND-5').update(product_category_override='Phone Attachments')
+        self.connection.config = {**self.connection.config, 'series_category_map': {'Apple Watch Straps': 'Wearable Tech'}}
+        self.connection.save()
+        self.ingest([self.band('BAND-5', series='Apple Watch Straps', name='Strap 41mm')])
+        self.assertEqual(Product.objects.get(sku='BAND-5').product_category, 'Phone Attachments')
+
+    def test_series_map_is_validated_and_devices_keep_one_size(self):
+        from django.core.exceptions import ValidationError as DjangoValidationError
+        from apps.integration.catalog_config import validate_config
+        config = deepcopy(BALAJI_CONFIG)
+        validate_config({**config, 'series_category_map': {'Watch Bands': 'Wearable Tech'}})
+        without_series = deepcopy(config); del without_series['fields']['series']
+        with self.assertRaises(DjangoValidationError):
+            validate_config({**without_series, 'series_category_map': {'Watch Bands': 'Wearable Tech'}})
+        self.watch41.compatible_watch_case_size = '41mm+45mm'
+        with self.assertRaises(DjangoValidationError):
+            self.watch41.save()
 
 
 class MissingDeviceFollowupTests(FeedTestCase):

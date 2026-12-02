@@ -30,17 +30,12 @@ import BuyerProductImagesPage from './pages/BuyerProductImagesPage'
 import ConfirmEmailPage from './pages/ConfirmEmailPage'
 import ResetPasswordPage from './pages/ResetPasswordPage'
 import NotFoundPage from './pages/NotFoundPage'
+import { errorText } from './lib/apiErrors'
 
 const VendorCatalogPage = lazy(() => import('./pages/VendorCatalogPage'))
 
 function extractErrorMessage(error: unknown): string {
-  const err = error as any
-  const data = err?.response?.data
-  if (data?.detail) return typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail)
-  if (data?.error && typeof data.error === 'string') return data.error
-  if (typeof data === 'string') return data
-  if (err?.message) return err.message
-  return 'An unexpected error occurred'
+  return errorText(error, 'An unexpected error occurred')
 }
 
 function RequireAuth({ children }: { children: React.ReactNode }) {

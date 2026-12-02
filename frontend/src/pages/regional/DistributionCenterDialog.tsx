@@ -15,6 +15,7 @@ import api from '../../lib/apiClient'
 import { useSnackbar } from '../../components/feedback/SnackbarProvider'
 import { useAuthStore } from '../../stores/authStore'
 import AddressAutocomplete, { type ParsedAddress } from '../../components/AddressAutocomplete'
+import { errorText } from '../../lib/apiErrors'
 
 const DC_STATUSES = [
   { value: 'draft', label: 'Draft' },
@@ -121,7 +122,7 @@ export default function DistributionCenterDialog({ open, onClose, onSaved, editI
       onSaved()
       onClose()
     } catch (err: any) {
-      const msg = err.response?.data?.detail || err.response?.data?.error || 'Failed to save distribution center'
+      const msg = errorText(err, 'Failed to save distribution center')
       showSnackbar(msg, 'error')
     } finally {
       setSubmitting(false)

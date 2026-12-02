@@ -12,6 +12,7 @@ import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutlined'
 import api from '../lib/apiClient'
 import { useSnackbar } from '../components/feedback/SnackbarProvider'
 import { useThemeMode } from '../theme/ThemeProvider'
+import { errorText } from '../lib/apiErrors'
 
 export default function ConfirmEmailPage() {
   const [searchParams] = useSearchParams()
@@ -50,7 +51,7 @@ export default function ConfirmEmailPage() {
           }
         }
       })
-      .catch((err) => { if (isMounted) setError(err.response?.data?.error || 'Activation link is invalid or has expired.') })
+      .catch((err) => { if (isMounted) setError(errorText(err, 'Activation link is invalid or has expired.')) })
       .finally(() => { if (isMounted) setVerifying(false) })
     return () => { isMounted = false }
   }, [token])
@@ -69,7 +70,7 @@ export default function ConfirmEmailPage() {
       setSuccess(true)
       showSnackbar('Account activated successfully!', 'success')
     } catch (err: any) {
-      setError(err.response?.data?.error || 'Failed to activate account. The link may have expired or is invalid.')
+      setError(errorText(err, 'Failed to activate account. The link may have expired or is invalid.'))
     } finally {
       setLoading(false)
     }

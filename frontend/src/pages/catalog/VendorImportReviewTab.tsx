@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import api from '../../lib/apiClient'
 import { apiError } from '../../hooks/useCompatibilityOptions'
+import { describeIssue } from './vendorAuditData'
 
 const base = '/integration/vendor-catalog-connections/'
 const list = (data: any) => data?.results || data || []
@@ -60,7 +61,7 @@ export default function VendorImportReviewTab({ initialConnection = '', onEditPr
           <TableCell>{row.source_summary?.brand || 'Not supplied'}</TableCell>
           <TableCell>{row.source_summary?.vendor_wholesale_price_amount ?? 'Not supplied'} {row.source_summary?.vendor_wholesale_price_currency || ''}<Typography variant="caption" sx={{ display: 'block' }}>Stock: {row.source_summary?.inventory_level ?? 'Not supplied'}</Typography></TableCell>
           <TableCell><Chip size="small" label={row.product ? 'Product linked' : 'Product not created'} color={row.product ? 'default' : 'warning'}/><Typography variant="caption" sx={{ display: 'block' }}>{!row.is_listed ? 'No longer listed' : row.review_required ? 'Review required' : 'Source validated'}</Typography></TableCell>
-          <TableCell sx={{ minWidth: 260 }}>{(row.review_errors || []).map((issue: any, index: number) => <Typography variant="body2" key={index}>{issueLabels[issue.code] || (issue.code === 'PRODUCT_VALIDATION_REQUIRED' ? `Required or invalid Product field: ${issue.field}` : `${issue.field}: ${issue.code}`)}</Typography>)}{!row.review_errors?.length && 'No source review issues.'}</TableCell>
+          <TableCell sx={{ minWidth: 260 }}>{(row.review_errors || []).map((issue: any, index: number) => <Typography variant="body2" key={index}>{issueLabels[issue.code] || describeIssue(issue)}</Typography>)}{!row.review_errors?.length && 'No source review issues.'}</TableCell>
           <TableCell>{row.product ? <Button size="small" onClick={() => onEditProduct({ id: row.product })}>Edit Product</Button> : <Button size="small" component={Link} to={`/settings/vendor-integrations/${connection.vendor_company}?connection=${id}&tab=config`}>Review setup</Button>}</TableCell>
         </TableRow>)}</TableBody>
       </Table>

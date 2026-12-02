@@ -44,6 +44,7 @@ import PageHeader from '../components/layout/PageHeader'
 import StatusChip from '../components/data-display/StatusChip'
 import { US_STATES } from '../lib/constants'
 import { formatDate } from '../lib/formatters'
+import { errorText } from '../lib/apiErrors'
 
 // Status Badge Colors
 const STATUS_COLOR: Record<string, 'success' | 'default' | 'error' | 'warning' | 'info'> = {
@@ -547,32 +548,8 @@ export function SettingsPage() {
 
   const getErrorMessage = (err: any): string => {
     if (!err.response?.data) return 'Failed to create company profile.'
-    const data = err.response.data
-    // If there is an object with validation errors in 'detail'
-    if (data.detail && typeof data.detail === 'object') {
-      return Object.entries(data.detail)
-        .map(([field, msgs]) => {
-          const msgStr = Array.isArray(msgs) ? msgs.join(', ') : String(msgs)
-          return `${field}: ${msgStr}`
-        })
-        .join(' | ')
-    }
-    // If it's a direct dictionary of field errors (e.g. {name: [...], website: [...]})
-    if (typeof data === 'object' && !data.detail && !data.error) {
-      return Object.entries(data)
-        .map(([field, msgs]) => {
-          const msgStr = Array.isArray(msgs) ? msgs.join(', ') : String(msgs)
-          return `${field}: ${msgStr}`
-        })
-        .join(' | ')
-    }
-    if (data.detail && typeof data.detail === 'string') {
-      return data.detail
-    }
-    if (typeof data === 'string') return data
-    return JSON.stringify(data)
+    return errorText(err, 'Failed to create company profile.')
   }
-
   const handleCreateCompany = async (e: React.FormEvent) => {
     e.preventDefault()
     setErrorMsg(null)
@@ -721,7 +698,7 @@ export function SettingsPage() {
       setEntityChannelsOverride([])
       refetchEntities()
     } catch (err: any) {
-      setErrorMsg(err.response?.data?.error || 'Failed to create entity profile.')
+      setErrorMsg(errorText(err, 'Failed to create entity profile.'))
     }
   }
 
@@ -750,7 +727,7 @@ export function SettingsPage() {
       setUserIsActive(false)
       refetchUsers()
     } catch (err: any) {
-      setErrorMsg(err.response?.data?.error || 'Failed to onboard organization admin.')
+      setErrorMsg(errorText(err, 'Failed to onboard organization admin.'))
     }
   }
 
@@ -956,7 +933,7 @@ export function SettingsPage() {
       showSnackbar('Company deleted successfully.', 'success')
       refetchCompanies()
     } catch (err: any) {
-      const msg = err.response?.data?.error || err.response?.data?.detail || 'Failed to delete company.'
+      const msg = errorText(err, 'Failed to delete company.')
       showSnackbar(msg, 'error')
     } finally {
       setDeleteConfirm(null)
@@ -969,7 +946,7 @@ export function SettingsPage() {
       showSnackbar('Entity deleted successfully.', 'success')
       refetchEntities()
     } catch (err: any) {
-      const msg = err.response?.data?.error || err.response?.data?.detail || 'Failed to delete entity.'
+      const msg = errorText(err, 'Failed to delete entity.')
       showSnackbar(msg, 'error')
     } finally {
       setDeleteConfirm(null)
@@ -982,7 +959,7 @@ export function SettingsPage() {
       showSnackbar('User deleted successfully.', 'success')
       refetchUsers()
     } catch (err: any) {
-      const msg = err.response?.data?.error || err.response?.data?.detail || 'Failed to delete user.'
+      const msg = errorText(err, 'Failed to delete user.')
       showSnackbar(msg, 'error')
     } finally {
       setDeleteConfirm(null)
@@ -1037,7 +1014,7 @@ export function SettingsPage() {
       setNewExcEndDate('')
       showSnackbar('MAP pricing exception added successfully!', 'success')
     } catch (err: any) {
-      showSnackbar(err.response?.data?.error || 'Failed to add MAP exception.', 'error')
+      showSnackbar(errorText(err, 'Failed to add MAP exception.'), 'error')
     }
   }
 

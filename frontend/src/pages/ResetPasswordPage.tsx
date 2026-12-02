@@ -19,6 +19,7 @@ import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutlined'
 import api from '../lib/apiClient'
 import { useSnackbar } from '../components/feedback/SnackbarProvider'
 import { useThemeMode } from '../theme/ThemeProvider'
+import { errorText } from '../lib/apiErrors'
 
 export default function ResetPasswordPage() {
   const [searchParams] = useSearchParams()
@@ -47,7 +48,7 @@ export default function ResetPasswordPage() {
           else setError(res.data?.error || 'Password reset link is invalid or has expired.')
         }
       })
-      .catch((err) => { if (isMounted) setError(err.response?.data?.error || 'Password reset link is invalid or has expired.') })
+      .catch((err) => { if (isMounted) setError(errorText(err, 'Password reset link is invalid or has expired.')) })
       .finally(() => { if (isMounted) setVerifying(false) })
     return () => { isMounted = false }
   }, [token])
@@ -65,7 +66,7 @@ export default function ResetPasswordPage() {
       setSuccess(true)
       showSnackbar('Password reset successfully!', 'success')
     } catch (err: any) {
-      setError(err.response?.data?.error || 'Failed to reset password. The link may have expired or is invalid.')
+      setError(errorText(err, 'Failed to reset password. The link may have expired or is invalid.'))
     } finally {
       setLoading(false)
     }

@@ -46,6 +46,7 @@ import ConfirmDialog from '../components/feedback/ConfirmDialog'
 import { useSnackbar } from '../components/feedback/SnackbarProvider'
 import { useConfirmDialog } from '../hooks/useConfirmDialog'
 import { useAuthStore } from '../stores/authStore'
+import { errorText } from '../lib/apiErrors'
 
 interface CapabilityItem {
   id: string
@@ -197,7 +198,7 @@ export default function CompanyUsersPage() {
       setInviteTargetCompany('')
       fetchData()
     } catch (err: any) {
-      const msg = err.response?.data?.error || err.response?.data?.detail || 'Failed to send invitation'
+      const msg = errorText(err, 'Failed to send invitation')
       showSnackbar(msg, 'error')
     } finally {
       setSubmittingInvite(false)
@@ -210,7 +211,7 @@ export default function CompanyUsersPage() {
       showSnackbar(`Resent invitation to ${email}`, 'success')
       fetchData()
     } catch (err: any) {
-      const msg = err.response?.data?.error || 'Failed to resend invitation'
+      const msg = errorText(err, 'Failed to resend invitation')
       showSnackbar(msg, 'error')
     }
   }
@@ -229,7 +230,7 @@ export default function CompanyUsersPage() {
       showSnackbar('Invitation revoked', 'success')
       fetchData()
     } catch (err: any) {
-      const msg = err.response?.data?.error || 'Failed to revoke invitation'
+      const msg = errorText(err, 'Failed to revoke invitation')
       showSnackbar(msg, 'error')
     }
   }
@@ -249,7 +250,7 @@ export default function CompanyUsersPage() {
       showSnackbar(`User status updated to ${newStatus}`, 'success')
       fetchData()
     } catch (err: any) {
-      const msg = err.response?.data?.error || 'Failed to update user status'
+      const msg = errorText(err, 'Failed to update user status')
       showSnackbar(msg, 'error')
     }
   }
@@ -272,7 +273,7 @@ export default function CompanyUsersPage() {
       showSnackbar(currentlyAdmin ? 'Revoked Company Admin authority' : 'Granted Company Admin authority', 'success')
       fetchData()
     } catch (err: any) {
-      const msg = err.response?.data?.error || 'Operation failed'
+      const msg = errorText(err, 'Operation failed')
       showSnackbar(msg, 'error')
     }
   }
@@ -289,7 +290,7 @@ export default function CompanyUsersPage() {
       setMemberships(prev => prev.map(m => m.id === res.data.id ? res.data : m))
       setCapabilityToAssign('')
     } catch (err: any) {
-      const msg = err.response?.data?.error || err.response?.data?.detail || 'Failed to assign capability'
+      const msg = errorText(err, 'Failed to assign capability')
       showSnackbar(msg, 'error')
     } finally {
       setModifyingCapability(false)
@@ -315,7 +316,7 @@ export default function CompanyUsersPage() {
       setSelectedMember(res.data)
       setMemberships(prev => prev.map(m => m.id === res.data.id ? res.data : m))
     } catch (err: any) {
-      const msg = err.response?.data?.error || err.response?.data?.detail || 'Failed to remove capability'
+      const msg = errorText(err, 'Failed to remove capability')
       showSnackbar(msg, 'error')
     } finally {
       setModifyingCapability(false)

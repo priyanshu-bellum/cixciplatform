@@ -14,7 +14,7 @@ from django.utils import timezone
 from apps.tenant.mixins import CheckAccessMixin
 
 from .models import (
-    Product, DynamicDropdownConfig, VendorCategoryMapping, VendorColorMapping, VendorColorMappingStatus,
+    Product, DynamicDropdownConfig, VendorCategoryMapping, VendorColorMapping, VendorColorMappingStatus, VendorSizeMapping,
 )
 
 
@@ -349,6 +349,106 @@ class VendorColorMappingSerializer(serializers.ModelSerializer):
         if request and request.user:
             validated_data['created_by'] = request.user.id
         return super().create(validated_data)
+
+
+WATCH_FIELD = "compatible_watch_case_size"
+
+
+def watch_size_categories():
+    """Active categories that use Watch Case Size (JSON list filtering in Python works on every DB)."""
+    return [row.value for row in DynamicDropdownConfig.objects.filter(field_name="product_category", status="active")
+            if WATCH_FIELD in (row.accessory_fields or [])]
+
+
+def apply_size_mapping_to_products(mapping, actor_id=None):
+    """Give the vendor's products whose name carries this size text the approved case sizes."""
+    from django.core.exceptions import ValidationError as DjangoValidationError
+    from .normalization import watch_size_text
+    if mapping.status != VendorColorMappingStatus.ACTIVE or not mapping.sizes:
+        return 0, []
+    value = "+".join(mapping.sizes)
+    first_number = mapping.size_text.split("/")[0].replace("mm", "")
+    candidates = Product.objects.filter(vendor_company_reference=mapping.vendor_company_reference,
+        product_category__in=watch_size_categories(), name__icontains=first_number)
+    updated, failures = 0, []
+    for product in candidates:
+        if watch_size_text(product.name)[0].casefold() != mapping.size_text.casefold() or product.compatible_watch_case_size == value:
+            continue
+        product.compatible_watch_case_size = value
+        try:
+            product.save(actor_id=actor_id)
+            updated += 1
+        except DjangoValidationError as error:
+            failures.append({"sku": product.sku, "errors": getattr(error, "message_dict", error.messages)})
+    return updated, failures
+
+
+class VendorSizeMappingSerializer(serializers.ModelSerializer):
+    product_count = serializers.SerializerMethodField()
+
+    class Meta:
+        model = VendorSizeMapping
+        fields = ["id", "vendor_company_reference", "size_text", "sizes", "suggested_sizes", "status", "product_count", "updated_at"]
+        read_only_fields = ["id", "suggested_sizes", "updated_at"]
+
+    def get_product_count(self, obj):
+        from .normalization import watch_size_text
+        names = Product.objects.filter(vendor_company_reference=obj.vendor_company_reference,
+            name__icontains=obj.size_text.split("/")[0].replace("mm", "")).values_list("name", flat=True)
+        return sum(1 for name in names if watch_size_text(name)[0].casefold() == obj.size_text.casefold())
+
+    def validate_sizes(self, value):
+        from django.core.exceptions import ValidationError as DjangoValidationError
+        from .compatibility_values import normalized_watch_sizes
+        try:
+            joined = normalized_watch_sizes(value if isinstance(value, list) else [])
+        except DjangoValidationError as error:
+            raise serializers.ValidationError(error.messages) from error
+        return [size for size in joined.split("+") if size]
+
+    def validate(self, attrs):
+        if attrs.get("status", getattr(self.instance, "status", None)) == VendorColorMappingStatus.ACTIVE \
+                and not attrs.get("sizes", getattr(self.instance, "sizes", [])):
+            raise serializers.ValidationError({"sizes": "Choose at least one watch case size before approving."})
+        if self.instance is not None:
+            attrs.pop("size_text", None)
+            attrs.pop("vendor_company_reference", None)
+        return attrs
+
+
+class VendorSizeMappingViewSet(viewsets.ModelViewSet):
+    """Admin approval of watch case sizes found in vendor product names."""
+    queryset = VendorSizeMapping.objects.all().order_by("status", "size_text")
+    serializer_class = VendorSizeMappingSerializer
+    permission_classes = [IsAuthenticated]
+    filter_backends = [DjangoFilterBackend]
+    filterset_fields = ["vendor_company_reference", "status"]
+    http_method_names = ["get", "post", "patch", "delete"]
+
+    def check_permissions(self, request):
+        super().check_permissions(request)
+        if not request.user.is_cixci_admin:
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied("Admin only.")
+
+    def _save(self, serializer):
+        mapping = serializer.save(approved_by=self.request.user.pk)
+        updated, failures = apply_size_mapping_to_products(mapping, self.request.user.pk)
+        from .services import log_catalog_audit
+        log_catalog_audit(event_code="catalog.size_mapping.saved", product_id=None, actor_id=self.request.user.pk, status="success",
+            description=f"Watch size text '{mapping.size_text}' → {'+'.join(mapping.sizes) or '-'} ({mapping.status}); {updated} products updated")
+        self._result = {"products_updated": updated, "failures": failures}
+
+    def perform_create(self, serializer):
+        self._save(serializer)
+
+    def perform_update(self, serializer):
+        self._save(serializer)
+
+    def update(self, request, *args, **kwargs):
+        response = super().update(request, *args, **kwargs)
+        response.data = {**response.data, **getattr(self, "_result", {})}
+        return response
 
 
 def apply_color_mapping_to_products(mapping):

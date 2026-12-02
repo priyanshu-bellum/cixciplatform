@@ -32,6 +32,7 @@ import { extractUuid } from '../utils'
 import { useConfirmDialog } from '../../../hooks/useConfirmDialog'
 import ConfirmDialog from '../../../components/feedback/ConfirmDialog'
 import { categoryDeviceTypes, declaredTypeIds, deviceDisplayName } from '../compatibilityEntry'
+import { errorText } from '../../../lib/apiErrors'
 
 // ---------------------------------------------------------------------------
 // Types
@@ -338,7 +339,7 @@ export default function ProductFormDialog({
       return { id: asset_id, url }
     } catch (err: any) {
       console.error('Image upload failed:', err)
-      form.setFormError(`Image upload failed: ${err?.response?.data?.detail || err.message || 'Unknown error'}`)
+      form.setFormError(`Image upload failed: ${errorText(err, 'Unknown error')}`)
       return null
     }
   }, [form])
@@ -566,16 +567,7 @@ export default function ProductFormDialog({
       form.resetForm()
       onSaved()
     } catch (err: any) {
-      let detail = err?.response?.data?.detail || err?.response?.data?.message
-      if (detail && typeof detail === 'object') {
-        detail = Object.entries(detail).map(([field, msgs]) =>
-          `${field.replace(/_/g, ' ')}: ${Array.isArray(msgs) ? msgs.join(', ') : msgs}`
-        ).join('; ')
-      }
-      if (!detail) {
-        detail = typeof err?.response?.data === 'object' ? JSON.stringify(err.response.data) : null
-      }
-      detail = detail || err.message || 'An unexpected error occurred.'
+      const detail = errorText(err, 'An unexpected error occurred.')
       form.setFormError(`Failed to ${mode === 'add' ? 'create' : 'update'} product: ${detail}`)
     } finally {
       setSubmitting(false)

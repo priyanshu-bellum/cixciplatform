@@ -35,6 +35,8 @@ import DropdownManagerDialog from './dialogs/DropdownManagerDialog'
 import BatchRevalidateDialog from './dialogs/BatchRevalidateDialog'
 import MissingDevicesTab from './MissingDevicesTab'
 import VendorAuditTab from './VendorAuditTab'
+import WorkBadge, { WorkTabStyles } from '../../components/data-display/WorkBadge'
+import { workTabSx } from '../../components/data-display/workTabSx'
 
 // Tab labels and the hero copy shown for the active tab
 const TAB_META: Record<string, { label: string; description: string }> = {
@@ -103,6 +105,10 @@ export default function CatalogPage() {
   const [bulkImagesOnly, setBulkImagesOnly] = useState(false)
 
   // Shared queries
+  // Open admin work for the Vendor Audit / Missing Devices tab markers; screens invalidate it after changes.
+  const workCounts = useQuery({ queryKey: ['catalog-work-counts'], enabled: !!user?.is_cixci_admin, refetchInterval: 60_000,
+    queryFn: async () => (await api.get<{ vendor_audit: { not_imported: number; review: number; draft: number; total: number };
+      missing_devices: { missing: number; total: number } }>('/catalog/products/admin-work-counts/')).data })
   const { data: dropdownConfigsData, refetch: refetchDropdownConfigs } = useQuery({
     queryKey: ['dropdown-configs'],
     queryFn: () => api.get('/catalog/dropdown-configs/?paginate=false').then(r => r.data),
@@ -317,6 +323,7 @@ export default function CatalogPage() {
         Configuration Required: contact your administrator to review your Entity Operating Region, Vendor eligibility and regional fee setup.
       </Alert>}
 
+      <WorkTabStyles />
       <Tabs
         value={tab}
         variant="scrollable"
@@ -350,8 +357,16 @@ export default function CatalogPage() {
       >
         <Tab label={TAB_META.products.label} value="products" />
         {isCixciAdmin && <Tab label={TAB_META['api-imports'].label} value="api-imports" />}
-        {user?.is_cixci_admin && <Tab label={TAB_META['vendor-audit'].label} value="vendor-audit" />}
-        {isCixciAdmin && <Tab label={TAB_META['missing-devices'].label} value="missing-devices" />}
+        {user?.is_cixci_admin && <Tab value="vendor-audit" sx={workCounts.data?.vendor_audit.total ? workTabSx : undefined} label={<Box component="span" sx={{ display: 'inline-flex', alignItems: 'center' }}>
+          {TAB_META['vendor-audit'].label}
+          <WorkBadge count={workCounts.data?.vendor_audit.total || 0} title={`To do in Vendor Audit: ${[
+            [workCounts.data?.vendor_audit.not_imported, 'not imported'], [workCounts.data?.vendor_audit.review, 'to review'],
+            [workCounts.data?.vendor_audit.draft, 'drafts to activate']].filter(([value]) => value).map(([value, text]) => `${value} ${text}`).join(', ')}`} />
+        </Box>} />}
+        {isCixciAdmin && <Tab value="missing-devices" sx={workCounts.data?.missing_devices.total ? workTabSx : undefined} label={<Box component="span" sx={{ display: 'inline-flex', alignItems: 'center' }}>
+          {TAB_META['missing-devices'].label}
+          <WorkBadge count={workCounts.data?.missing_devices.total || 0} title={`${workCounts.data?.missing_devices.missing || 0} vendor device names to add or link`} />
+        </Box>} />}
         {isBuyer && <Tab label={TAB_META.projection.label} value="projection" />}
         {isBuyer && <Tab label={TAB_META.export_jobs.label} value="export_jobs" />}
       </Tabs>

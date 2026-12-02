@@ -141,6 +141,22 @@ def canonical_device_spelling(name: str, patterns) -> str:
     return name
 
 
+_WATCH_SIZE_TEXT = re.compile(r"(?<![\d.])(\d{2}(?:\s*/\s*\d{2})*)\s*mm\b", re.IGNORECASE)
+
+
+def watch_size_text(name: str) -> tuple[str, list[str]]:
+    """The case-size text a vendor writes in a name and the sizes it lists.
+
+    "Band for Apple Watch 38/40/41/42mm" -> ("38/40/41/42mm", ["38mm", "40mm", "41mm", "42mm"]).
+    Only a suggestion: an admin approves which approved sizes the text stands for.
+    """
+    match = _WATCH_SIZE_TEXT.search(name or "")
+    if not match:
+        return "", []
+    numbers = re.split(r"\s*/\s*", match.group(1))
+    return "/".join(numbers) + "mm", [f"{number}mm" for number in numbers]
+
+
 # ── Short Description (§6) — NEVER auto-generate ──────────────────────────
 
 def normalize_short_description(short_desc: Optional[str]) -> tuple[Optional[str], list]:

@@ -11,6 +11,8 @@ export default function VendorCatalogConfigEditor({ value, onChange, disabled, s
   const [newField, setNewField] = useState('')
   const [sourceCategory, setSourceCategory] = useState('')
   const [category, setCategory] = useState('')
+  const [series, setSeries] = useState('')
+  const [seriesCategory, setSeriesCategory] = useState('')
   const [error, setError] = useState('')
   const [constants, setConstants] = useState<Record<string, string>>({})
   const parsed = useMemo(() => {
@@ -112,6 +114,31 @@ export default function VendorCatalogConfigEditor({ value, onChange, disabled, s
             if (Object.prototype.hasOwnProperty.call(parsed.category_map || {}, source)) { setError('This source category already has a mapping. Edit its existing mapping.'); return }
             update({ category_map: { ...parsed.category_map, [source]: category } }); setSourceCategory(''); setCategory('')
           }}>Add category mapping</Button>
+        </Box>
+      </Paper>
+      <Paper variant="outlined" sx={{ p: 2, borderRadius: 2 }} data-testid="series-category-map">
+        <Typography variant="subtitle1" sx={{ fontWeight: 600, mb: 1 }}>Series mapping</Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+          When the supplier's category is too broad (for example watch bands sent as "Other Accessories"), map its series to a CIXCI category.
+          A mapped series is used before the category mapping; an admin's category override on a product still wins. Add every series name the supplier uses.
+        </Typography>
+        {!parsed.fields?.series && <Alert severity="info" sx={{ mb: 1 }}>Map the Series field above to use series mapping.</Alert>}
+        {Object.entries(parsed.series_category_map || {}).map(([source, destination]) => <Box key={source} sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap', mb: 1 }}>
+          <Typography sx={{ minWidth: 180, flex: 1 }}>{source}</Typography>
+          <TextField select label={`CIXCI category for series ${source}`} size="small" value={destination} disabled={disabled} sx={{ minWidth: 240 }}
+            onChange={event => update({ series_category_map: { ...parsed.series_category_map, [source]: event.target.value } })}>
+            {approvedCategories.map((name: string) => <MenuItem key={name} value={name}>{name}</MenuItem>)}
+          </TextField><Button disabled={disabled} onClick={() => { const mappings = { ...parsed.series_category_map }; delete mappings[source]; update({ series_category_map: mappings }) }}>Remove</Button>
+        </Box>)}
+        <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mt: 1 }}>
+          <TextField label="Source series value" size="small" value={series} disabled={disabled || !parsed.fields?.series} onChange={event => setSeries(event.target.value)}/>
+          <TextField select label="Map to CIXCI category" size="small" value={seriesCategory} disabled={disabled || !parsed.fields?.series} sx={{ minWidth: 240 }} onChange={event => setSeriesCategory(event.target.value)}>
+            {approvedCategories.map((name: string) => <MenuItem key={name} value={name}>{name}</MenuItem>)}
+          </TextField><Button disabled={disabled || !series.trim() || !seriesCategory} onClick={() => {
+            const source = series.trim()
+            if (Object.keys(parsed.series_category_map || {}).some(key => key.toLowerCase() === source.toLowerCase())) { setError('This series already has a mapping. Edit its existing mapping.'); return }
+            update({ series_category_map: { ...parsed.series_category_map, [source]: seriesCategory } }); setSeries(''); setSeriesCategory('')
+          }}>Add series mapping</Button>
         </Box>
       </Paper>
       <Paper variant="outlined" sx={{ p: 2, borderRadius: 2 }}>

@@ -436,7 +436,8 @@ class VendorAuditProductSerializer(ProductListSerializer):
 
     class Meta(ProductListSerializer.Meta):
         fields = ProductListSerializer.Meta.fields + ['vendor_payload','vendor_values','audit_status','review_errors',
-            'device_assertions','payload_devices','payload_images','payload_category','created_at','name_override','field_overrides']
+            'device_assertions','payload_devices','payload_images','payload_category','created_at','name_override','field_overrides',
+            'compatible_watch_case_size']
 
     def _source(self, obj):
         return self.context.get('bulk_sources',{}).get(obj.pk,{})
@@ -1291,6 +1292,8 @@ class ProductViewSet(CheckAccessMixin, viewsets.ModelViewSet):
         "vendor_audit_retry_import": "catalog.product.update",
         "vendor_audit_import_check": "catalog.product.list",
         "audit_clear_overrides": "catalog.product.update",
+        "audit_set_watch_sizes": "catalog.product.update",
+        "admin_work_counts": "catalog.product.list",
         "bulk_activate": "catalog.product.update",
         "audit_set_name": "catalog.product.update",
         "audit_set_colors": "catalog.product.update",
@@ -1321,7 +1324,7 @@ class ProductViewSet(CheckAccessMixin, viewsets.ModelViewSet):
                 'bulk_map_devices','resolve_review','bulk_resolve_review','bulk_set_compatibility',
                 'vendor_live_search','vendor_sync_product','vendor_force_sync','vendor_audit_unimported',
                 'vendor_audit_retry_import','bulk_activate','audit_set_name','audit_set_colors',
-                'vendor_audit_import_check','audit_clear_overrides'} and not request.user.is_cixci_admin:
+                'vendor_audit_import_check','audit_clear_overrides','audit_set_watch_sizes','admin_work_counts'} and not request.user.is_cixci_admin:
             from rest_framework.exceptions import PermissionDenied
             raise PermissionDenied('Vendor product audit requires CIXCI System Admin authority.')
         if self.action in ["create", "update", "partial_update", "destroy", "bulk_upload"]:
@@ -1686,6 +1689,22 @@ class ProductViewSet(CheckAccessMixin, viewsets.ModelViewSet):
         serializer = VendorAuditProductSerializer(rows,many=True,context=self.get_serializer_context())
         return paginator.get_paginated_response(serializer.data)
 
+    @action(detail=False, methods=['get'], url_path='admin-work-counts')
+    def admin_work_counts(self, request):
+        """Open admin work across all vendors, for the Vendor Audit and Missing Devices tab markers."""
+        from apps.integration.models import VendorCatalogItem
+        from .models import VendorDeviceMapping
+        listed = VendorCatalogItem.objects.filter(connection__is_retired=False, is_listed=True)
+        not_imported = listed.filter(product__isnull=True).count()
+        vendor_products = Product.objects.filter(vendor_catalog_source__connection__is_retired=False)
+        review = vendor_products.filter(vendor_catalog_source__review_required=True).count()
+        draft = vendor_products.filter(status='draft').count()
+        missing = VendorDeviceMapping.objects.filter(status='missing').count()
+        return Response({
+            'vendor_audit': {'not_imported': not_imported, 'review': review, 'draft': draft, 'total': not_imported + review + draft},
+            'missing_devices': {'missing': missing, 'total': missing},
+        })
+
     @action(detail=False, methods=['get'], url_path='vendor-audit-stats')
     def vendor_audit_stats(self, request):
         from .vendor_audit import audit_products, NEW_PRODUCT_DAYS
@@ -1915,6 +1934,19 @@ class ProductViewSet(CheckAccessMixin, viewsets.ModelViewSet):
         if result.get('product_id'):
             from .services import invalidate_buyer_projection_cache
             invalidate_buyer_projection_cache('vendor_audit_retry_import')
+        return Response(result)
+
+    @action(detail=True, methods=['post'], url_path='audit-set-watch-sizes')
+    def audit_set_watch_sizes(self, request, pk=None):
+        from django.core.exceptions import ValidationError as DjangoValidationError
+        from .vendor_audit import SetWatchSizesSerializer, set_product_watch_sizes, validated
+        data = validated(SetWatchSizesSerializer, request.data)
+        try:
+            result = set_product_watch_sizes(self.get_object(), request.user, data)
+        except DjangoValidationError as error:
+            raise serializers.ValidationError(getattr(error, 'message_dict', error.messages)) from error
+        from .services import invalidate_buyer_projection_cache
+        invalidate_buyer_projection_cache('vendor_audit_watch_sizes_set')
         return Response(result)
 
     @action(detail=True, methods=['post'], url_path='audit-clear-overrides')
@@ -4204,7 +4236,7 @@ class DynamicDropdownConfigViewSet(viewsets.ModelViewSet):
 
 from .mapping_api import (  # noqa: E402,F401  (kept importable from here)
     VendorCategoryMappingSerializer, VendorCategoryMappingViewSet, VendorColorMappingSerializer,
-    VendorColorMappingViewSet, ImportAlertViewSet, MissingDeviceViewSet, log_catalog_missing_device,
+    VendorColorMappingViewSet, VendorSizeMappingViewSet, ImportAlertViewSet, MissingDeviceViewSet, log_catalog_missing_device,
 )
 
 
@@ -4217,6 +4249,7 @@ router.register("export-jobs", BuyerExportJobViewSet, basename="export-job")
 router.register("dropdown-configs", DynamicDropdownConfigViewSet, basename="dropdown-config")
 router.register("vendor-category-mappings", VendorCategoryMappingViewSet, basename="vendor-category-mapping")
 router.register("vendor-color-mappings", VendorColorMappingViewSet, basename="vendor-color-mapping")
+router.register("vendor-size-mappings", VendorSizeMappingViewSet, basename="vendor-size-mapping")
 router.register("import-alerts", ImportAlertViewSet, basename="import-alert")
 router.register("missing-devices", MissingDeviceViewSet, basename="missing-device")
 
