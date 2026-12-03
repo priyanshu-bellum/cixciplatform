@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { useMaintenanceStore } from '../stores/maintenanceStore'
 
 interface RetryConfig extends NonNullable<import('axios').AxiosError['config']> {
   _retry?: boolean
@@ -77,6 +78,9 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (res) => res,
   async (err) => {
+    if (err.response?.status === 503 && err.response.data?.code === 'maintenance') {
+      useMaintenanceStore.getState().setRefused(err.response.data.maintenance)
+    }
     const original = err.config as RetryConfig | undefined
     if (
       err.response?.status === 401 &&

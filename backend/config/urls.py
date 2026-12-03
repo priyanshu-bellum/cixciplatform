@@ -39,6 +39,7 @@ from apps.shared_api import (
 )
 
 from apps.audit.urls import urlpatterns as audit_urls
+from apps.tenant.maintenance import MaintenanceView
 from apps.integration.urls import urlpatterns as vendor_catalog_urls
 
 api_v1 = [
@@ -46,6 +47,7 @@ api_v1 = [
     path("auth/",           include(auth_urls)),
     path("tenant/",         include(tenant_urls)),
     path("audit/",          include(audit_urls)),
+    path("maintenance/",    MaintenanceView.as_view(), name="platform-maintenance"),
 
 
     # ── Phase 2: Catalog ──────────────────────────────────────

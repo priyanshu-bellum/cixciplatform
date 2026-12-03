@@ -10,6 +10,8 @@ from rest_framework.exceptions import AuthenticationFailed
 class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
     def validate(self, attrs):
         data = super().validate(attrs)
+        from apps.tenant.maintenance import reject_login_during_maintenance
+        reject_login_during_maintenance(self.user)
         if self.user and not getattr(self.user, "is_cixci_admin", False) and getattr(self.user, "company", None):
             if self.user.company.status == "suspended":
                 raise AuthenticationFailed("Your company account has been suspended. Please contact CIXCI support.")

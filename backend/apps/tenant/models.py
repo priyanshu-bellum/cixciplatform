@@ -706,3 +706,5 @@ class RegionChangeEvent(models.Model):
     def __str__(self):
         return f"RegionChange({self.vendor_company_id}: {self.action} {self.region_code})"
 
+
+from .maintenance_models import PlatformMaintenance  # noqa: E402,F401

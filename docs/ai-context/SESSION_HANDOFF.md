@@ -2,6 +2,15 @@
 
 Active task: TASK-019 — in_progress.
 
+TASK-034/TASK-035 (2026-12-03, uncommitted on main, on top of ffa918e): API Activity
+(integration/api_activity*.py, migration integration 0012, IntegrationPage tab
+ApiActivityPanel) and maintenance mode (tenant/maintenance*.py, migration tenant 0015,
+config urls/settings, auth login check, docker-compose.prod.yml beat scheduler, frontend
+MaintenanceGate/useMaintenance/maintenanceStore/MaintenancePanel, App, AppLayout,
+StubPages, apiClient); integration 0010 dependency pinned to tenant 0014. Local clone has
+both migrations applied, maintenance left OFF. Next: user review, commit/push on request;
+deploy = pull, rebuild backend/celery/frontend, migrate, recreate celery-beat.
+
 TASK-029 (2026-12-02, uncommitted on main): backend catalog/{api,compatibility_values,
 mapping_api,missing_devices,models,normalization,vendor_audit}.py, migration 0048, new
 command fix_device_spelling, devices/views.py, integration/catalog_import.py, tests

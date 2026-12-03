@@ -1,8 +1,72 @@
 # Persistent tasks
 
-Latest completion: TASK-033 (category rule changes refresh Vendor Audit); TASK-032 (Universal type chips show names, not IDs); TASK-031 (watch bands: series mapping, watch size mapping); TASK-030 (client video fixes: colors, labels, eligible types, supported categories); TASK-029 (Balaji products held by required answers; Vendor Audit/Missing Devices client follow-ups); TASK-028 (BeQuick plan); TASK-027 (Telco key removal).
+Latest completion: TASK-035 (maintenance mode); TASK-034 (API Activity: admin page of API-key requests); TASK-033 (category rule changes refresh Vendor Audit); TASK-032 (Universal type chips show names, not IDs); TASK-031 (watch bands: series mapping, watch size mapping); TASK-030 (client video fixes: colors, labels, eligible types, supported categories); TASK-029 (Balaji products held by required answers; Vendor Audit/Missing Devices client follow-ups); TASK-028 (BeQuick plan); TASK-027 (Telco key removal).
 Open follow-up: ISSUE-018 (revoke the exposed Telco key on every environment); TASK-014 (provider mappings/images and remote test diagnostics).
 TASK-002–008 record earlier discoveries. IDs are permanent.
+
+## TASK-035 — Maintenance mode
+
+- Status: completed
+- Date: 2026-12-03.
+- Request: an admin switch that shows vendors and buyers a maintenance page with how long
+  it will last (set by the admin), and blocks every API (user, vendor, buyer, API key).
+- User decisions (BR-OPS-001): CIXCI admins keep working; the window turns off by itself
+  at the end time; signed inbound webhooks are still accepted; scheduled background jobs
+  are paused. Not asked, chosen and reported: /api/img/ product image links stay up so
+  buyer storefront images do not break.
+- Implementation: `tenant.PlatformMaintenance` singleton (tenant 0015);
+  `MaintenanceModeMiddleware` (after API Activity, so refused key calls are recorded) returns
+  503 `{code: "maintenance", maintenance: {...}}` + Retry-After to any /api/ request except
+  /api/v1/maintenance/, /api/v1/auth/ (non-admin login is refused in the token serializer),
+  /admin/, /api/img/, the vendor and carrier webhook routes, and CIXCI admins (JWT read in
+  the middleware). State cached 10 s. `GET/PUT /api/v1/maintenance/` (public GET, admin PUT,
+  audited `platform.maintenance.enabled|disabled`). Beat uses
+  `apps.tenant.maintenance:MaintenanceAwareScheduler` (docker-compose.prod.yml), which skips
+  due entries during the window (a sync already running finishes; admin-started jobs run).
+  Frontend: MaintenanceGate screen with end time and "CIXCI admin sign in"; admin banner on
+  every page; Settings → Maintenance panel (30 min/1/2/4 h or a custom end, message,
+  confirm, extend, turn off). The API client flags 503 maintenance immediately.
+- Also fixed: integration 0010 depended on `('tenant', '__latest__')`, so any new tenant
+  migration failed `migrate` with InconsistentMigrationHistory on existing databases;
+  pinned to tenant 0014 (the latest when 0010 was written). No schema change.
+- Verification: full backend 1,112 passed (7 new); browser suite 22/22; tsc clean; new
+  files lint clean, touched files equal HEAD counts. Local clone headless Chrome, 14/14:
+  admin turns on, banner, vendor API 503 + Retry-After, admin API 200, vendor screen
+  (desktop + 390px, no horizontal scroll), signed-out screen, admin sign-in link, banner
+  Manage → tab, turn off, vendor back in the app.
+- Deploy: migrate (tenant 0015, integration 0012) and recreate celery-beat so the new
+  scheduler command is used.
+
+## TASK-034 — API Activity: admin page of company API-key requests
+
+- Status: completed
+- Date: 2026-12-03.
+- Request: an admin page showing which company/key calls our API, what it requested,
+  when, and any API failure (prompted by Telco Cellular's Lovable connector report; the
+  investigation found the request succeeded and only 1 product was exported).
+- User decisions: store request metadata plus the error text we returned (first 2 KB) for
+  failed requests, never successful bodies; keep rows 90 days (daily purge).
+- Implementation: `integration.ApiRequestLog` (migration integration 0012);
+  `ApiKeyRequestLogMiddleware` records every /api/ request that presents a `cixci_key_`
+  token (X-API-Key or Authorization Api-Key/Bearer), including rejected/unknown keys;
+  stores key label + first 14 token characters, company name snapshot, entity, storefront,
+  masked query string (params named key/token/secret/password → ***), status, duration,
+  X-Real-IP, user agent. Recording errors are logged and never change the response.
+  Admin-only API `GET /api/v1/integration/operations/api-requests/` (filters: company,
+  api_key, unknown_key+key_prefix, status errors/4xx/5xx/success/code, search, since_hours)
+  and `.../summary/`. Celery beat `integration.api_activity.purge` daily;
+  `API_REQUEST_LOG_RETENTION_DAYS` (default 90). Frontend: Integration → API Activity tab
+  (CIXCI admins) with per-key summary and expandable request rows.
+- Files: backend/apps/integration/api_activity.py, api_activity_models.py, models.py,
+  tasks.py, urls.py, migrations/0012_api_request_log.py, backend/config/settings.py,
+  backend/tests/test_api_activity.py, frontend/src/pages/integration/ApiActivityPanel.tsx,
+  frontend/src/pages/IntegrationPage.tsx.
+- Verification: full backend 1,105 passed (1,112 with TASK-035); tsc and eslint clean for the new panel. Local
+  clone: migration applied; a real HTTP call with a buyer key (200) and a wrong key (401)
+  were both recorded; headless Chrome showed the tab, summary and the 401 reason, no page
+  horizontal scroll at 390px.
+- Risk: one insert per API-key request (catalog limit 1,500/hour per company). JWT/browser
+  traffic is not recorded. Deploy needs `migrate` (integration 0012) and celery beat restart.
 
 ## TASK-033 — Category rule changes did not show in Vendor Audit
 

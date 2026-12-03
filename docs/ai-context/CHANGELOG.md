@@ -4,6 +4,22 @@ Historical implementation changes belong in Git history and existing release gui
 they are not reconstructed as newly verified facts here. Add meaningful entries
 chronologically with task, reason, files/features/contracts, verification and risk.
 
+## 2026-12-03 — TASK-035 — Maintenance mode
+
+- Reason: admins need to take the platform down for vendors, buyers and API keys with a
+  visible end time. PlatformMaintenance (tenant 0015), middleware 503 with admin bypass,
+  public status/admin PUT API (audited), beat scheduler pause, maintenance screen, admin
+  banner and Settings panel. Fixed integration 0010 `__latest__` tenant dependency.
+  Verified: backend 1,112 passed, browser 22/22, 14 local end-to-end checks. Risk: a wrong
+  end time blocks users until it passes or an admin turns it off.
+
+## 2026-12-03 — TASK-034 — API Activity page
+
+- Reason: admins could not see which company/key called the API or why a call failed.
+  New ApiRequestLog (integration 0012), middleware for API-key requests, admin-only
+  list/summary API and Integration → API Activity tab; 90-day daily purge. Verified:
+  backend 1,105 passed, local clone HTTP + browser check. Risk: one insert per key request.
+
 ## 2026-12-03 — TASK-033 — Category rule changes refresh Vendor Audit
 
 - Reason: admin rule edits were not reflected in Vendor Audit. The rule dialog now refreshes

@@ -6,6 +6,7 @@ from .commerce_api import VendorCommerceProfileViewSet
 from .storefront_api import BuyerStorefrontViewSet
 from .buyer_webhook_api import BuyerWebhookViewSet
 from .webhook_receiver import WebhookReceiverView
+from .api_activity import ApiRequestLogViewSet
 from .operations_api import DispatchViewSet, WebhookReceiptViewSet, PollRunViewSet
 from apps.catalog.offer_api import ExportMappingViewSet
 router = DefaultRouter()
@@ -18,6 +19,7 @@ router.register('buyer-export-mappings', ExportMappingViewSet, basename='buyer-e
 router.register('buyer-webhooks', BuyerWebhookViewSet, basename='buyer-webhook')
 router.register('operations/dispatches', DispatchViewSet, basename='operations-dispatch')
 router.register('operations/webhook-receipts', WebhookReceiptViewSet, basename='operations-webhook-receipt')
+router.register('operations/api-requests', ApiRequestLogViewSet, basename='operations-api-request')
 router.register('operations/poll-runs', PollRunViewSet, basename='operations-poll-run')
 urlpatterns = [
     path('', include(router.urls)),

@@ -329,6 +329,26 @@ Constraints: `[]`.
 
 Unique together: `[]`. Ordering: `["name","code"]`.
 
+## tenant.PlatformMaintenance
+
+Table: `tenant_platform_maintenance`. Source: [backend/apps/tenant/maintenance_models.py](../../../../backend/apps/tenant/maintenance_models.py).
+
+| Field / column | Django type | Constraints / defaults | Relationship |
+|---|---|---|---|
+| `id` / `id` | `PositiveSmallIntegerField` | `PK; unique; NOT NULL; default=1` | `—` |
+| `is_enabled` / `is_enabled` | `BooleanField` | `NOT NULL; default=false` | `—` |
+| `started_at` / `started_at` | `DateTimeField` | `NULL; blank allowed; default="<not set>"` | `—` |
+| `ends_at` / `ends_at` | `DateTimeField` | `NULL; blank allowed; default="<not set>"` | `—` |
+| `message` / `message` | `TextField` | `NOT NULL; blank allowed; default="<not set>"` | `—` |
+| `updated_by` / `updated_by_id` | `ForeignKey` | `indexed; NULL; blank allowed; default="<not set>"` | `tenant.User; SET_NULL; reverse=+` |
+| `updated_at` / `updated_at` | `DateTimeField` | `NOT NULL; default="django.utils.timezone.now (callable; not evaluated)"` | `—` |
+
+Indexes: `[]`.
+
+Constraints: `[]`.
+
+Unique together: `[]`. Ordering: `[]`.
+
 ## tenant.RegionChangeEvent
 
 Table: `tenant_region_change_event`. Source: [backend/apps/tenant/models.py](../../../../backend/apps/tenant/models.py).
@@ -500,3 +520,4 @@ Unique together: `[["user","permission"]]`. Ordering: `[]`.
 - [backend/apps/tenant/migrations/0012_distributioncenter_regionchangeevent.py](../../../../backend/apps/tenant/migrations/0012_distributioncenter_regionchangeevent.py)
 - [backend/apps/tenant/migrations/0013_explicit_operating_regions.py](../../../../backend/apps/tenant/migrations/0013_explicit_operating_regions.py)
 - [backend/apps/tenant/migrations/0014_buyer_region_from_country.py](../../../../backend/apps/tenant/migrations/0014_buyer_region_from_country.py)
+- [backend/apps/tenant/migrations/0015_platform_maintenance.py](../../../../backend/apps/tenant/migrations/0015_platform_maintenance.py)

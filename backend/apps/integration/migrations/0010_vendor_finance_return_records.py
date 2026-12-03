@@ -10,7 +10,7 @@ class Migration(migrations.Migration):
 
     dependencies = [
         ('integration', '0009_outbound_signing_secret'),
-        ('tenant', '__latest__'),
+        ('tenant', '0014_buyer_region_from_country'),
     ]
 
     operations = [

@@ -89,7 +89,7 @@ services:
       context: ./backend
       dockerfile: Dockerfile
     container_name: cixci_beat_${ENV_NAME}
-    command: celery -A config beat -l info --scheduler django_celery_beat.schedulers:DatabaseScheduler
+    command: celery -A config beat -l info --scheduler apps.tenant.maintenance:MaintenanceAwareScheduler
     volumes:
       - ./backend:/app
     environment:

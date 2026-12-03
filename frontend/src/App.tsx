@@ -31,6 +31,7 @@ import ConfirmEmailPage from './pages/ConfirmEmailPage'
 import ResetPasswordPage from './pages/ResetPasswordPage'
 import NotFoundPage from './pages/NotFoundPage'
 import { errorText } from './lib/apiErrors'
+import { MaintenanceGate } from './components/maintenance/MaintenanceGate'
 
 const VendorCatalogPage = lazy(() => import('./pages/VendorCatalogPage'))
 
@@ -99,6 +100,7 @@ function AppWithQuery() {
   return (
     <QueryClientProvider client={queryClientRef.current}>
       <BrowserRouter>
+        <MaintenanceGate>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/confirm-email" element={<ConfirmEmailPage />} />
@@ -126,6 +128,7 @@ function AppWithQuery() {
           </Route>
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
+        </MaintenanceGate>
       </BrowserRouter>
     </QueryClientProvider>
   )

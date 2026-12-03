@@ -3,6 +3,37 @@
 Generated from Django metadata using test settings. No database queried.
 This describes checked-in definitions, not applied/deployed schema.
 
+## integration.ApiRequestLog
+
+Table: `integration_api_request_log`. Source: [backend/apps/integration/api_activity_models.py](../../../../backend/apps/integration/api_activity_models.py).
+
+| Field / column | Django type | Constraints / defaults | Relationship |
+|---|---|---|---|
+| `id` / `id` | `UUIDField` | `PK; unique; NOT NULL; length=32; default="uuid.uuid4 (callable; not evaluated)"` | `—` |
+| `created_at` / `created_at` | `DateTimeField` | `indexed; NOT NULL; default="django.utils.timezone.now (callable; not evaluated)"` | `—` |
+| `api_key` / `api_key_id` | `ForeignKey` | `indexed; NULL; blank allowed; default="<not set>"` | `integration.CompanyAPIKey; SET_NULL; reverse=request_logs` |
+| `key_label` / `key_label` | `CharField` | `NOT NULL; blank allowed; length=255; default="<not set>"` | `—` |
+| `key_prefix` / `key_prefix` | `CharField` | `NOT NULL; blank allowed; length=20; default="<not set>"` | `—` |
+| `company_scope_reference` / `company_scope_reference` | `UUIDField` | `NULL; blank allowed; length=32; default="<not set>"` | `—` |
+| `company_name` / `company_name` | `CharField` | `NOT NULL; blank allowed; length=255; default="<not set>"` | `—` |
+| `entity_reference` / `entity_reference` | `UUIDField` | `NULL; blank allowed; length=32; default="<not set>"` | `—` |
+| `user_reference` / `user_reference` | `UUIDField` | `NULL; blank allowed; length=32; default="<not set>"` | `—` |
+| `storefront_reference` / `storefront_reference` | `CharField` | `NOT NULL; blank allowed; length=64; default="<not set>"` | `—` |
+| `method` / `method` | `CharField` | `NOT NULL; length=10; default="<not set>"` | `—` |
+| `path` / `path` | `CharField` | `NOT NULL; length=500; default="<not set>"` | `—` |
+| `query_string` / `query_string` | `CharField` | `NOT NULL; blank allowed; length=1000; default="<not set>"` | `—` |
+| `status_code` / `status_code` | `PositiveSmallIntegerField` | `indexed; NOT NULL; default="<not set>"` | `—` |
+| `duration_ms` / `duration_ms` | `PositiveIntegerField` | `NOT NULL; default=0` | `—` |
+| `ip_address` / `ip_address` | `GenericIPAddressField` | `NULL; blank allowed; length=39; default="<not set>"` | `—` |
+| `user_agent` / `user_agent` | `CharField` | `NOT NULL; blank allowed; length=300; default="<not set>"` | `—` |
+| `error_message` / `error_message` | `TextField` | `NOT NULL; blank allowed; default="<not set>"` | `—` |
+
+Indexes: `[["django.db.models.Index",[],{"name":"api_log_company_time","fields":["company_scope_reference","-created_at"]}],["django.db.models.Index",[],{"name":"api_log_key_time","fields":["api_key","-created_at"]}]]`.
+
+Constraints: `[]`.
+
+Unique together: `[]`. Ordering: `["-created_at"]`.
+
 ## integration.BuyerStorefront
 
 Table: `integration_buyer_storefront`. Source: [backend/apps/integration/storefront_models.py](../../../../backend/apps/integration/storefront_models.py).
@@ -592,3 +623,4 @@ Unique together: `[]`. Ordering: `[]`.
 - [backend/apps/integration/migrations/0009_outbound_signing_secret.py](../../../../backend/apps/integration/migrations/0009_outbound_signing_secret.py)
 - [backend/apps/integration/migrations/0010_vendor_finance_return_records.py](../../../../backend/apps/integration/migrations/0010_vendor_finance_return_records.py)
 - [backend/apps/integration/migrations/0011_buyer_webhooks.py](../../../../backend/apps/integration/migrations/0011_buyer_webhooks.py)
+- [backend/apps/integration/migrations/0012_api_request_log.py](../../../../backend/apps/integration/migrations/0012_api_request_log.py)

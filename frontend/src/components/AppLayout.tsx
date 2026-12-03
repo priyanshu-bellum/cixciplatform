@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
+import { MaintenanceBanner } from './maintenance/MaintenanceGate'
 import Box from '@mui/material/Box'
 import AppBar from '@mui/material/AppBar'
 import Toolbar from '@mui/material/Toolbar'
@@ -118,6 +119,7 @@ export default function AppLayout() {
         </AppBar>
 
         <Box component="main" sx={{ flex: 1, p: { xs: 2, sm: 3 }, overflow: 'auto', ...pageTabsSx }}>
+          <MaintenanceBanner />
           <Outlet />
         </Box>
       </Box>

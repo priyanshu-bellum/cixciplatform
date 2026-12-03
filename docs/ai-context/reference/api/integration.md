@@ -38,6 +38,40 @@ service calls and conditional response redaction must be read in source.
 
 Frontend consumers (resource-path text matches; confirm action callers): no direct resource-path match; may be indirect or external.
 
+## apps.integration.api_activity.ApiRequestLogViewSet
+
+Handler: [backend/apps/integration/api_activity.py](../../../../backend/apps/integration/api_activity.py). Declared queryset model: `dynamic/undeclared; inspect handler`.
+
+Declared permissions: `rest_framework.permissions.IsAuthenticated`. Authentication: `apps.integration.authentication.CompanyAPIKeyAuthentication`, `rest_framework_simplejwt.authentication.JWTAuthentication`, `rest_framework.authentication.SessionAuthentication`.
+
+Throttles: `rest_framework.throttling.AnonRateThrottle`, `rest_framework.throttling.UserRateThrottle`. Required capability: `integration.operations.view`.
+
+Action capability map: `{}`.
+
+These are declarations, not a complete access proof: read custom permission,
+queryset and action checks in the handler and its mixins. Plain Django views may
+implement signature or session validation instead of DRF policies.
+
+Serializer: `apps.integration.api_activity.ApiRequestLogSerializer` at [backend/apps/integration/api_activity.py](../../../../backend/apps/integration/api_activity.py).
+
+Serializer fields: `["id","created_at","api_key","key_label","key_prefix","company_scope_reference","company_name","entity_reference","storefront_reference","method","path","query_string","status_code","duration_ms","ip_address","user_agent","error_message"]`. Read-only fields: `["id","created_at","api_key","key_label","key_prefix","company_scope_reference","company_name","entity_reference","storefront_reference","method","path","query_string","status_code","duration_ms","ip_address","user_agent","error_message"]`. Excluded: `[]`. Validation methods: none declared.
+
+| Method | Endpoint | Action |
+|---|---|---|
+| GET | `/api/v1/integration/operations/api-requests/` | `list` |
+| GET | `/api/v1/integration/operations/api-requests/summary/` | `summary` |
+| GET | `/api/v1/integration/operations/api-requests/{pk}/` | `retrieve` |
+
+- `list`: `rest_framework.mixins.ListModelMixin.list` in framework/dynamic (inspect handler). Direct request/query keys: none declared. Direct Response dictionary keys: none declared. Local service imports: none declared.
+- `summary`: `apps.integration.api_activity.ApiRequestLogViewSet.summary` in [backend/apps/integration/api_activity.py](../../../../backend/apps/integration/api_activity.py). Direct request/query keys: none declared. Direct Response dictionary keys: `errors`, `keys`, `retention_days`, `total`. Local service imports: none declared.
+- `retrieve`: `rest_framework.mixins.RetrieveModelMixin.retrieve` in framework/dynamic (inspect handler). Direct request/query keys: none declared. Direct Response dictionary keys: none declared. Local service imports: none declared.
+
+Request/response key extraction is static and partial; inherited CRUD uses the
+serializer above. Action-specific serializers, nested schemas, validations,
+service calls and conditional response redaction must be read in source.
+
+Frontend consumers (resource-path text matches; confirm action callers): [frontend/src/pages/integration/ApiActivityPanel.tsx](../../../../frontend/src/pages/integration/ApiActivityPanel.tsx).
+
 ## apps.integration.buyer_webhook_api.BuyerWebhookViewSet
 
 Handler: [backend/apps/integration/buyer_webhook_api.py](../../../../backend/apps/integration/buyer_webhook_api.py). Declared queryset model: `integration.BuyerWebhookEndpoint`.

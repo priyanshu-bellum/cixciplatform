@@ -32,6 +32,36 @@ service calls and conditional response redaction must be read in source.
 
 Frontend consumers (resource-path text matches; confirm action callers): no direct resource-path match; may be indirect or external.
 
+## apps.tenant.maintenance.MaintenanceView
+
+Handler: [backend/apps/tenant/maintenance.py](../../../../backend/apps/tenant/maintenance.py). Declared queryset model: `dynamic/undeclared; inspect handler`.
+
+Declared permissions: `rest_framework.permissions.AllowAny`. Authentication: `apps.integration.authentication.CompanyAPIKeyAuthentication`, `rest_framework_simplejwt.authentication.JWTAuthentication`, `rest_framework.authentication.SessionAuthentication`.
+
+Throttles: none declared. Required capability: `none`.
+
+Action capability map: `{}`.
+
+These are declarations, not a complete access proof: read custom permission,
+queryset and action checks in the handler and its mixins. Plain Django views may
+implement signature or session validation instead of DRF policies.
+
+Serializer: `none` at framework/dynamic (inspect handler).
+
+| Method | Endpoint | Action |
+|---|---|---|
+| GET | `/api/v1/maintenance/` | `get` |
+| PUT | `/api/v1/maintenance/` | `put` |
+
+- `get`: `apps.tenant.maintenance.MaintenanceView.get` in [backend/apps/tenant/maintenance.py](../../../../backend/apps/tenant/maintenance.py). Direct request/query keys: none declared. Direct Response dictionary keys: `enabled`, `saved_ends_at`. Local service imports: none declared.
+- `put`: `apps.tenant.maintenance.MaintenanceView.put` in [backend/apps/tenant/maintenance.py](../../../../backend/apps/tenant/maintenance.py). Direct request/query keys: none declared. Direct Response dictionary keys: `detail`. Local service imports: none declared.
+
+Request/response key extraction is static and partial; inherited CRUD uses the
+serializer above. Action-specific serializers, nested schemas, validations,
+service calls and conditional response redaction must be read in source.
+
+Frontend consumers (resource-path text matches; confirm action callers): [frontend/src/App.tsx](../../../../frontend/src/App.tsx), [frontend/src/components/AppLayout.tsx](../../../../frontend/src/components/AppLayout.tsx), [frontend/src/components/maintenance/MaintenanceGate.tsx](../../../../frontend/src/components/maintenance/MaintenanceGate.tsx), [frontend/src/components/maintenance/useMaintenance.ts](../../../../frontend/src/components/maintenance/useMaintenance.ts), [frontend/src/lib/apiClient.ts](../../../../frontend/src/lib/apiClient.ts), [frontend/src/pages/settings/MaintenancePanel.tsx](../../../../frontend/src/pages/settings/MaintenancePanel.tsx), [frontend/src/stores/maintenanceStore.ts](../../../../frontend/src/stores/maintenanceStore.ts).
+
 ## config.urls.AdminSchemaFileView
 
 Handler: [backend/config/urls.py](../../../../backend/config/urls.py). Declared queryset model: `dynamic/undeclared; inspect handler`.

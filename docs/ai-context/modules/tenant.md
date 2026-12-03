@@ -47,3 +47,9 @@ Tests: [tenant](../../../backend/tests/test_tenant.py), [company users](../../..
 Known issues: ISSUE-005/008; downstream notification identity gaps ISSUE-006.
 Changing Company.save has creation/cache/capability side effects; bulk writes bypass
 some hooks. Clarify fallback/membership semantics before changing authority.
+
+## Maintenance mode (TASK-035, BR-OPS-001)
+
+`apps/tenant/maintenance.py` holds the singleton state reader (10 s cache), the 503
+middleware with its open paths, the public/admin `/api/v1/maintenance/` view, the login
+refusal and the beat scheduler that skips due jobs during the window.

@@ -53,6 +53,7 @@ import { useAuthStore } from '../stores/authStore'
 import { Link } from 'react-router-dom'
 import CarrierTrackingPanel from './integration/CarrierTrackingPanel'
 import BuyerWebhooksPanel from './integration/BuyerWebhooksPanel'
+import ApiActivityPanel from './integration/ApiActivityPanel'
 import { errorText } from '../lib/apiErrors'
 
 /* ── connector type chip colour mapping ── */
@@ -66,7 +67,7 @@ const CONNECTOR_COLOR: Record<string, 'success' | 'info' | 'secondary' | 'defaul
   csv: 'default',
 }
 
-type TabValue = 'connections' | 'webhooks' | 'inbound' | 'api-keys' | 'commerce' | 'carrier-tracking' | 'buyer-webhooks'
+type TabValue = 'connections' | 'webhooks' | 'inbound' | 'api-keys' | 'commerce' | 'carrier-tracking' | 'buyer-webhooks' | 'api-activity'
 
 const ADAPTER_LABELS: Record<string, string> = {
   generic_json: 'Generic REST/JSON',
@@ -729,12 +730,14 @@ export default function IntegrationPage() {
         <Tab label="Outbound Webhooks" value="webhooks" />
         <Tab label="Inbound Receipts" value="inbound" />
         <Tab label="B2B API Keys" value="api-keys" />
+        {user?.is_cixci_admin && <Tab label="API Activity" value="api-activity" />}
         {user?.is_cixci_admin && <Tab label="Carrier Tracking" value="carrier-tracking" />}
         {(user?.is_cixci_admin || user?.company_type === 'buyer') && <Tab label="Buyer Webhooks" value="buyer-webhooks" />}
       </Tabs>
 
       {/* ── Carrier Tracking Tab (EasyPost) ── */}
       {tab === 'carrier-tracking' && user?.is_cixci_admin && <CarrierTrackingPanel />}
+      {tab === 'api-activity' && user?.is_cixci_admin && <ApiActivityPanel />}
       {tab === 'buyer-webhooks' && <BuyerWebhooksPanel isAdmin={!!user?.is_cixci_admin} />}
 
       {/* ── Connections Tab ── */}

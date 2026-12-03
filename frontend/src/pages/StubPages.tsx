@@ -40,11 +40,13 @@ import CloudUploadIcon from '@mui/icons-material/CloudUpload'
 import AccessTimeIcon from '@mui/icons-material/AccessTime'
 import DeleteIcon from '@mui/icons-material/Delete'
 import { useSnackbar } from '../components/feedback/SnackbarProvider'
+import { useLocation } from 'react-router-dom'
 import PageHeader from '../components/layout/PageHeader'
 import StatusChip from '../components/data-display/StatusChip'
 import { US_STATES } from '../lib/constants'
 import { formatDate } from '../lib/formatters'
 import { errorText } from '../lib/apiErrors'
+import MaintenancePanel from './settings/MaintenancePanel'
 
 // Status Badge Colors
 const STATUS_COLOR: Record<string, 'success' | 'default' | 'error' | 'warning' | 'info'> = {
@@ -301,9 +303,17 @@ export function SettingsPage() {
   const { showSnackbar } = useSnackbar()
   const isAdmin = user?.is_cixci_admin ?? false
 
-  const [activeTab, setActiveTab] = useState<'profile' | 'companies' | 'entities' | 'users' | 'onboarding'>(
-    isAdmin ? 'companies' : 'profile'
+  const location = useLocation()
+  const requestedTab = (location.state as { tab?: string } | null)?.tab
+  const [activeTab, setActiveTab] = useState<'profile' | 'companies' | 'entities' | 'users' | 'onboarding' | 'maintenance'>(
+    isAdmin && requestedTab === 'maintenance' ? 'maintenance' : isAdmin ? 'companies' : 'profile'
   )
+  // The maintenance banner links here while Settings may already be open.
+  const [seenLocation, setSeenLocation] = useState(location.key)
+  if (seenLocation !== location.key) {
+    setSeenLocation(location.key)
+    if (isAdmin && requestedTab === 'maintenance') setActiveTab('maintenance')
+  }
 
   // Modals / Dialog state
   const [showCompanyModal, setShowCompanyModal] = useState(false)
@@ -1047,6 +1057,7 @@ export function SettingsPage() {
         {isAdmin && <Tab label="Entities" value="entities" />}
         {isAdmin && <Tab label="User Directory" value="users" />}
         {hasChildOnboardingCapability && <Tab label="Child Onboarding" value="onboarding" />}
+        {isAdmin && <Tab label="Maintenance" value="maintenance" />}
       </Tabs>
 
       {/* PROFILE & ORG TAB */}
@@ -1203,6 +1214,7 @@ export function SettingsPage() {
       )}
 
       {/* COMPANIES TAB */}
+      {isAdmin && activeTab === 'maintenance' && <MaintenancePanel />}
       {isAdmin && activeTab === 'companies' && (
         <Box>
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>

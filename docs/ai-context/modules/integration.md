@@ -37,7 +37,9 @@ Frontend: IntegrationPage, VendorCatalogPage and VendorCatalogConsole/ConfigEdit
 ## Workflow, API and data
 
 API key resolves active company and authorized active entity user; it never rehomes
-users. Admin saves vendor API mode, approved brand and validated config/credentials
+users. Every /api/ request presenting a `cixci_key_` token (also rejected/unknown keys)
+is recorded in ApiRequestLog (metadata; error text up to 2 KB for 4xx/5xx; 90-day
+purge) and shown to CIXCI admins under Integration → API Activity (TASK-034). Admin saves vendor API mode, approved brand and validated config/credentials
 → transaction creates durable sync → after-commit task publication → page budget/
 cursor/lease processing → durable raw source/review and canonical Product adapter
 → image processing. Commerce profiles bind connection/config versions → frozen

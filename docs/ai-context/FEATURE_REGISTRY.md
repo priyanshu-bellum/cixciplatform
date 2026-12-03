@@ -25,6 +25,21 @@ known_issues: ["ISSUE-005", "ISSUE-008"]
 ```
 
 ```yaml
+feature_id: OPS-001
+feature_name: Platform maintenance mode
+status: implemented
+description: CIXCI admins switch a maintenance window with an end time; non-admin web and API access (incl. API keys and non-admin sign-in) gets 503 and a maintenance screen; signed webhooks continue; beat skips scheduled jobs; ends by itself.
+frontend_files: ["frontend/src/components/maintenance/MaintenanceGate.tsx", "frontend/src/components/maintenance/useMaintenance.ts", "frontend/src/stores/maintenanceStore.ts", "frontend/src/pages/settings/MaintenancePanel.tsx", "frontend/src/lib/apiClient.ts"]
+backend_files: ["backend/apps/tenant/maintenance.py", "backend/apps/tenant/maintenance_models.py", "backend/apps/tenant/urls/auth.py", "backend/config/settings.py"]
+database_entities: ["tenant.PlatformMaintenance", "audit.AuditRecord"]
+api_endpoints: ["GET /api/v1/maintenance/", "PUT /api/v1/maintenance/"]
+dependencies: ["AUTH-001", "AUD-001", "INT-001"]
+business_rules: ["BR-OPS-001"]
+related_tests: ["backend/tests/test_maintenance_mode.py"]
+known_issues: []
+```
+
+```yaml
 feature_id: AUTH-002
 feature_name: Invitations, memberships and account recovery
 status: implemented
@@ -359,13 +374,13 @@ feature_id: INT-001
 feature_name: Company API keys and generic integration administration
 status: implemented
 description: Company-scoped B2B API-key authentication, entity selection and generic connection/action/webhook administration.
-frontend_files: ["frontend/src/pages/IntegrationPage.tsx"]
-backend_files: ["backend/apps/integration/authentication.py", "backend/apps/integration/models.py", "backend/apps/shared_api.py"]
-database_entities: ["integration.CompanyAPIKey", "integration.ExternalConnection", "integration.ExternalActionRequest", "integration.WebhookDelivery"]
-api_endpoints: ["GET /api/v1/integration/api-keys/", "GET /api/v1/integration/connections/"]
+frontend_files: ["frontend/src/pages/IntegrationPage.tsx", "frontend/src/pages/integration/ApiActivityPanel.tsx"]
+backend_files: ["backend/apps/integration/authentication.py", "backend/apps/integration/models.py", "backend/apps/shared_api.py", "backend/apps/integration/api_activity.py", "backend/apps/integration/api_activity_models.py"]
+database_entities: ["integration.CompanyAPIKey", "integration.ExternalConnection", "integration.ExternalActionRequest", "integration.WebhookDelivery", "integration.ApiRequestLog"]
+api_endpoints: ["GET /api/v1/integration/api-keys/", "GET /api/v1/integration/connections/", "GET /api/v1/integration/operations/api-requests/", "GET /api/v1/integration/operations/api-requests/summary/"]
 dependencies: ["TEN-001", "AUTH-001", "AUD-001"]
 business_rules: ["BR-TEN-001", "BR-AUTH-001"]
-related_tests: ["backend/tests/test_api_keys.py", "backend/tests/test_buyer_b2b_api.py", "backend/tests/test_api_schema.py"]
+related_tests: ["backend/tests/test_api_keys.py", "backend/tests/test_api_activity.py", "backend/tests/test_buyer_b2b_api.py", "backend/tests/test_api_schema.py"]
 known_issues: ["ISSUE-007", "ISSUE-008", "ISSUE-009"]
 ```
 

@@ -76,6 +76,9 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "apps.tenant.middleware.TenantIsolationMiddleware",
+    "apps.integration.api_activity.ApiKeyRequestLogMiddleware",
+    # After API Activity so API-key calls refused for maintenance are still recorded.
+    "apps.tenant.maintenance.MaintenanceModeMiddleware",
 ]
 
 ROOT_URLCONF = "config.urls"
@@ -144,9 +147,14 @@ CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_TASK_SERIALIZER = "json"
 CELERY_RESULT_SERIALIZER = "json"
 CELERY_TIMEZONE = "UTC"
+# API Activity keeps API-key request history for this many days.
+API_REQUEST_LOG_RETENTION_DAYS = config("API_REQUEST_LOG_RETENTION_DAYS", default=90, cast=int)
 CELERY_TASK_ALWAYS_EAGER = config("CELERY_TASK_ALWAYS_EAGER", default=True, cast=bool)
 
 CELERY_BEAT_SCHEDULE = {
+    "purge_api_request_logs_daily": {
+        "task": "integration.api_activity.purge", "schedule": 86400.0,
+    },
     "dispatch_vendor_catalog_syncs": {
         "task": "integration.vendor_catalog.dispatch", "schedule": 60.0,
         "options": {"queue": "vendor_catalog"},

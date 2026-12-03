@@ -85,3 +85,9 @@ def process_finance_sync(run_id):
 def dispatch_finance_syncs():
     from .finance_sync import dispatch_due_finance_syncs
     return dispatch_due_finance_syncs()
+
+
+@shared_task(name='integration.api_activity.purge')
+def purge_api_request_logs():
+    from .api_activity import purge_old_request_logs
+    return purge_old_request_logs()
