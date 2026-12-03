@@ -2,6 +2,13 @@
 
 Active task: TASK-019 — in_progress.
 
+TASK-033 (2026-12-03, completed, pushed): category rule edits refresh Vendor Audit screens and
+re-check stored required-answer review notes immediately (no status change).
+
+TASK-032 (2026-12-03, completed, pushed): Universal types outside a category show by name inline
+in the Vendor Audit drawer (untick to remove, or confirmed Allow for category); new read-only
+`universal_device_types` on product serializers.
+
 TASK-031 (2026-12-02, completed, pushed, not deployed): watch bands — configurable series → category
 mapping, multi-size watch case values and admin-approved size-text mappings (catalog 0051).
 

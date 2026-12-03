@@ -351,6 +351,35 @@ class ConfigurationFollowupTests(FeedTestCase):
         self.assertEqual(response.status_code, 400, response.data)
         self.assertIn('Laptop (setup required)', json.dumps(response.data))
 
+    def test_category_rule_change_refreshes_vendor_audit_review_notes(self):
+        self.ingest([self.row('SPK-R1')])
+        self.assertIn(('COMPATIBILITY_ANSWER_REQUIRED', 'compatible_charging_interface'), self.codes('SPK-R1'))
+        config = DynamicDropdownConfig.objects.get(field_name='product_category', value='Speakers')
+        rules = deepcopy(config.compatibility_rules)
+        rules['compatible_charging_interface']['mode'] = 'optional'
+        response = self.client.patch(f'/api/v1/catalog/dropdown-configs/{config.pk}/', {'compatibility_rules': rules}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertNotIn(('COMPATIBILITY_ANSWER_REQUIRED', 'compatible_charging_interface'), self.codes('SPK-R1'))
+        # Product status is left to the admin, as on import.
+        self.assertEqual(Product.objects.get(sku='SPK-R1').status, 'draft')
+        rules['compatible_charging_interface']['mode'] = 'required'
+        rules['bluetooth_compatibility']['mode'] = 'required'
+        response = self.client.patch(f'/api/v1/catalog/dropdown-configs/{config.pk}/', {'compatibility_rules': rules}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertTrue({('COMPATIBILITY_ANSWER_REQUIRED', 'compatible_charging_interface'),
+                         ('COMPATIBILITY_ANSWER_REQUIRED', 'bluetooth_compatibility')} <= self.codes('SPK-R1'))
+        self.assertTrue(self.source('SPK-R1').review_required)
+
+    def test_product_detail_names_saved_universal_types(self):
+        from apps.catalog.models import ProductUniversalDeviceTypeScope
+        self.ingest([self.row('UNI-1', category='Phone Cases')])
+        product = Product.objects.get(sku='UNI-1')
+        tablet = DeviceType.objects.create(code='tablet-old', name='Tablet', status='inactive', is_active=False)
+        Product.objects.filter(pk=product.pk).update(compatibility_mode='universal_device_type')
+        ProductUniversalDeviceTypeScope.objects.create(product=product, device_type=tablet)
+        data = self.client.get(BASE + str(product.pk) + '/').data
+        self.assertEqual(data['universal_device_types'], [{'id': str(tablet.pk), 'name': 'Tablet', 'status': 'inactive'}])
+
 
 class WatchBandTests(FeedTestCase):
     """Watch bands: series → Wearable Tech, size text in the name → approved case sizes."""

@@ -4,6 +4,22 @@ Historical implementation changes belong in Git history and existing release gui
 they are not reconstructed as newly verified facts here. Add meaningful entries
 chronologically with task, reason, files/features/contracts, verification and risk.
 
+## 2026-12-03 — TASK-033 — Category rule changes refresh Vendor Audit
+
+- Reason: admin rule edits were not reflected in Vendor Audit. The rule dialog now refreshes
+  dependent screens; a category config save re-checks required-answer review notes on
+  vendor sources (no status change). Verified: backend 1,101 passed, browser 22/22,
+  rolled-back clone check. Risk: one extra pass over the category's vendor sources per save.
+
+## 2026-12-03 — TASK-032 — Universal type chips name the type
+
+- Reason: Vendor Audit category drawer showed a bare Device Type ID for a saved Universal
+  scope outside the category's approved types. Product serializers add read-only
+  `universal_device_types`; drawer offers Remove / Allow in category (confirmed, audited
+  config change, Active types only); Edit Product shows names/status. Verified by backend
+  372 targeted tests and 22 browser tests. Risk: Allow changes the category rule for all
+  its products, only after explicit confirmation.
+
 ## 2026-12-02 — TASK-029 — Required answers hold products in Draft; Vendor Audit follow-ups
 
 - Reason: live diagnostic showed 71 Balaji speakers/headsets never imported because

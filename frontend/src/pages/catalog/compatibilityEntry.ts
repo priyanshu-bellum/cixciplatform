@@ -20,3 +20,9 @@ export function deviceDisplayName(device: any) {
   const model = device.model_number || device.model || ''
   return [manufacturer, name, model ? `(${model})` : ''].filter(Boolean).join(' ')
 }
+
+// Query caches a category rule change affects: the rules themselves, and what the server recalculates
+// from them (matches, Vendor Audit review notes, work counts, buyer projections).
+export const RULE_KEYS = ['dropdown-configs', 'compatibility-options']
+export const RULE_DEPENDENT_KEYS = ['vendor-audit', 'vendor-audit-stats', 'vendor-audit-product-detail', 'vendor-audit-unimported',
+  'catalog-work-counts', 'products', 'compatibility', 'my-projection']

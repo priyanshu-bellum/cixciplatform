@@ -7,6 +7,8 @@ import net from 'node:net'
 
 export const vendorId = '00000000-0000-4000-8000-000000000001'
 export const phoneTypeId = '00000000-0000-4000-8000-000000000006'
+export const watchTypeId = '00000000-0000-4000-8000-000000000008'
+export const tabletTypeId = '00000000-0000-4000-8000-000000000009'
 export const productIds = [2, 3].map(n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`)
 export const devices = [4, 5].map((n, i) => ({ id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`, name: 'Model ' + (i ? 'Beta' : 'Alpha'), manufacturer_name: 'Audit Maker', device_type: phoneTypeId }))
   .concat([{ id: '00000000-0000-4000-8000-000000000007', name: 'Galaxy Z Fold8', manufacturer_name: 'Samsung', device_type: phoneTypeId }])
@@ -70,7 +72,7 @@ export async function createAuditBrowser() {
       for (let n = 0; n < 450; n++) { try { if (await evaluate(expression)) return } catch (error) { lastError = error.message } await pause(100) }
       throw new Error('UI condition timed out: ' + expression + (lastError ? '\nLast error: ' + lastError : '') + '\n' + await evaluate('document.body?.innerText?.slice(0,2500) || ""'))
     }
-    const state = { rows: [], configs: [], requests: [], errors: [], failure: null, unimported: [] }
+    const state = { rows: [], configs: [], requests: [], errors: [], failure: null, unimported: [], extraTypes: [], scopeDetail: {} }
     const status = row => row.review_errors.length ? 'review' : row.compatibility_mode==='direct_device' && !row.device_assertions.length ? 'no_devices' : !row.primary_image_url ? 'no_image' : 'ok'
     listeners.set('Runtime.exceptionThrown', [event => state.errors.push(event.exceptionDetails.exception?.description || event.exceptionDetails.text)])
     listeners.set('Fetch.requestPaused', [async event => {
@@ -84,7 +86,7 @@ export async function createAuditBrowser() {
           else if (endpoint === '/api/v1/tenant/companies/') data = [{ id: vendorId, name: 'Fixture Vendor' }]
           else if (endpoint === '/api/v1/catalog/dropdown-configs/') data = state.configs
           else if (endpoint === '/api/v1/catalog/dropdown-configs/compatibility-options/') data = {
-            device_types: [{id:phoneTypeId,code:'phone',name:'Phone'}], field_operations: {bluetooth_compatibility:'boolean'},
+            device_types: [{id:phoneTypeId,code:'phone',name:'Phone'}, ...state.extraTypes], field_operations: {bluetooth_compatibility:'boolean'},
             fields: {compatible_charging_interface:[{value:'USB-C',label:'USB-C'},{value:'Not Compatible',label:'Not Compatible'}],
               bluetooth_compatibility:[{value:'Yes',label:'Yes'},{value:'No',label:'No'}],
               compatible_watch_case_size:['38mm','40mm','41mm','42mm','45mm','Not Compatible'].map(value=>({value,label:value}))}, storage_capacity_options:{}, wireless_policy:{} }
@@ -147,7 +149,7 @@ export async function createAuditBrowser() {
             for (const row of rows) row.status = 'active'
             data = { status: 'ok', updated: rows.length, total: body.product_ids.length, results: [], failures: [] }
           } else if (method==='GET' && endpoint.startsWith('/api/v1/catalog/products/')) {
-            data={...state.rows.find(row=>row.id===endpoint.split('/').at(-2)),compatible_charging_interface:'',bluetooth_compatibility:'',compatible_device_types:[],universal_device_type_ids:[]}
+            data={...state.rows.find(row=>row.id===endpoint.split('/').at(-2)),compatible_charging_interface:'',bluetooth_compatibility:'',compatible_device_types:[],universal_device_type_ids:[],...state.scopeDetail}
           } else if (endpoint.endsWith('/bulk-map-devices/') || endpoint.endsWith('/map-devices/')) {
             const ids = body.product_ids || [endpoint.split('/').at(-3)]
             for (const row of state.rows.filter(row => ids.includes(row.id))) {
@@ -178,7 +180,7 @@ export async function createAuditBrowser() {
     }])
     await call('Page.enable'); await call('Runtime.enable'); await call('Fetch.enable', { patterns: [{ urlPattern: '*/api/v1/*' }] })
     const reset = async (query = '') => {
-      state.requests = []; state.errors = []; state.failure = null
+      state.requests = []; state.errors = []; state.failure = null; state.extraTypes = []; state.scopeDetail = {}
       state.rows = productIds.map((id, i) => ({ id, sku: 'SKU-' + (i + 1), name: 'System product ' + (i + 1), brand: 'Fixture Brand',
         product_category: 'Cases', system_color: 'Black', status: 'active', compatibility_mode: 'direct_device',
         primary_image_url: null, device_assertions: [], review_errors: i ? [] : [{ code: 'COMPATIBILITY_REVIEW_REQUIRED', field: 'devices' }],
@@ -216,6 +218,13 @@ export async function createAuditBrowser() {
         state.configs[0].compatibility_mode='hybrid'
         Object.assign(state.rows[0],{compatibility_mode:'universal_device_type',review_errors:[],
           device_assertions:devices.slice(0,2).map(device=>({device_id:device.id,name:device.manufacturer_name+' '+device.name,explicit:false}))})
+      }
+      if(query.includes('scope=1')){
+        // Universal types saved earlier: Smartwatch is Active but not allowed in Cases; Tablet is Inactive.
+        state.extraTypes=[{id:watchTypeId,code:'smartwatch',name:'Smartwatch'}]
+        state.rows[0].compatibility_mode='universal_device_type'
+        state.scopeDetail={universal_device_type_ids:[phoneTypeId,watchTypeId,tabletTypeId],universal_device_types:[
+          {id:phoneTypeId,name:'Phone',status:'active'},{id:watchTypeId,name:'Smartwatch',status:'active'},{id:tabletTypeId,name:'Tablet',status:'inactive'}]}
       }
       if(query.includes('bundle=1')){
         state.rows[0].name='Nimbus9 Alto 2 + Power Bank Bundle for Galaxy Z Flip8'

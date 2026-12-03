@@ -1295,7 +1295,10 @@ export default function ProductFormDialog({
                     })}
                   </Box>
                   {declaredUniversalIds.filter(id => !deviceTypes.some((type: any) => type.id === id)).map(id => <Chip key={id}
-                    label={`Review unavailable saved type: ${id}`}
+                    label={(() => {
+                      const saved = (product?.universal_device_types || []).find((type: { id: string; name: string; status: string }) => type.id === id)
+                      return saved ? `${saved.name} is ${saved.status === 'active' ? 'not available' : saved.status.replaceAll('_', ' ')} — remove to save` : 'Unknown saved Device Type — remove to save'
+                    })()}
                     color="warning" size="small" sx={{ mt: 1, mr: 1 }}
                     onDelete={() => form.setCompUniversalDeviceTypes(prev => declaredTypeIds(prev, deviceTypes).filter(value => value !== id))} />)}
                 </Box>}

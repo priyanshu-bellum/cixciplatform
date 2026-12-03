@@ -25,7 +25,8 @@ import Tooltip from '@mui/material/Tooltip'
 import CloseIcon from '@mui/icons-material/Close'
 import DeleteIcon from '@mui/icons-material/Delete'
 import SettingsIcon from '@mui/icons-material/Settings'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { RULE_DEPENDENT_KEYS, RULE_KEYS } from '../compatibilityEntry'
 import api from '../../../lib/apiClient'
 import { apiError, normalizedRules, useCompatibilityOptions } from '../../../hooks/useCompatibilityOptions'
 import { errorText } from '../../../lib/apiErrors'
@@ -36,6 +37,8 @@ interface DropdownManagerDialogProps {
   dropdownConfigs: any[]
   onConfigChanged: () => void
   initialCategoryValue?: string
+  /** Opened over a product panel that resets when the audit list refetches: the opener refreshes it on close. */
+  deferAuditRefresh?: boolean
 }
 
 type ManageFieldType = 'product_category' | 'system_color'
@@ -78,8 +81,16 @@ export default function DropdownManagerDialog({
   dropdownConfigs,
   onConfigChanged,
   initialCategoryValue,
+  deferAuditRefresh = false,
 }: DropdownManagerDialogProps) {
   // Dropdown list management state
+  const queryClient = useQueryClient()
+  // A rule change re-evaluates matches and Vendor Audit review notes server-side; every screen that
+  // shows them refreshes here, whichever page opened this dialog.
+  const configChanged = () => {
+    void Promise.all((deferAuditRefresh ? RULE_KEYS : [...RULE_KEYS, ...RULE_DEPENDENT_KEYS]).map(key => queryClient.invalidateQueries({ queryKey: [key] })))
+    onConfigChanged()
+  }
   const [manageField, setManageField] = useState<ManageFieldType>('product_category')
   const [newDropdownValue, setNewDropdownValue] = useState('')
   const [dropdownError, setDropdownError] = useState<string | null>(null)
@@ -170,7 +181,7 @@ export default function DropdownManagerDialog({
         value: newDropdownValue.trim(),
       })
       setNewDropdownValue('')
-      onConfigChanged()
+      configChanged()
     } catch (err: any) {
       setDropdownError(errorText(err, 'Failed to add value.'))
     }
@@ -180,7 +191,7 @@ export default function DropdownManagerDialog({
     setDropdownError(null)
     try {
       await api.delete(`/catalog/dropdown-configs/${id}/`)
-      onConfigChanged()
+      configChanged()
     } catch (err: any) {
       setDropdownError(errorText(err, 'Failed to delete value.'))
     }
@@ -210,7 +221,7 @@ export default function DropdownManagerDialog({
         compatibility_rules: categoryConfigRules,
       })
       setEditingCategoryConfig(null)
-      onConfigChanged()
+      configChanged()
     } catch (err: any) {
       setDropdownError(apiError(err))
     }

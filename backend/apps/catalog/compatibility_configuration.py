@@ -83,6 +83,10 @@ def save_configuration(serializer, actor):
     for product in products.order_by("pk").iterator():
         reconcile_product_compatibility(product, actor_id=actor.id, change_source="Admin Configuration", notify=False, catalog=catalog)
         affected = True
+    if instance.field_name == "product_category":
+        # Vendor Audit review notes follow the saved rule now, not at the next sync.
+        from .vendor_audit import refresh_answer_issues
+        refresh_answer_issues(instance.value)
     if affected:
         from .services import invalidate_buyer_projection_cache
         invalidate_buyer_projection_cache('admin_configuration')

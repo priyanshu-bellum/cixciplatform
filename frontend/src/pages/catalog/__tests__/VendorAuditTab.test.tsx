@@ -324,6 +324,32 @@ test('switching a Universal product to category rules does not turn rule-derived
   assert.deepEqual(request.body.device_ids,[])
 })
 
+test('saved Universal types outside the category are named and resolved in place', async () => {
+  await h.reset('?scope=1')
+  await h.until('document.querySelectorAll(\'[data-testid="audit-product"]\').length===2')
+  await h.click(`[data-product-id="${h.productIds[0]}"]`)
+  await h.button('Edit compatibility / Universal')
+  const rows = '[data-testid="out-of-scope-type"]'
+  const rowsText = `[...document.querySelectorAll('${rows}')].map(node=>node.innerText).join('|')`
+  await h.until(`${rowsText}.includes("Tablet (inactive)")`)
+  assert.equal(await h.evaluate(`${rowsText}.includes("Smartwatch")`), true)
+  assert.equal(await h.evaluate(`/[0-9a-f]{8}-[0-9a-f]{4}-/.test(document.querySelector('[aria-label="Category compatibility setup"]').innerText)`), false)
+  assert.equal(await h.evaluate('document.querySelector(\'[data-testid="category-allows"]\').innerText'), 'Cases allows: Phone')
+  // Save stays disabled and says what is left to do.
+  await h.until('[...document.querySelectorAll("button")].some(node=>node.textContent.trim()==="Untick 2 types to save" && node.disabled)')
+  await h.button('Allow for Cases')
+  await h.button('Yes, allow Smartwatch')
+  await h.until(`!${rowsText}.includes("Smartwatch")`)
+  const rule = h.state.requests.find(request => request.method === 'PATCH' && request.endpoint.includes('/dropdown-configs/'))!
+  assert.ok((rule.body as { eligible_device_types: string[] }).eligible_device_types.includes('00000000-0000-4000-8000-000000000008'))
+  await h.click('[aria-label="Universal Tablet (inactive) (not allowed here)"]')
+  await h.until(`!document.querySelector('${rows}')`)
+  await h.button('Save category')
+  await h.until('!document.querySelector(\'[aria-label="Category compatibility setup"]\')')
+  const saved = h.state.requests.find(request => request.method === 'PATCH' && request.endpoint.includes('/products/'))!
+  assert.deepEqual((saved.body as { compatible_device_types: string[] }).compatible_device_types, [h.phoneTypeId, '00000000-0000-4000-8000-000000000008'])
+})
+
 test('dark mode narrow layout and buyer guard', async () => {
   await h.reset('?dark=1')
   await h.until('document.querySelectorAll(\'[data-testid="audit-product"]\').length===2')

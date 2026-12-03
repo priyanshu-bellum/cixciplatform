@@ -32,11 +32,19 @@ class ProductSerializerBase(serializers.ModelSerializer):
     exported_date = serializers.SerializerMethodField()
     vendor_name = serializers.SerializerMethodField()
     universal_device_type_ids = serializers.SerializerMethodField()
+    universal_device_types = serializers.SerializerMethodField()
 
     def get_universal_device_type_ids(self, obj):
         if obj.compatibility_mode != "universal_device_type":
             return []
         return [str(value) for value in obj.universal_type_scopes.filter(is_active=True).values_list("device_type_id", flat=True)]
+
+    def get_universal_device_types(self, obj):
+        # Names for saved scopes, including types no longer Active, so screens never show a bare ID.
+        if obj.compatibility_mode != "universal_device_type":
+            return []
+        return [{"id": str(row["device_type_id"]), "name": row["device_type__name"], "status": row["device_type__status"]}
+                for row in obj.universal_type_scopes.filter(is_active=True).values("device_type_id", "device_type__name", "device_type__status")]
 
     def get_vendor_name(self, obj):
         try:
@@ -165,7 +173,7 @@ class ProductSerializerBase(serializers.ModelSerializer):
                 ret.pop("product_category_override_at", None)
                 ret.pop("category_validation_status", None)
             if is_buyer:
-                for field in ("compatibility_mode", "compatible_device_types", "universal_device_type_ids", "headphone_jack_compatibility", "bluetooth_compatibility", "compatible_charging_interface", "wireless_charging_compatibility", "storage_expansion_compatibility", "memory_capacity", "compatible_watch_case_size"):
+                for field in ("compatibility_mode", "compatible_device_types", "universal_device_type_ids", "universal_device_types", "headphone_jack_compatibility", "bluetooth_compatibility", "compatible_charging_interface", "wireless_charging_compatibility", "storage_expansion_compatibility", "memory_capacity", "compatible_watch_case_size"):
                     ret.pop(field, None)
             elif is_vendor:
                 for field in ("product_category_override", "product_category_override_by", "product_category_override_at", "vendor_category_raw"):
@@ -292,7 +300,7 @@ class ProductListSerializer(ProductSerializerBase):
             "vendor_return_zip_code",
             "recommended_accessory", "is_tied_to_activity",
             "vendor_map_pricing_enforced", "exported_date",
-            "compatibility_mode", "compatible_device_types", "universal_device_type_ids",
+            "compatibility_mode", "compatible_device_types", "universal_device_type_ids", "universal_device_types",
         ]
         read_only_fields = ["id"]
 
@@ -595,7 +603,7 @@ class ProductDetailSerializer(ProductSerializerBase):
             "meta_description",
 
             # Device Compatibility (at the end)
-            "compatibility_mode", "universal_device_type_ids", "device_compatibility",
+            "compatibility_mode", "universal_device_type_ids", "universal_device_types", "device_compatibility",
             "device_ids", "compatibility_update_type", "compatibility_summary",
             "compatible_device_types",
             "headphone_jack_compatibility",

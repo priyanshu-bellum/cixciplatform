@@ -1,8 +1,62 @@
 # Persistent tasks
 
-Latest completion: TASK-031 (watch bands: series mapping, watch size mapping); TASK-030 (client video fixes: colors, labels, eligible types, supported categories); TASK-029 (Balaji products held by required answers; Vendor Audit/Missing Devices client follow-ups); TASK-028 (BeQuick plan); TASK-027 (Telco key removal).
+Latest completion: TASK-033 (category rule changes refresh Vendor Audit); TASK-032 (Universal type chips show names, not IDs); TASK-031 (watch bands: series mapping, watch size mapping); TASK-030 (client video fixes: colors, labels, eligible types, supported categories); TASK-029 (Balaji products held by required answers; Vendor Audit/Missing Devices client follow-ups); TASK-028 (BeQuick plan); TASK-027 (Telco key removal).
 Open follow-up: ISSUE-018 (revoke the exposed Telco key on every environment); TASK-014 (provider mappings/images and remote test diagnostics).
 TASK-002–008 record earlier discoveries. IDs are permanent.
+
+## TASK-033 — Category rule changes did not show in Vendor Audit
+
+- Status: completed
+- Date: 2026-12-03.
+- Report: admin edits Configure Category Compatibility (e.g. Screen Protection), then
+  Vendor Audit does not show the corresponding changes.
+- Root causes: (1) the dialog opened from the Catalog page only refetched dropdown
+  configs; Vendor Audit list, stats, product detail and work counts stayed cached.
+  (2) Saving a category rule reconciled device matches but left stored vendor-source
+  COMPATIBILITY_ANSWER_REQUIRED review notes until the next sync.
+- Fix: DropdownManagerDialog refreshes rule and rule-dependent queries itself
+  (keys in compatibilityEntry.ts); opened from the Vendor Audit category drawer it
+  defers the dependent refresh until the drawer closes (the product panel remounts on
+  list refetch). Backend `refresh_answer_issues(category)` runs after a category config
+  save: notes for fields no longer required are removed, newly required unanswered fields
+  are flagged, the same as the next sync would. Product status is not changed (Drafts
+  stay Draft for the admin to activate, Active products stay Active), matching the importer.
+- Files: backend/apps/catalog/vendor_audit.py, backend/apps/catalog/compatibility_configuration.py,
+  backend/tests/test_vendor_audit_followups.py, frontend/src/pages/catalog/dialogs/DropdownManagerDialog.tsx,
+  frontend/src/pages/catalog/compatibilityEntry.ts, frontend/src/pages/catalog/VendorAuditCategoryDrawer.tsx.
+- Verification: full backend 1,101 passed; browser 22/22; tsc clean; eslint counts equal
+  to HEAD for touched files. Local clone (rolled back): making Speakers answers optional
+  cleared its 1 held source note; restored after rollback.
+
+## TASK-032 — Universal type review chip showed a raw ID
+
+- Status: completed
+- Date: 2026-12-03.
+- Report: Vendor Audit → change/edit a Phone Attachments product's category showed
+  "Review unavailable saved type: <uuid>" and "Review Universal types outside this
+  category's approved scope."
+- Root cause: the product keeps Universal scopes saved earlier (e.g. Tablet) that the
+  target category does not list as eligible, or that are no longer Active. The drawer and
+  Edit Product dialog printed the stored ID because compatibility-options only lists
+  Active types and the product detail carried IDs only. Blocking the save is intended
+  (BR-CMP-002 scope); only the presentation was wrong.
+- Local clone evidence (read-only): 78 Phone Attachments products have Universal
+  Tablet saved; the category allows Phone and Smartwatch only.
+- Fix: product list/detail serializers add read-only `universal_device_types`
+  ({id, name, status}, hidden from buyers). User chose the inline design: the drawer shows
+  "<category> allows: …", and each saved out-of-scope type stays in the checkbox list,
+  ticked, tagged "Not allowed here". Unticking removes it from this product; "Allow for
+  <category>" (Active types only) asks for confirmation, then uses the existing audited
+  dropdown-config PATCH to add the type to the category's eligible types. Save stays
+  disabled with "Untick <type> to save" instead of a red error. Edit Product chip names an
+  inactive type and its status. No automatic rule or scope change.
+- Files: backend/apps/catalog/api.py, frontend/src/pages/catalog/VendorAuditCategoryDrawer.tsx,
+  frontend/src/pages/catalog/dialogs/ProductFormDialog.tsx, backend/tests/test_vendor_audit_followups.py,
+  scripts/vendor-audit-browser.mjs, frontend/src/pages/catalog/__tests__/VendorAuditTab.test.tsx.
+- Verification: backend `-k "audit or compatib or product"` 372 passed; browser 22/22
+  (new scope-review test); frontend `tsc -b` clean, drawer eslint clean; local-copy
+  backend and frontend rebuilt, frontend 200, backend 401 unauthenticated.
+- Next: user review in Vendor Audit; commit/push only on request.
 
 ## TASK-031 — Watch bands: series → category mapping and watch case size mapping
 

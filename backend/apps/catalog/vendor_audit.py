@@ -236,6 +236,36 @@ def map_product_devices(product, actor, data):
         'protected_device_ids':[str(value) for value in protected]}
 
 
+def refresh_answer_issues(category):
+    """Re-check required-answer review issues after a category rule change, as the next sync would.
+
+    A field that is no longer required stops holding its products; a newly required, unanswered field
+    is flagged. Product status is not changed here (same as the importer for existing products).
+    """
+    from .compatibility_values import COMPATIBILITY_FIELDS, missing_required_answers
+    from .models import DynamicDropdownConfig
+    config = DynamicDropdownConfig.objects.filter(field_name='product_category', value=category).first()
+    code = 'COMPATIBILITY_ANSWER_REQUIRED'
+    changed = 0
+    sources = VendorCatalogItem.objects.select_related('product').select_for_update(of=('self',)).filter(product__product_category=category)
+    for source in sources.order_by('pk').iterator():
+        product = source.product
+        missing = []
+        if config and config.status == 'active':
+            values = {field: getattr(product, field, '') for field in COMPATIBILITY_FIELDS}
+            missing = missing_required_answers(values, config.compatibility_rules, config.accessory_fields)
+        current = list(source.review_errors or [])
+        old = {issue.get('field'): issue for issue in current if isinstance(issue, dict) and issue.get('code') == code}
+        issues = [issue for issue in current if not (isinstance(issue, dict) and issue.get('code') == code)]
+        issues += [old.get(field) or {'code': code, 'field': field,
+            'message': f"Category {category} requires {field.replace('_', ' ')}; the vendor feed does not supply it."} for field in missing]
+        if issues != current:
+            source.review_errors, source.review_required = issues, bool(issues)
+            source.save(update_fields=['review_errors', 'review_required'])
+            changed += 1
+    return changed
+
+
 def clear_answered_issues(product):
     """A declared answer removes its COMPATIBILITY_ANSWER_REQUIRED hold from the vendor source."""
     cleared = 0
