@@ -47,7 +47,8 @@ BALAJI_COMMERCE_CONFIG['orders']['status_map'].update({'Pending Fulfillment':'pr
 # The documented Balaji shipment schema does NOT provide line quantities or ETA.
 BALAJI_COMMERCE_CONFIG['shipments'].update(lines_path='',eta_path='',delivered_at_path='')
 BALAJI_COMMERCE_CONFIG['webhook'].update(scheme='balaji_v1',signature_header='Balaji-Signature',timestamp_header='',
-    registration_path='/api/v1/webhooks',registration_secret_path='data.secret',
+    registration_path='/api/v1/webhooks',registration_secret_path='data.secret',registration_id_path='data.endpoint.id',
+    rotate_secret_route='/api/v1/webhooks/{id}/rotate-secret',test_event_route='/api/v1/webhooks/{id}/test',
     events=['order.created','order.updated','shipment.created','shipment.delivered',
             'invoice.created','invoice.paid','credit_memo.created','payment.applied',
             'return.created','return.updated','item.stock_changed','item.eta_changed'],
@@ -167,6 +168,12 @@ def validate_commerce_config(value):
             raise ValidationError('Use controlled event response paths.')
     if hook['registration_path'] and (not isinstance(hook['registration_path'],str) or not ROUTE.fullmatch(hook['registration_path']) or '..' in hook['registration_path']):
         raise ValidationError('Use a fixed relative webhook registration path.')
+    # Optional vendor webhook management routes with one {id} placeholder ("" turns the action off).
+    for key in ('rotate_secret_route','test_event_route'):
+        route=hook.get(key)
+        if route is not None and route!='' and (not isinstance(route,str) or '..' in route or route.count('{id}')!=1
+                or not ROUTE.fullmatch(route.replace('{id}','x')) or '{' in route.replace('{id}','')):
+            raise ValidationError(f'webhook.{key} must be a relative path with one {{id}} placeholder, or empty.')
     if not isinstance(hook['events'],list) or not 1<=len(hook['events'])<=20 or any(not isinstance(event,str) or len(event)>100 for event in hook['events']):
         raise ValidationError('Configure a bounded list of provider event names.')
     routes=hook['event_routes']

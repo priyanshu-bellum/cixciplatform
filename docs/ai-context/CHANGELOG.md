@@ -4,6 +4,12 @@ Historical implementation changes belong in Git history and existing release gui
 they are not reconstructed as newly verified facts here. Add meaningful entries
 chronologically with task, reason, files/features/contracts, verification and risk.
 
+## 2026-12-05 — TASK-041 — Commerce config editor and generic webhook registration
+
+- Reason: future vendors configured without code. JSON config editor; configurable
+  registration id path and rotate/test routes; Register panel for any vendor with a
+  registration API.
+
 ## 2026-12-05 — TASK-040 — Balaji commerce profile per the Balaji API doc
 
 - Reason: Balaji profile could not be saved (generic config), ship-to not settable,

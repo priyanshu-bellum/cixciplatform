@@ -155,6 +155,11 @@ export default function IntegrationPage() {
   const [isCancelling, setIsCancelling] = useState<string | null>(null)
   const [isSavingProfile, setIsSavingProfile] = useState(false)
   const [vendorHookBusy, setVendorHookBusy] = useState(false)
+  // Raw supplier capability config of the profile being edited.
+  const [configEditorOpen, setConfigEditorOpen] = useState(false)
+  const [configText, setConfigText] = useState('')
+  const [configDirty, setConfigDirty] = useState(false)
+  const [configParseError, setConfigParseError] = useState('')
   const [commerceError, setCommerceError] = useState('')
 
   // Outbound secret one-time-view dialog state
@@ -283,6 +288,7 @@ export default function IntegrationPage() {
       const fresh = (await api.get(`/integration/vendor-commerce-profiles/${editingProfile.id}/`)).data
       setEditingProfile(fresh)
       setCommerceForm(f => ({ ...f, webhook_enabled: !!fresh.webhook_enabled }))
+      if (!configDirty) setConfigText(JSON.stringify(fresh.config ?? {}, null, 2))
       queryClient.invalidateQueries({ queryKey: ['integration-commerce-profiles'] })
     } catch (err) {
       setCommerceError(errorText(err, 'The vendor request failed.'))
@@ -321,6 +327,10 @@ export default function IntegrationPage() {
       ship_to_address_id: profile.config?.ship_to?.address_id ? String(profile.config.ship_to.address_id) : '',
       ship_to_store_id: profile.config?.ship_to?.store_id || '',
     })
+    setConfigText(JSON.stringify(profile.config ?? {}, null, 2))
+    setConfigDirty(false)
+    setConfigParseError('')
+    setConfigEditorOpen(false)
     setCommerceError('')
     setCommerceModalOpen(true)
   }
@@ -333,6 +343,11 @@ export default function IntegrationPage() {
       const { ship_to_mode, ship_to_address_id, ship_to_store_id, ...form } = commerceForm
       const payload: any = { ...form, ship_to: { mode: ship_to_mode, address_id: ship_to_address_id || null, store_id: ship_to_store_id } }
       if (!payload.webhook_secret) delete payload.webhook_secret
+      if (editingProfile && configDirty) {
+        try { payload.config = JSON.parse(configText) } catch {
+          setConfigParseError('This is not valid JSON.'); setConfigEditorOpen(true); setIsSavingProfile(false); return
+        }
+      }
       if (editingProfile) {
         delete payload.connection
         delete payload.vendor_company
@@ -1259,39 +1274,82 @@ export default function IntegrationPage() {
               </Alert>
             )}
 
-            {editingProfile && editingProfile.adapter === 'balaji' && (
-              <Paper variant="outlined" sx={{ p: 2 }} data-testid="vendor-webhook-panel">
-                <Typography variant="subtitle2" sx={{ mb: .5 }}>Balaji webhook</Typography>
-                {editingProfile.provider_webhook_id ? (
-                  <>
-                    <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-                      Registered with Balaji as <code>{editingProfile.provider_webhook_id}</code>. The signing secret is stored encrypted.
-                      Balaji sends events only after it switches webhook sending on for your account.
-                    </Typography>
-                    <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-                      <Button size="small" variant="outlined" disabled={vendorHookBusy}
-                        onClick={() => vendorWebhookAction('test-webhook', data => data.delivered ? `Balaji delivered a test event (HTTP ${data.status_code}).` : `Balaji could not deliver the test event${data.error ? `: ${data.error}` : '.'}`)}>
-                        Send test event
+            {editingProfile && (() => {
+              // Any vendor whose config names a webhook registration API gets these actions.
+              const hook = editingProfile.config?.webhook || {}
+              const vendor = editingProfile.vendor_name || 'the vendor'
+              if (!hook.registration_path) return (
+                <Typography variant="caption" color="text.secondary" data-testid="vendor-webhook-manual">
+                  {vendor} has no webhook registration API in this profile's config: give them the URL above and paste the signing secret they send.
+                </Typography>
+              )
+              return (
+                <Paper variant="outlined" sx={{ p: 2 }} data-testid="vendor-webhook-panel">
+                  <Typography variant="subtitle2" sx={{ mb: .5 }}>{vendor} webhook</Typography>
+                  {editingProfile.provider_webhook_id ? (
+                    <>
+                      <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+                        Registered with {vendor} as <code>{editingProfile.provider_webhook_id}</code>. The signing secret is stored encrypted.
+                        The vendor sends events only once webhook sending is switched on for your account.
+                      </Typography>
+                      <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+                        {hook.test_event_route !== '' && (
+                          <Button size="small" variant="outlined" disabled={vendorHookBusy}
+                            onClick={() => vendorWebhookAction('test-webhook', data => data.delivered ? `${vendor} delivered a test event (HTTP ${data.status_code}).` : `${vendor} could not deliver the test event${data.error ? `: ${data.error}` : '.'}`)}>
+                            Send test event
+                          </Button>
+                        )}
+                        {hook.rotate_secret_route !== '' && (
+                          <Button size="small" variant="outlined" color="warning" disabled={vendorHookBusy}
+                            onClick={() => vendorWebhookAction('rotate-webhook-secret', data => `New signing secret saved (${data.secret_prefix}…). The old one stopped working.`)}>
+                            Rotate secret
+                          </Button>
+                        )}
+                      </Box>
+                    </>
+                  ) : (
+                    <>
+                      <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+                        Registers the URL above with {vendor} ({hook.registration_path}) for the events in the config, and saves the signing secret it returns
+                        (vendors show it only once). The vendor API key needs permission to manage webhooks.
+                      </Typography>
+                      <Button size="small" variant="contained" disabled={vendorHookBusy || !apiOrigin.startsWith('https://')}
+                        onClick={() => vendorWebhookAction('register-webhook', data => `Registered with ${vendor} (${data.endpoint_id}). Inbound webhooks are on.`)}>
+                        Register webhook with {vendor}
                       </Button>
-                      <Button size="small" variant="outlined" color="warning" disabled={vendorHookBusy}
-                        onClick={() => vendorWebhookAction('rotate-webhook-secret', data => `New signing secret saved (${data.secret_prefix}…). The old one stopped working.`)}>
-                        Rotate secret
-                      </Button>
-                    </Box>
-                  </>
-                ) : (
-                  <>
-                    <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-                      Registers the URL above with Balaji for order, shipment, invoice and return events, and saves the signing secret Balaji returns
-                      (it is shown only once). The Balaji API key needs the webhooks:manage permission.
-                    </Typography>
-                    <Button size="small" variant="contained" disabled={vendorHookBusy || !apiOrigin.startsWith('https://')}
-                      onClick={() => vendorWebhookAction('register-webhook', data => `Registered with Balaji (${data.endpoint_id}). Inbound webhooks are on.`)}>
-                      Register webhook with Balaji
-                    </Button>
-                    {!apiOrigin.startsWith('https://') && <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>Balaji only delivers to a public https address.</Typography>}
-                  </>
-                )}
+                      {!apiOrigin.startsWith('https://') && <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>Vendors only deliver to a public https address.</Typography>}
+                    </>
+                  )}
+                </Paper>
+              )
+            })()}
+
+            {editingProfile && (
+              <Paper variant="outlined" sx={{ p: 2 }} data-testid="commerce-config-editor">
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                  <Typography variant="subtitle2" sx={{ flex: 1 }}>Advanced: supplier API and webhook config</Typography>
+                  <Button size="small" onClick={() => setConfigEditorOpen(open => !open)}>{configEditorOpen ? 'Hide' : 'Edit config'}</Button>
+                </Box>
+                <Collapse in={configEditorOpen} unmountOnExit>
+                  <Typography variant="body2" color="text.secondary" sx={{ my: 1 }}>
+                    Paths, header names, events and status mappings for this vendor's order, shipment and webhook APIs (version 1 format).
+                    Changes are checked when you save. Ship to is set above and replaces <code>ship_to</code> here.
+                    Webhook keys: <code>scheme</code> (timestamp_hmac or balaji_v1), <code>signature_header</code>, <code>timestamp_header</code>,
+                    <code>events</code>, <code>event_routes</code>, <code>registration_path</code>, <code>registration_secret_path</code>,
+                    <code>registration_id_path</code>, <code>rotate_secret_route</code> / <code>test_event_route</code> (with <code>{'{id}'}</code>, empty turns off).
+                  </Typography>
+                  <TextField multiline minRows={14} maxRows={28} fullWidth value={configText}
+                    onChange={(e) => { setConfigText(e.target.value); setConfigDirty(true) }}
+                    error={!!configParseError} helperText={configParseError || (configDirty ? 'Edited: saved with the profile.' : ' ')}
+                    slotProps={{ input: { sx: { fontFamily: 'monospace', fontSize: 12 } } }} />
+                  <Box sx={{ display: 'flex', gap: 1, mt: 1, flexWrap: 'wrap' }}>
+                    <Button size="small" onClick={() => { try { setConfigText(JSON.stringify(JSON.parse(configText), null, 2)); setConfigParseError('') } catch { setConfigParseError('This is not valid JSON.') } }}>Format</Button>
+                    <Button size="small" color="warning" onClick={async () => {
+                      const { data } = await api.get('/integration/vendor-commerce-profiles/template/', { params: { adapter: commerceForm.adapter } })
+                      setConfigText(JSON.stringify(data.config, null, 2)); setConfigDirty(true); setConfigParseError('')
+                    }}>Reset to {commerceForm.adapter === 'balaji' ? 'Balaji' : 'Generic'} template</Button>
+                  </Box>
+                </Collapse>
               </Paper>
             )}
 

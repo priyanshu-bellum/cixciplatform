@@ -1,8 +1,28 @@
 # Persistent tasks
 
-Latest completion: TASK-040 (Balaji commerce profile per Balaji API doc); TASK-039 (commerce profile connection list and webhook URL); TASK-038 (client video: search, counts, device categories, dropdown order, template export); TASK-037 (vendor side of API orders, no placeholder addresses); TASK-036 (API orders: lines, vendor CSV, export); TASK-035 (maintenance mode); TASK-034 (API Activity: admin page of API-key requests); TASK-033 (category rule changes refresh Vendor Audit); TASK-032 (Universal type chips show names, not IDs); TASK-031 (watch bands: series mapping, watch size mapping); TASK-030 (client video fixes: colors, labels, eligible types, supported categories); TASK-029 (Balaji products held by required answers; Vendor Audit/Missing Devices client follow-ups); TASK-028 (BeQuick plan); TASK-027 (Telco key removal).
+Latest completion: TASK-041 (commerce config editor, generic webhook registration); TASK-040 (Balaji commerce profile per Balaji API doc); TASK-039 (commerce profile connection list and webhook URL); TASK-038 (client video: search, counts, device categories, dropdown order, template export); TASK-037 (vendor side of API orders, no placeholder addresses); TASK-036 (API orders: lines, vendor CSV, export); TASK-035 (maintenance mode); TASK-034 (API Activity: admin page of API-key requests); TASK-033 (category rule changes refresh Vendor Audit); TASK-032 (Universal type chips show names, not IDs); TASK-031 (watch bands: series mapping, watch size mapping); TASK-030 (client video fixes: colors, labels, eligible types, supported categories); TASK-029 (Balaji products held by required answers; Vendor Audit/Missing Devices client follow-ups); TASK-028 (BeQuick plan); TASK-027 (Telco key removal).
 Open follow-up: ISSUE-018 (revoke the exposed Telco key on every environment); TASK-014 (provider mappings/images and remote test diagnostics).
 TASK-002–008 record earlier discoveries. IDs are permanent.
+
+## TASK-041 — Commerce profile config editor and webhook registration for any vendor
+
+- Status: completed
+- Date: 2026-12-05.
+- Request: so future vendors' webhooks need configuration, not code, add a config
+  editor and a Register button that is not Balaji-only.
+- Backend: webhook config gains optional `registration_id_path` (default
+  data.endpoint.id), `rotate_secret_route` / `test_event_route` (relative, one `{id}`,
+  "" turns the action off; validated in validate_commerce_config). Register/rotate/test
+  use them; Balaji template sets them explicitly. Existing profiles keep Balaji defaults.
+- Frontend: Edit Commerce Profile shows "<Vendor> webhook" actions whenever the config
+  has `registration_path` (manual URL+secret note otherwise), and an "Advanced: supplier
+  API and webhook config" JSON editor (format, reset to adapter template; saved with the
+  profile and validated by the backend; Ship to above replaces ship_to).
+- Still code changes: signature schemes other than timestamp_hmac / balaji_v1, non-JSON
+  bodies, payloads that controlled paths cannot address.
+- Tests: generic vendor with custom routes/paths (register, rotate, test off, bad route
+  refused); backend 1,136 passed. Local clone UI check with a temporary profile
+  (removed afterwards): URL shown, editor saved registration_path, generic Register shown.
 
 ## TASK-040 — Balaji commerce profile and webhooks per the Balaji API doc
 

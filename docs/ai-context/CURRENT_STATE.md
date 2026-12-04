@@ -2,7 +2,10 @@
 
 Active task: TASK-019 — in_progress.
 
-TASK-040 (2026-12-05, completed, uncommitted): Balaji commerce profile saves with the
+TASK-041 (2026-12-05, completed, uncommitted): commerce profile JSON config editor;
+webhook Register/Rotate/Test for any vendor whose config names its registration API.
+
+TASK-040 (2026-12-05, completed, pushed fe675ac): Balaji commerce profile saves with the
 Balaji template; Ship to selectable; Register/Rotate/Test webhook with Balaji's API.
 
 TASK-039 (2026-12-04, completed, pushed 0fe8ccb): commerce profile lists the vendor's

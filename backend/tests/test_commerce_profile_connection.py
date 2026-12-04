@@ -94,3 +94,41 @@ def test_register_rotate_and_test_the_balaji_webhook(admin_client):
     assert accepted.status_code in (200, 202), accepted.content
     refused = Client().post(url, body, content_type="application/json", HTTP_BALAJI_SIGNATURE=f"t={stamp},v1={'0' * 64}")
     assert refused.status_code == 401
+
+
+def test_any_vendor_can_register_through_its_configured_webhook_api(admin_client):
+    from copy import deepcopy
+    from unittest import mock
+    from apps.integration.commerce_models import VendorCommerceProfile
+    vendor = _make_company("Acme Accessories")
+    connection = _make_connection(vendor, endpoint="https://api.acme.example/catalog")
+    created = admin_client.post(URL, {"vendor_company": str(vendor.id), "connection": str(connection.id), "adapter": "generic_json",
+                                      "mode": "preview"}, format="json")
+    profile_id = created.data["id"]
+    config = deepcopy(created.data["config"])
+    # A route without the {id} placeholder is refused by the config editor.
+    config["webhook"].update(registration_path="/hooks", rotate_secret_route="/hooks/rotate")
+    bad = admin_client.patch(f"{URL}{profile_id}/", {"config": config}, format="json")
+    assert bad.status_code == 400 and "{id}" in str(bad.data)
+    config["webhook"].update(registration_secret_path="result.signing_key", registration_id_path="result.hook_id",
+                             rotate_secret_route="/hooks/{id}/new-key", test_event_route="", signature_header="Acme-Signature",
+                             timestamp_header="Acme-Timestamp")
+    saved = admin_client.patch(f"{URL}{profile_id}/", {"config": config}, format="json")
+    assert saved.status_code == 200, saved.data
+    assert saved.data["config"]["webhook"]["registration_path"] == "/hooks"
+
+    calls = []
+
+    def vendor_api(transport, params=None, *, method="GET", body=None, accepted_statuses=(200,), extra_headers=None):
+        calls.append(transport.endpoint_url)
+        return 201, {"result": {"hook_id": "hk_7", "signing_key": "acme-secret-123"}}
+
+    with mock.patch("apps.integration.catalog_transport.request_json", side_effect=vendor_api):
+        done = admin_client.post(f"{URL}{profile_id}/register-webhook/", {"origin": "https://testnew.cixci.com"}, format="json")
+        assert done.status_code == 200, done.data
+        assert calls[-1] == "https://api.acme.example/hooks" and done.data["endpoint_id"] == "hk_7"
+        assert VendorCommerceProfile.objects.get(pk=profile_id).webhook_enabled
+        assert admin_client.post(f"{URL}{profile_id}/rotate-webhook-secret/", {}, format="json").status_code == 200
+        assert calls[-1] == "https://api.acme.example/hooks/hk_7/new-key"
+        refused = admin_client.post(f"{URL}{profile_id}/test-webhook/", {"type": "shipment.created"}, format="json")
+        assert refused.status_code == 400 and "no API for that action" in str(refused.data)

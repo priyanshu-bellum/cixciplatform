@@ -321,6 +321,14 @@ class VendorCommerceProfileViewSet(CheckAccessMixin, viewsets.ModelViewSet):
             raise serializers.ValidationError({'detail': 'The vendor answered without success.'})
         return response, path_value
 
+    def _vendor_route(self, hook, key, suffix, profile):
+        """The vendor's rotate/test route for the registered endpoint (Balaji style when not configured)."""
+        route = hook.get(key)
+        if route == '':
+            raise serializers.ValidationError({'detail': 'This vendor has no API for that action.'})
+        route = route or f"{hook['registration_path']}/{{id}}/{suffix}"
+        return route.replace('{id}', profile.provider_webhook_id)
+
     def _store_vendor_secret(self, profile, response, path_value, request, event, **extra):
         hook = profile.config.get('webhook', {})
         secret = path_value(response, hook.get('registration_secret_path') or 'data.secret') or path_value(response, 'data.secret')
@@ -352,7 +360,7 @@ class VendorCommerceProfileViewSet(CheckAccessMixin, viewsets.ModelViewSet):
         url = f'{origin}/api/v1/integration/webhooks/{profile.receiver_id}/'
         response, path_value = self._vendor_webhook_call(profile, hook['registration_path'], {
             'url': url, 'events': hook.get('events', []), 'description': 'CIXCI order and shipment updates'})
-        endpoint_id = path_value(response, 'data.endpoint.id') or path_value(response, 'data.id')
+        endpoint_id = path_value(response, hook.get('registration_id_path') or 'data.endpoint.id') or path_value(response, 'data.id')
         if not isinstance(endpoint_id, str) or not endpoint_id or len(endpoint_id) > 200:
             raise serializers.ValidationError({'detail': 'The vendor did not return the webhook endpoint id.'})
         prefix = self._store_vendor_secret(profile, response, path_value, request, 'commerce_webhook_registered',
@@ -367,8 +375,7 @@ class VendorCommerceProfileViewSet(CheckAccessMixin, viewsets.ModelViewSet):
         hook = profile.config.get('webhook', {})
         if not profile.provider_webhook_id or not hook.get('registration_path'):
             raise serializers.ValidationError({'detail': 'Register the webhook with the vendor first.'})
-        response, path_value = self._vendor_webhook_call(
-            profile, f"{hook['registration_path']}/{profile.provider_webhook_id}/rotate-secret", {})
+        response, path_value = self._vendor_webhook_call(profile, self._vendor_route(hook, 'rotate_secret_route', 'rotate-secret', profile), {})
         prefix = self._store_vendor_secret(profile, response, path_value, request, 'commerce_webhook_secret_rotated')
         return Response({'endpoint_id': profile.provider_webhook_id, 'secret_prefix': prefix})
 
@@ -382,8 +389,7 @@ class VendorCommerceProfileViewSet(CheckAccessMixin, viewsets.ModelViewSet):
         event_type = str(request.data.get('type') or 'shipment.created')
         if event_type not in hook.get('events', []):
             raise serializers.ValidationError({'type': 'Choose one of the registered events.'})
-        response, path_value = self._vendor_webhook_call(
-            profile, f"{hook['registration_path']}/{profile.provider_webhook_id}/test", {'type': event_type})
+        response, path_value = self._vendor_webhook_call(profile, self._vendor_route(hook, 'test_event_route', 'test', profile), {'type': event_type})
         audit('commerce_webhook_test_requested', profile.connection, request.user, profile_id=str(profile.pk), event_type=event_type)
         return Response({'delivered': path_value(response, 'data.delivered'), 'status_code': path_value(response, 'data.status_code'),
                          'error': path_value(response, 'data.error'), 'event_id': path_value(response, 'data.event_id')})
