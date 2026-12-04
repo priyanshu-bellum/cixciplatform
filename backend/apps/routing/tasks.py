@@ -108,7 +108,8 @@ def validate_line_eligibility(sub, line, product, vendor, buyer_company):
     # 9. Required customer shipping fields are present
     shipping = None
     if sub.routing_snapshot and isinstance(sub.routing_snapshot, dict):
-        shipping = sub.routing_snapshot.get("customer_shipping")
+        from .acceptance import customer_shipping_fields
+        shipping = customer_shipping_fields(sub.routing_snapshot.get("customer_shipping"))
         
     if not shipping or not isinstance(shipping, dict):
         # Fallback to default shipping details for backwards compatibility with tests that don't pass shipping data.
@@ -244,7 +245,8 @@ def trigger_vendor_export(vendor, trigger_type="SYSTEM", triggered_by=None, subo
         eligible_subs = []
         for sub in subs:
             # Query PO lines
-            lines = PurchaseOrderLine.objects.filter(purchase_order_id=sub.order.id)
+            from .acceptance import suborder_purchase_lines
+            lines = suborder_purchase_lines(sub)
             # Filter lines by products owned by/associated with this vendor
             lines = lines.filter(product_reference__in=
                 Product.objects.filter(vendor_company_reference=vendor.id).values_list("id", flat=True)
@@ -336,7 +338,8 @@ def trigger_vendor_export(vendor, trigger_type="SYSTEM", triggered_by=None, subo
 
         # Gather line items
         for sub, lines in eligible_subs:
-            shipping = sub.routing_snapshot.get("customer_shipping") if sub.routing_snapshot else None
+            from .acceptance import customer_shipping_fields
+            shipping = customer_shipping_fields(sub.routing_snapshot.get("customer_shipping")) if sub.routing_snapshot else None
             if not shipping:
                 shipping = {
                     "customer_first_name": "John",

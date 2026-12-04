@@ -4,6 +4,13 @@ Historical implementation changes belong in Git history and existing release gui
 they are not reconstructed as newly verified facts here. Add meaningful entries
 chronologically with task, reason, files/features/contracts, verification and risk.
 
+## 2026-12-04 — TASK-036 — API orders: items, vendor CSV and export
+
+- Reason: orders accepted through POST /routing/orders/ showed no items and could not be
+  shipped by CSV or exported to manual vendors (purchase order looked up by order id;
+  shipping read with earlier keys). Shared helpers in routing/acceptance.py; 5 regression
+  tests. Risk: low, earlier orders keep their lookup.
+
 ## 2026-12-03 — TASK-035 — Maintenance mode
 
 - Reason: admins need to take the platform down for vendors, buyers and API keys with a

@@ -2,11 +2,14 @@
 
 Active task: TASK-019 — in_progress.
 
-TASK-035 (2026-12-03, completed, uncommitted): maintenance mode (Settings → Maintenance);
+TASK-036 (2026-12-04, completed, uncommitted): API-accepted orders now show their items,
+pass vendor shipping CSV imports and reach manual/scheduled vendor exports.
+
+TASK-035 (2026-12-03, completed, pushed 47a3bdc): maintenance mode (Settings → Maintenance);
 admins keep access, others and API keys get 503 until the end time; deploy needs tenant
 0015 and a recreated celery-beat (new scheduler in docker-compose.prod.yml).
 
-TASK-034 (2026-12-03, completed, uncommitted): Integration → API Activity lists every
+TASK-034 (2026-12-03, completed, pushed 47a3bdc): Integration → API Activity lists every
 API-key request (company, key, endpoint, status, error reason) for CIXCI admins; needs
 migration integration 0012 on deploy; 90-day daily purge.
 

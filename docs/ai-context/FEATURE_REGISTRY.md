@@ -285,12 +285,12 @@ feature_name: Buyer order acceptance and supplier split
 status: implemented
 description: Buyer-scoped acceptance, exported offer resolution, immutable accepted lines and routed suborders.
 frontend_files: ["frontend/src/pages/OrdersPage.tsx"]
-backend_files: ["backend/apps/routing/api.py", "backend/apps/routing/models.py", "backend/apps/catalog/offer_services.py"]
+backend_files: ["backend/apps/routing/api.py", "backend/apps/routing/models.py", "backend/apps/routing/acceptance.py", "backend/apps/routing/tasks.py", "backend/apps/catalog/offer_services.py"]
 database_entities: ["routing.Order", "routing.AcceptedOrderLine", "routing.RoutedSuborder"]
 api_endpoints: ["GET /api/v1/routing/orders/", "POST /api/v1/routing/orders/"]
 dependencies: ["EXP-002", "PRC-001", "TEN-001", "AUD-001", "INT-003"]
 business_rules: ["BR-EXP-001", "BR-PRC-001", "BR-TEN-001"]
-related_tests: ["backend/tests/test_supplier_order_acceptance.py", "backend/tests/test_buyer_b2b_api.py"]
+related_tests: ["backend/tests/test_supplier_order_acceptance.py", "backend/tests/test_buyer_b2b_api.py", "backend/tests/test_accepted_order_purchase_lines.py"]
 known_issues: ["ISSUE-012"]
 ```
 

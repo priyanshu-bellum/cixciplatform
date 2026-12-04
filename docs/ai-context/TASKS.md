@@ -1,8 +1,36 @@
 # Persistent tasks
 
-Latest completion: TASK-035 (maintenance mode); TASK-034 (API Activity: admin page of API-key requests); TASK-033 (category rule changes refresh Vendor Audit); TASK-032 (Universal type chips show names, not IDs); TASK-031 (watch bands: series mapping, watch size mapping); TASK-030 (client video fixes: colors, labels, eligible types, supported categories); TASK-029 (Balaji products held by required answers; Vendor Audit/Missing Devices client follow-ups); TASK-028 (BeQuick plan); TASK-027 (Telco key removal).
+Latest completion: TASK-036 (API orders: lines, vendor CSV, export); TASK-035 (maintenance mode); TASK-034 (API Activity: admin page of API-key requests); TASK-033 (category rule changes refresh Vendor Audit); TASK-032 (Universal type chips show names, not IDs); TASK-031 (watch bands: series mapping, watch size mapping); TASK-030 (client video fixes: colors, labels, eligible types, supported categories); TASK-029 (Balaji products held by required answers; Vendor Audit/Missing Devices client follow-ups); TASK-028 (BeQuick plan); TASK-027 (Telco key removal).
 Open follow-up: ISSUE-018 (revoke the exposed Telco key on every environment); TASK-014 (provider mappings/images and remote test diagnostics).
 TASK-002–008 record earlier discoveries. IDs are permanent.
+
+## TASK-036 — API orders showed no items; vendor CSV/export could not use them
+
+- Status: completed
+- Date: 2026-12-04.
+- Report: Telco Cellular sent three test orders through POST /routing/orders/ (Lovable);
+  the order screen showed no product detail. Test server data: each order has its
+  accepted line (PC-309 x2, PC-309 x1, SPK-SCZ6-BLK x1), so the buyer sent it correctly.
+- Root causes (ours): (1) code written for orders created from a purchase order looked
+  up purchase order lines by the order id. Accepted API orders get one purchase order per
+  supplier with its own id (number in the suborder snapshot), so: order screen lines
+  endpoint returned none; both vendor shipping CSV imports rejected rows (SKU/UPC
+  mismatch); manual and scheduled vendor exports skipped the suborder; return price
+  default and admin debug-order found nothing. (2) Readers used only the earlier shipping
+  keys (customer_first_name/address_1/zip) while accepted orders store first_name/
+  address1/zip_code: shipping CSV rows were rejected as name/address mismatches and the
+  vendor export refused the suborder (or its placeholder fallback would apply).
+- Fix: `apps/routing/acceptance.py` gains `suborder_purchase_lines`, `order_purchase_lines`,
+  `purchase_lines_by_order` and `customer_shipping_fields` (fills both key styles); used in
+  routing api (lines, manual export eligibility, shipping import), routing tasks (vendor
+  export validation and CSV), fulfillment api (shipping import, return price default,
+  debug-order). Earlier orders keep their path. API vendor dispatch already used the
+  accepted lines and new keys.
+- Tests: backend/tests/test_accepted_order_purchase_lines.py (5): 4 fail on the previous
+  code and pass now.
+- Clone: no accepted API orders on the live clone yet (1 earlier order, unchanged).
+- Open risk (not changed, needs a decision): routing/tasks.py still fills "John Doe /
+  123 Main St / Austin" when a suborder has no shipping snapshot at all.
 
 ## TASK-035 — Maintenance mode
 

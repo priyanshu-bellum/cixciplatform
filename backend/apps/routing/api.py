@@ -837,8 +837,9 @@ class OrderViewSet(BuyerScopedQuerysetMixin, viewsets.ModelViewSet):
         from apps.procurement.models import PurchaseOrderLine
         from apps.catalog.models import Product
         
-        lines = PurchaseOrderLine.objects.filter(purchase_order_id=order.id)
-        
+        from .acceptance import order_purchase_lines
+        lines = order_purchase_lines(order).order_by("created_at")
+
         user = self.request.user
         is_admin = getattr(user, "is_cixci_admin", False) or (
             hasattr(user, "company") and user.company and user.company.company_type == "cixci_internal"
@@ -1054,7 +1055,8 @@ class OrderViewSet(BuyerScopedQuerysetMixin, viewsets.ModelViewSet):
                     })
                     continue
                     
-                lines = PurchaseOrderLine.objects.filter(purchase_order_id=sub.order.id)
+                from .acceptance import suborder_purchase_lines
+                lines = suborder_purchase_lines(sub)
                 lines = lines.filter(product_reference__in=
                     Product.objects.filter(vendor_company_reference=vendor.id).values_list("id", flat=True)
                 )
@@ -1332,7 +1334,8 @@ class OrderViewSet(BuyerScopedQuerysetMixin, viewsets.ModelViewSet):
                     row_qty = None
                     
                 if row_status != "rejected":
-                    po_lines = PurchaseOrderLine.objects.filter(purchase_order_id=sub.order_id)
+                    from .acceptance import suborder_purchase_lines
+                    po_lines = suborder_purchase_lines(sub)
                     for line in po_lines:
                         try:
                             prod = Product.objects.get(id=line.product_reference)
@@ -1359,7 +1362,8 @@ class OrderViewSet(BuyerScopedQuerysetMixin, viewsets.ModelViewSet):
                     row_errors.append(f"mismatch: Buyer {buyer_val} does not match original {db_buyer_name}")
                     row_status = "rejected"
                     
-                shipping = sub.routing_snapshot.get("customer_shipping") or {}
+                from .acceptance import customer_shipping_fields
+                shipping = customer_shipping_fields(sub.routing_snapshot.get("customer_shipping") or {})
                 db_first_name = shipping.get("customer_first_name") or ""
                 db_last_name = shipping.get("customer_last_name") or ""
                 db_address_1 = shipping.get("address_1") or ""

@@ -348,7 +348,14 @@ class FulfillmentHandoffViewSet(CheckAccessMixin, viewsets.ModelViewSet):
         from apps.catalog.models import Product
         
         order_id = request.query_params.get("order_id", "")
-        po_lines = PurchaseOrderLine.objects.filter(purchase_order_id=order_id)
+        from apps.routing.models import Order
+        from apps.routing.acceptance import order_purchase_lines
+        from django.core.exceptions import ValidationError as DjangoValidationError
+        try:
+            order = Order.objects.filter(pk=order_id).first()
+        except (ValueError, DjangoValidationError):
+            order = None
+        po_lines = order_purchase_lines(order) if order else PurchaseOrderLine.objects.none()
         
         lines_data = []
         for line in po_lines:
@@ -521,10 +528,8 @@ class FulfillmentHandoffViewSet(CheckAccessMixin, viewsets.ModelViewSet):
 
         _sub_cache = {s.id: s for s in RoutedSuborder.objects.select_related('order').filter(id__in=sub_uuids)} if sub_uuids else {}
         _order_ids = set(s.order_id for s in _sub_cache.values())
-        _po_lines_by_order = {}
-        if _order_ids:
-            for pl in PurchaseOrderLine.objects.filter(purchase_order_id__in=_order_ids).select_related():
-                _po_lines_by_order.setdefault(pl.purchase_order_id, []).append(pl)
+        from apps.routing.acceptance import purchase_lines_by_order
+        _po_lines_by_order = purchase_lines_by_order({s.order for s in _sub_cache.values()}) if _order_ids else {}
         _product_ids = set()
         for lines in _po_lines_by_order.values():
             for pl in lines:
@@ -629,7 +634,8 @@ class FulfillmentHandoffViewSet(CheckAccessMixin, viewsets.ModelViewSet):
                     row_errors.append(f"mismatch: Buyer '{buyer_val}' does not match original '{db_buyer_name}'")
                     row_status = "rejected"
 
-                shipping = sub.routing_snapshot.get("customer_shipping") or {}
+                from apps.routing.acceptance import customer_shipping_fields
+                shipping = customer_shipping_fields(sub.routing_snapshot.get("customer_shipping") or {})
                 db_first_name = shipping.get("customer_first_name") or ""
                 db_last_name = shipping.get("customer_last_name") or ""
                 db_address_1 = shipping.get("address_1") or ""
@@ -1250,13 +1256,12 @@ class ReturnRequestViewSet(CheckAccessMixin, viewsets.ModelViewSet):
             target_sku = serializer.validated_data.get("sku")
             line_item = None
             prod = Product.objects.filter(sku=target_sku).first() if target_sku else None
+            from apps.routing.acceptance import suborder_purchase_lines
+            suborder_lines = suborder_purchase_lines(suborder)
             if prod:
-                line_item = PurchaseOrderLine.objects.filter(
-                    purchase_order_id=suborder.order_id,
-                    product_reference=prod.id
-                ).first()
+                line_item = suborder_lines.filter(product_reference=prod.id).first()
             if not line_item:
-                line_item = PurchaseOrderLine.objects.filter(purchase_order_id=suborder.order_id).first()
+                line_item = suborder_lines.first()
             if line_item:
                 vendor_price = getattr(line_item, "unit_price_snapshot", None)
 

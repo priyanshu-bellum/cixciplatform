@@ -180,3 +180,59 @@ def accept_order(request, data):
             'lines':[{'line_reference':line['line_reference'], 'mapping_id':str(mapping.pk), 'supplier_id':str(mapping.supplier_reference),
                       'pricing_snapshot_id':str(snapshot.pk), 'quantity':qty} for line,mapping,snapshot,qty in accepted]}))
     return order
+
+
+
+def suborder_purchase_lines(suborder):
+    """Purchase order lines behind one routed suborder.
+
+    Earlier orders share their id with a single purchase order. Orders accepted
+    through POST /routing/orders/ get one purchase order per supplier with its own
+    id; the suborder snapshot records that purchase order's number.
+    """
+    from apps.procurement.models import PurchaseOrderLine
+    order = suborder.order
+    if not order.mapping_contract_version:
+        return PurchaseOrderLine.objects.filter(purchase_order_id=order.pk)
+    snapshot = suborder.routing_snapshot if isinstance(suborder.routing_snapshot, dict) else {}
+    return PurchaseOrderLine.objects.filter(purchase_order__po_number=snapshot.get('po_number') or None,
+                                            purchase_order__company_scope_reference=order.company_scope_reference)
+
+
+def order_purchase_lines(order):
+    """Purchase order lines of every supplier in an order."""
+    from apps.procurement.models import PurchaseOrderLine
+    if not order.mapping_contract_version:
+        return PurchaseOrderLine.objects.filter(purchase_order_id=order.pk)
+    numbers = [snapshot.get('po_number') for snapshot in order.routed_suborders.values_list('routing_snapshot', flat=True)
+               if isinstance(snapshot, dict) and snapshot.get('po_number')]
+    return PurchaseOrderLine.objects.filter(purchase_order__po_number__in=numbers,
+                                            purchase_order__company_scope_reference=order.company_scope_reference)
+
+
+def purchase_lines_by_order(orders):
+    """Purchase order lines of each order, keyed by order id (batch form of order_purchase_lines)."""
+    found = {}
+    for order in orders:
+        found[order.pk] = list(order_purchase_lines(order))
+    return found
+
+
+SHIPPING_ALIASES = (('customer_first_name', 'first_name'), ('customer_last_name', 'last_name'), ('address_1', 'address1'),
+                    ('address_2', 'address2'), ('zip', 'zip_code'))
+
+
+def customer_shipping_fields(shipping):
+    """Customer shipping with both key styles filled.
+
+    Orders accepted through POST /routing/orders/ store first_name/address1/zip_code;
+    earlier orders store customer_first_name/address_1/zip. Readers written for one
+    style saw blank values for the other.
+    """
+    if not isinstance(shipping, dict):
+        return shipping
+    result = dict(shipping)
+    for legacy, current in SHIPPING_ALIASES:
+        value = shipping.get(legacy) or shipping.get(current) or ''
+        result[legacy] = result[current] = value
+    return result
