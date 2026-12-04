@@ -4,6 +4,18 @@ Historical implementation changes belong in Git history and existing release gui
 they are not reconstructed as newly verified facts here. Add meaningful entries
 chronologically with task, reason, files/features/contracts, verification and risk.
 
+## 2026-12-04 — TASK-038 — Search, counts, device categories, dropdown order, template export
+
+- Reason: client video. Multi-word catalog search no longer matches number fragments;
+  dashboard totals are real; device category filter follows returned products; option
+  lists alphabetical; product export uses the bulk upload template and re-imports cleanly.
+
+## 2026-12-04 — TASK-037 — Vendor side of API orders; no placeholder addresses
+
+- Reason: placeholder customer addresses could reach vendors; vendors could read other
+  vendors' suborders of a shared order; update-shipping 500; dispatch retry could not
+  recover; return vendor price wrong. Fixed with tests; open decisions listed in TASK-037.
+
 ## 2026-12-04 — TASK-036 — API orders: items, vendor CSV and export
 
 - Reason: orders accepted through POST /routing/orders/ showed no items and could not be

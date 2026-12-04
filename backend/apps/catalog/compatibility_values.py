@@ -24,6 +24,25 @@ WIRELESS_POLICY_FIELD = "wireless_combination_policy"
 VALUE_ALIASES = {"not_compatible": NEGATIVE, "none": NEGATIVE, "n/a": NEGATIVE, "micro usb": "Micro-USB", "microusb": "Micro-USB", "3.5 mm": "3.5mm"}
 
 
+def _option_order(field, option):
+    """Alphabetical by label, sizes and capacities by number, "Not Compatible" last.
+
+    Values added or edited by admins were appended in database order, so the lists
+    drifted out of alphabetical order.
+    """
+    value = option["value"]
+    if value == NEGATIVE:
+        return (1, 0, "")
+    if field == "memory_capacity":
+        return (0, capacity_in_gb(value) or 0, value.casefold())
+    if field == "compatible_watch_case_size":
+        match = re.match(r"\s*(\d+(?:\.\d+)?)", value)
+        return (0, float(match.group(1)) if match else 0, value.casefold())
+    if field == "bluetooth_compatibility":
+        return (0, 0, "")
+    return (0, 0, str(option["label"]).casefold())
+
+
 def value_catalog():
     from .models import DynamicDropdownConfig
     result = {
@@ -45,6 +64,8 @@ def value_catalog():
             result[field].append({"id": str(record.id), "value": record.value, "label": record.display_name or record.value})
         if field == "storage_expansion_compatibility" and record.value != NEGATIVE:
             capacities[record.value] = record.compatibility_rules.get("capacity_options", []) if record.status == "active" else []
+    for field, options in result.items():
+        options.sort(key=lambda option, field=field: _option_order(field, option))
     active_capacities = {option["value"] for option in result["memory_capacity"]}
     capacities = {key: [value for value in values if value in active_capacities] for key, values in capacities.items()}
     return {"fields": result, "storage_capacity_options": capacities, "wireless_policy": policy}

@@ -1,8 +1,94 @@
 # Persistent tasks
 
-Latest completion: TASK-036 (API orders: lines, vendor CSV, export); TASK-035 (maintenance mode); TASK-034 (API Activity: admin page of API-key requests); TASK-033 (category rule changes refresh Vendor Audit); TASK-032 (Universal type chips show names, not IDs); TASK-031 (watch bands: series mapping, watch size mapping); TASK-030 (client video fixes: colors, labels, eligible types, supported categories); TASK-029 (Balaji products held by required answers; Vendor Audit/Missing Devices client follow-ups); TASK-028 (BeQuick plan); TASK-027 (Telco key removal).
+Latest completion: TASK-038 (client video: search, counts, device categories, dropdown order, template export); TASK-037 (vendor side of API orders, no placeholder addresses); TASK-036 (API orders: lines, vendor CSV, export); TASK-035 (maintenance mode); TASK-034 (API Activity: admin page of API-key requests); TASK-033 (category rule changes refresh Vendor Audit); TASK-032 (Universal type chips show names, not IDs); TASK-031 (watch bands: series mapping, watch size mapping); TASK-030 (client video fixes: colors, labels, eligible types, supported categories); TASK-029 (Balaji products held by required answers; Vendor Audit/Missing Devices client follow-ups); TASK-028 (BeQuick plan); TASK-027 (Telco key removal).
 Open follow-up: ISSUE-018 (revoke the exposed Telco key on every environment); TASK-014 (provider mappings/images and remote test diagnostics).
 TASK-002–008 record earlier discoveries. IDs are permanent.
+
+## TASK-038 — Client video: search, dashboard counts, device categories, dropdown order, export format
+
+- Status: completed
+- Date: 2026-12-04.
+- Reports and root causes:
+  1. Product Catalog search "iPhone 12" listed iPhone 16/17/18 products: DRF search split
+     the words and matched "12" inside any UPC/SKU/"12W". Multi-word searches now need
+     each word in name/brand/category/color/status (words with digits as whole words),
+     SKU/UPC match the whole phrase, and products compatible with a device of exactly
+     that name are included. One-word searches unchanged. Live clone: "iPhone 12" 64 -> 2.
+  2. Dashboard "Global Devices 50" vs 167: tiles counted the first cursor page. All count
+     requests on the admin/buyer/vendor dashboards send include_count; a missing total
+     shows "N+".
+  3. Device -> Compatible Products category filter missed Mount Holders/Wireless Chargers:
+     TASK-030 limited it to the Device Type's saved supported-categories snapshot, which
+     matching never uses. It now lists the categories of the products returned.
+  4. Dropdowns not alphabetical: no ordering on dropdown configs, device types,
+     manufacturers, companies; value_catalog appended edited/added values. Sorted by
+     name (case-insensitive) in those endpoints; compatibility values sorted by label,
+     sizes/capacities numerically, "Not Compatible" last.
+  5. Product export in the bulk upload template format: shared `apps/catalog/bulk_template.py`
+     (35 template columns, workbook builder, product -> row). New `GET
+     /catalog/products/export-template/` (vendors and admins, catalog filters apply);
+     "Export Excel" uses it for vendors/admins (buyers keep the previous export). Devices
+     exported by display name or Device ID when ambiguous; derived (Universal/feature)
+     matches are not exported as devices; Universal types in their column. Re-import:
+     the product's own CIXCI image links mean "images unchanged" (no re-download, no PNG
+     check, no new assets, no staging); upload precheck accepts "Out of Stock".
+- Tests: test_catalog_search_words.py, test_dropdown_order.py (3),
+  test_product_export_template.py (6: headers, buyer refused, export -> upsert import
+  leaves the product unchanged and Active).
+- User decisions (2026-12-04): the upload precheck accepts a vendor's approved brands
+  (vendor-brand-relationships) or its company name, like the importer; a file named
+  `CIXCI_Product_Export*` switches the dialog to Upsert with a note.
+- Round trip on the live clone (Local QA Vendor, 1,222 rows, rolled back): first runs
+  showed the importer changing data on an unchanged file; fixed so that on update
+  (a) an Active product is not demoted by staging for data it already lacked,
+  (b) description/short description equal to the current text (whitespace-normalised)
+  are not rewritten, so the color-word clean-up no longer strips "Blue Dragon",
+  (c) system colors equal to the current ones are kept even if no longer approved, and a
+  blank system color is accepted when the color is unchanged, (d) the precheck treats
+  existing SKUs in Upsert as updates. Final run: 1,221 updated, 0 fields changed, 0 new
+  media assets, compatibility 13,952 -> 13,952; 1 failure is a Draft speaker without its
+  required Charging Interface (BR-CAT-005, a real data gap).
+- Note: `npx tsc --noEmit -p .` checks nothing here (root tsconfig only references);
+  use `-p tsconfig.app.json`. Earlier "tsc clean" notes were backed by Docker
+  `npm run build`, which type-checks.
+
+## TASK-037 — Vendor side of API orders; no placeholder customer addresses
+
+- Status: completed
+- Date: 2026-12-04.
+- Request: remove the "John Doe" placeholder; check that a vendor's order from any buyer
+  is visible and delivered both ways (CIXCI → vendor API, vendor → CIXCI API) and on the
+  vendor dashboard.
+- User decision: never invent a customer address. Export refuses a suborder without one
+  ("Customer shipping address is missing"); the legacy PO orchestration stores `{}`
+  instead of "Jane Doe / 100 Telco Way" (tests updated to the new rule).
+- Fixed (verified in code, regression tests fail on 10e6a53 and pass now):
+  - Tenant isolation: `/routing/orders/{id}/suborders/` and `suborder_shipments` showed a
+    vendor every vendor's suborders (lines, prices, tracking) of a multi-vendor order;
+    `manual-export` accepted any company's suborder ids. Now scoped to the caller.
+  - `update-shipping` on an accepted order raised a 500 (accepted shipping is immutable
+    evidence); it now answers 400 with the reason.
+  - Admin dispatch retry only re-published the task, so a dispatch refused before the
+    vendor's commerce profile existed could never be sent; it now re-runs
+    `request_supplier_dispatch(retry=True)` and reports the real status.
+  - Return default vendor price used the buyer price; accepted orders use
+    `AcceptedOrderLine.vendor_unit_price_snapshot`.
+  - Fulfillment shipping CSV matched SKUs against every supplier's lines of the order and
+    crashed on a blank quantity; now per suborder and blank-safe.
+  - Scheduled manual-vendor export fired only when beat (every 15 min from its own start)
+    hit the vendor's send time to the exact minute, so most days nothing was sent (test
+    server: testcomm's two API orders not exported). Now due within 20 minutes after the
+    send time, once per vendor and slot (cache guard).
+- Verified unchanged/working: vendor order list/detail/lines via JWT or API key, vendor
+  dashboard counts, handoffs, export logs, API vendor dispatch (accepted lines + new keys).
+- Open, needs a decision (not changed): vendor send times are compared in UTC and the
+  admin form shows no time zone; vendors with no saved integration mode get
+  neither API dispatch nor scheduled CSV; manual export can CSV an API vendor's suborder
+  (possible double delivery); dispatch PO number `CX-<suborder>` differs from the purchase
+  order number `CX-<order>-<supplier8>`; dispatch is requested in on_commit, so a config
+  error there surfaces after the order is saved; accepted orders' address cannot be
+  corrected anywhere (by design today).
+- Tests: test_accepted_order_purchase_lines.py now 10; test_manual_vendor_export.py updated.
 
 ## TASK-036 — API orders showed no items; vendor CSV/export could not use them
 

@@ -116,6 +116,10 @@ export function validateCsvRows(
   opts: {
     isVendor: boolean
     companyName?: string
+    // The vendor's approved brands; undefined while unknown (the server still checks).
+    vendorBrands?: string[]
+    // SKUs that already exist for this vendor; in Upsert their rows are updates.
+    existingSkus?: Set<string>
     allowedCategories: string[]
     allowedColors: string[]
     allowedBrands: string[]
@@ -158,10 +162,13 @@ export function validateCsvRows(
   const cellErrors: Record<string, boolean> = {}
   const seenSkus = new Set<string>()
   let hasErrors = false
-  const isUpdateOnly = opts.updateMode === 'update_existing'
+  const updateFile = opts.updateMode === 'update_existing'
 
   csvPreviewRows.forEach((row, rowIdx) => {
     const errors: string[] = []
+    // An existing SKU in Upsert is an update: blank cells mean "no change", as in the importer.
+    const rowSku = skuColIdx >= 0 ? (row[skuColIdx] ?? '').trim() : ''
+    const isUpdateOnly = updateFile || (opts.updateMode !== 'create_only' && !!rowSku && !!opts.existingSkus?.has(rowSku))
 
     // Brand
     if (brandColIdx === -1) {
@@ -173,8 +180,9 @@ export function validateCsvRows(
       } else if (val.length > 200) {
         errors.push("Brand exceeds database limit of 200 characters.")
         cellErrors[`${rowIdx}-${brandColIdx}`] = true
-      } else if (opts.isVendor && opts.companyName && val.toLowerCase() !== opts.companyName.toLowerCase()) {
-        errors.push(`Brand must match your company name '${opts.companyName}'.`)
+      } else if (opts.isVendor && opts.vendorBrands && ![...opts.vendorBrands, opts.companyName ?? ''].some(b => b.toLowerCase() === val.toLowerCase())) {
+        // Same rule as the importer: an approved brand of this vendor, or its company name.
+        errors.push(`Brand '${val}' is not one of your approved brands: ${[...opts.vendorBrands, opts.companyName].filter(Boolean).join(', ')}.`)
         cellErrors[`${rowIdx}-${brandColIdx}`] = true
       } else if (!opts.isVendor && opts.dropdownsLoaded && opts.allowedBrands.length > 0 && !opts.allowedBrands.some(b => b.toLowerCase() === val.toLowerCase())) {
         errors.push(`Brand must be one of: ${opts.allowedBrands.join(', ')}`)
@@ -243,7 +251,8 @@ export function validateCsvRows(
       else {
         const sysColors = val.replace(/;/g, ',').split(',').map(x => x.trim().toLowerCase()).filter(Boolean)
         const invalid = sysColors.filter(sc => !opts.allowedColors.some(ac => ac.toLowerCase() === sc))
-        if (opts.dropdownsLoaded && invalid.length > 0) { errors.push(`Invalid system colors: ${invalid.join(', ')}. Must be from: ${opts.allowedColors.join(', ')}`); cellErrors[`${rowIdx}-${sysColorColIdx}`] = true }
+        // An update may keep a color the product already has; the importer checks that.
+        if (opts.dropdownsLoaded && invalid.length > 0 && !isUpdateOnly) { errors.push(`Invalid system colors: ${invalid.join(', ')}. Must be from: ${opts.allowedColors.join(', ')}`); cellErrors[`${rowIdx}-${sysColorColIdx}`] = true }
       }
     }
 
@@ -287,7 +296,8 @@ export function validateCsvRows(
       if (!val) { if (!isUpdateOnly) { errors.push("Product Status is required."); cellErrors[`${rowIdx}-${statusColIdx}`] = true } }
       else {
         const validStatuses = ['active', 'inactive', 'eol', 'out_of_stock']
-        if (!validStatuses.includes(val.toLowerCase())) { errors.push(`Product Status must be one of: Active, Inactive, EOL, Out of Stock. Got '${val}'.`); cellErrors[`${rowIdx}-${statusColIdx}`] = true }
+        // Exports and the template use labels such as "Out of Stock".
+        if (!validStatuses.includes(val.toLowerCase().replace(/\s+/g, '_'))) { errors.push(`Product Status must be one of: Active, Inactive, EOL, Out of Stock. Got '${val}'.`); cellErrors[`${rowIdx}-${statusColIdx}`] = true }
       }
     }
 

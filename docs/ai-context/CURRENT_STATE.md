@@ -2,7 +2,13 @@
 
 Active task: TASK-019 — in_progress.
 
-TASK-036 (2026-12-04, completed, uncommitted): API-accepted orders now show their items,
+TASK-038 (2026-12-04, completed, uncommitted): client video fixes (search, dashboard
+totals, device categories, alphabetical dropdowns, template-format product export).
+
+TASK-037 (2026-12-04, completed, uncommitted): vendor isolation on order suborders/
+manual export, no placeholder addresses, dispatch retry re-reads setup.
+
+TASK-036 (2026-12-04, completed, pushed 10e6a53): API-accepted orders now show their items,
 pass vendor shipping CSV imports and reach manual/scheduled vendor exports.
 
 TASK-035 (2026-12-03, completed, pushed 47a3bdc): maintenance mode (Settings → Maintenance);

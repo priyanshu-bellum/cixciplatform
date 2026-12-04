@@ -443,6 +443,32 @@ Constraints: `[["django.db.models.UniqueConstraint",[],{"name":"vendor_device_na
 
 Unique together: `[]`. Ordering: `[]`.
 
+## catalog.VendorSizeMapping
+
+Table: `catalog_vendor_size_mapping`. Source: [backend/apps/catalog/models.py](../../../../backend/apps/catalog/models.py).
+
+| Field / column | Django type | Constraints / defaults | Relationship |
+|---|---|---|---|
+| `id` / `id` | `UUIDField` | `PK; unique; NOT NULL; length=32; default="uuid.uuid4 (callable; not evaluated)"` | `—` |
+| `vendor_company_reference` / `vendor_company_reference` | `UUIDField` | `indexed; NOT NULL; length=32; default="<not set>"` | `—` |
+| `size_text` / `size_text` | `CharField` | `NOT NULL; length=100; default="<not set>"` | `—` |
+| `sizes` / `sizes` | `JSONField` | `NOT NULL; blank allowed; default="builtins.list (callable; not evaluated)"` | `—` |
+| `suggested_sizes` / `suggested_sizes` | `JSONField` | `NOT NULL; blank allowed; default="builtins.list (callable; not evaluated)"` | `—` |
+| `status` / `status` | `CharField` | `NOT NULL; length=20; default="review_required"` | `—` |
+| `created_at` / `created_at` | `DateTimeField` | `NOT NULL; default="django.utils.timezone.now (callable; not evaluated)"` | `—` |
+| `updated_at` / `updated_at` | `DateTimeField` | `NOT NULL; blank allowed; auto_now; default="<not set>"` | `—` |
+| `approved_by` / `approved_by` | `UUIDField` | `NULL; blank allowed; length=32; default="<not set>"` | `—` |
+
+Choices (stored value → display label):
+
+- `status`: `[["active","Active"],["inactive","Inactive"],["review_required","Review Required"]]`
+
+Indexes: `[]`.
+
+Constraints: `[]`.
+
+Unique together: `[["vendor_company_reference","size_text"]]`. Ordering: `[]`.
+
 ## Migrations
 
 - [backend/apps/catalog/migrations/0001_initial.py](../../../../backend/apps/catalog/migrations/0001_initial.py)
@@ -494,3 +520,5 @@ Unique together: `[]`. Ordering: `[]`.
 - [backend/apps/catalog/migrations/0047_vendor_device_mapping.py](../../../../backend/apps/catalog/migrations/0047_vendor_device_mapping.py)
 - [backend/apps/catalog/migrations/0048_name_override_and_multi_color_mapping.py](../../../../backend/apps/catalog/migrations/0048_name_override_and_multi_color_mapping.py)
 - [backend/apps/catalog/migrations/0049_product_field_overrides.py](../../../../backend/apps/catalog/migrations/0049_product_field_overrides.py)
+- [backend/apps/catalog/migrations/0050_activate_added_system_colors.py](../../../../backend/apps/catalog/migrations/0050_activate_added_system_colors.py)
+- [backend/apps/catalog/migrations/0051_vendor_size_mapping.py](../../../../backend/apps/catalog/migrations/0051_vendor_size_mapping.py)

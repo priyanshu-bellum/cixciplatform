@@ -1,4 +1,5 @@
 """Tenant module ViewSets."""
+from django.db.models.functions import Lower
 from rest_framework import viewsets, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -22,7 +23,8 @@ from .services import check_access
 
 
 class CompanyViewSet(CheckAccessMixin, viewsets.ModelViewSet):
-    queryset = Company.objects.select_related("parent_company")
+    # Alphabetical company pickers when listed without pagination.
+    queryset = Company.objects.select_related("parent_company").order_by(Lower("name"))
     serializer_class = CompanySerializer
     action_capability_map = {
         "list": "tenant.company.list",

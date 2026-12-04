@@ -132,6 +132,17 @@ export default function AllProductsTab({
   const handleExportExcel = async () => {
     setExporting(true)
     try {
+      if (isVendor || isCixciAdmin) {
+        // Same columns as the bulk upload template, so the file can be edited and imported again.
+        const res = await api.get('/catalog/products/export-template/', { params: productsFilterParams, responseType: 'blob' })
+        const url = URL.createObjectURL(res.data as Blob)
+        const link = document.createElement('a')
+        link.href = url
+        link.download = `CIXCI_Product_Export_${new Date().toISOString().slice(0, 10)}.xlsx`
+        link.click()
+        URL.revokeObjectURL(url)
+        return
+      }
       const XLSX = await import('xlsx')
       const res = await api.get('/catalog/products/', {
         params: { ...productsFilterParams, page_size: 10000, paginate: 'false' },

@@ -503,11 +503,12 @@ export default function DevicesPage() {
 
   const activeManufacturers = manufacturers.filter((m: any) => m.is_active !== false)
   const activeDeviceTypes = deviceTypes.filter((t: any) => t.is_active !== false && t.status === 'active')
-  // The Compatible Products category filter lists only the device type's supported
-  // accessory categories; an empty selection on the type means every category.
-  const supportedCategories: string[] = (deviceTypes as { id: string; supported_accessory_categories?: string[] }[])
-    .find(t => t.id === editingDevice?.device_type)?.supported_accessory_categories || []
-  const compProductCategories = supportedCategories.length ? categories.filter((c: string) => supportedCategories.includes(c)) : categories
+  // The Compatible Products category filter lists the categories of the products that
+  // actually match this device. The type's saved "supported categories" list is not used
+  // for matching and went stale when categories were added later (Mount Holders, Wireless Chargers).
+  const compProductCategories = useMemo(() => Array.from(new Set(compProducts
+    .map((p: { product_category?: string }) => p.product_category).filter((c): c is string => !!c)))
+    .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' })), [compProducts])
 
   // Set of device IDs currently in the portfolio
   const portfolioDeviceIds = new Set(

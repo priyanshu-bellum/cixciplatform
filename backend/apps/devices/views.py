@@ -7,6 +7,7 @@ Architecture rules enforced:
 - DeviceCapabilityEvidence is read-only for all consumers
 - Portfolio mutations go through services.py (state chain enforced there)
 """
+from django.db.models.functions import Lower
 from rest_framework import viewsets, status, filters
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -53,7 +54,8 @@ def resolve_missing_vendor_names(actor, devices):
 
 
 class DeviceTypeViewSet(CheckAccessMixin, viewsets.ModelViewSet):
-    queryset = DeviceType.objects.all()
+    # Alphabetical when listed without pagination (dropdowns); paginated lists keep the paginator order.
+    queryset = DeviceType.objects.order_by(Lower("name"))
     serializer_class = DeviceTypeSerializer
     action_capability_map = {
         "list": "devices.type.list",
@@ -135,7 +137,7 @@ class DeviceTypeViewSet(CheckAccessMixin, viewsets.ModelViewSet):
 
 
 class ManufacturerViewSet(CheckAccessMixin, viewsets.ModelViewSet):
-    queryset = Manufacturer.objects.all()
+    queryset = Manufacturer.objects.order_by(Lower("name"))
     serializer_class = ManufacturerSerializer
     action_capability_map = {
         "list": "devices.manufacturer.list",

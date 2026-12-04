@@ -192,7 +192,7 @@ function OnboardOrgModal({ onClose }: { onClose: () => void }) {
   // Fetch existing parent companies for dropdown
   const [companies, setCompanies] = useState<any[]>([])
   useEffect(() => {
-    api.get('/tenant/companies/').then(r => {
+    api.get('/tenant/companies/', WITH_TOTAL).then(r => {
       setCompanies(Array.isArray(r.data) ? r.data : r.data?.results ?? [])
     })
   }, [])
@@ -1254,7 +1254,8 @@ export default function DashboardPage() {
   const isBuyer = user?.company_type === 'buyer'
   const isVendor = user?.company_type === 'vendor'
 
-  const count = (d: any) => d?.count ?? d?.results?.length ?? d?.length ?? '0'
+  // A first page alone holds at most 50 rows; never show its length as the total.
+  const count = (d: any) => d?.count ?? (d?.next ? `${d.results.length}+` : d?.results?.length ?? d?.length ?? '0')
 
   if (isCixciAdmin) {
     return <AdminDashboard count={count} user={user} />
@@ -1267,14 +1268,17 @@ export default function DashboardPage() {
   }
 }
 
+// List endpoints use cursor pagination: the total is only computed on request.
+const WITH_TOTAL = { params: { include_count: 'true' } }
+
 // ─── CIXCI ADMIN DASHBOARD ───────────────────────────────────────────────────
 function AdminDashboard({ count, user }: any) {
   const [showOnboardModal, setShowOnboardModal] = useState(false)
-  const { data: companies, isLoading: companiesLoading } = useQuery({ queryKey: ['admin-companies'], queryFn: () => api.get('/tenant/companies/').then(r => r.data) })
-  const { data: users, isLoading: usersLoading } = useQuery({ queryKey: ['admin-users'], queryFn: () => api.get('/tenant/users/').then(r => r.data) })
-  const { data: devices, isLoading: devicesLoading } = useQuery({ queryKey: ['admin-devices'], queryFn: () => api.get('/devices/devices/').then(r => r.data) })
+  const { data: companies, isLoading: companiesLoading } = useQuery({ queryKey: ['admin-companies'], queryFn: () => api.get('/tenant/companies/', WITH_TOTAL).then(r => r.data) })
+  const { data: users, isLoading: usersLoading } = useQuery({ queryKey: ['admin-users'], queryFn: () => api.get('/tenant/users/', WITH_TOTAL).then(r => r.data) })
+  const { data: devices, isLoading: devicesLoading } = useQuery({ queryKey: ['admin-devices'], queryFn: () => api.get('/devices/devices/', WITH_TOTAL).then(r => r.data) })
   const { data: products, isLoading: productsLoading } = useQuery({ queryKey: ['admin-products'], queryFn: () => api.get('/catalog/products/').then(r => r.data) })
-  const { data: orders, isLoading: ordersLoading } = useQuery({ queryKey: ['admin-orders'], queryFn: () => api.get('/routing/orders/').then(r => r.data).catch(() => []) })
+  const { data: orders, isLoading: ordersLoading } = useQuery({ queryKey: ['admin-orders'], queryFn: () => api.get('/routing/orders/', WITH_TOTAL).then(r => r.data).catch(() => []) })
   const statsLoading = companiesLoading || usersLoading || devicesLoading || productsLoading || ordersLoading
 
   const cCount = count(companies)
@@ -1468,9 +1472,9 @@ function AdminDashboard({ count, user }: any) {
 function BuyerDashboard({ count, user }: any) {
   const { data: myDevices, isLoading: devicesLoading } = useQuery({ queryKey: ['buyer-portfolio'], queryFn: () => api.get('/devices/portfolio/my_devices/').then(r => r.data) })
   const { data: projection, isLoading: projLoading } = useQuery({ queryKey: ['buyer-projection'], queryFn: () => api.get('/catalog/my-projection/my_projection/').then(r => r.data) })
-  const { data: orders, isLoading: ordersLoading } = useQuery({ queryKey: ['buyer-orders'], queryFn: () => api.get('/routing/orders/').then(r => r.data) })
-  const { data: invoices, isLoading: invoicesLoading } = useQuery({ queryKey: ['buyer-invoices'], queryFn: () => api.get('/invoicing/invoices/').then(r => r.data) })
-  const { data: returns, isLoading: returnsLoading } = useQuery({ queryKey: ['buyer-returns'], queryFn: () => api.get('/fulfillment/return-requests/').then(r => r.data).catch(() => []) })
+  const { data: orders, isLoading: ordersLoading } = useQuery({ queryKey: ['buyer-orders'], queryFn: () => api.get('/routing/orders/', WITH_TOTAL).then(r => r.data) })
+  const { data: invoices, isLoading: invoicesLoading } = useQuery({ queryKey: ['buyer-invoices'], queryFn: () => api.get('/invoicing/invoices/', WITH_TOTAL).then(r => r.data) })
+  const { data: returns, isLoading: returnsLoading } = useQuery({ queryKey: ['buyer-returns'], queryFn: () => api.get('/fulfillment/return-requests/', WITH_TOTAL).then(r => r.data).catch(() => []) })
   const statsLoading = devicesLoading || projLoading || ordersLoading || invoicesLoading || returnsLoading
 
   const dCount = count(myDevices)
@@ -1646,10 +1650,10 @@ function BuyerDashboard({ count, user }: any) {
 // ─── VENDOR DASHBOARD ────────────────────────────────────────────────────────
 function VendorDashboard({ count, user }: any) {
   const { data: products, isLoading: productsLoading } = useQuery({ queryKey: ['vendor-products'], queryFn: () => api.get('/catalog/products/').then(r => r.data) })
-  const { data: orders, isLoading: ordersLoading } = useQuery({ queryKey: ['vendor-orders'], queryFn: () => api.get('/routing/orders/').then(r => r.data) })
-  const { data: relationships, isLoading: relsLoading } = useQuery({ queryKey: ['vendor-relationships'], queryFn: () => api.get('/tenant/relationships/').then(r => r.data) })
-  const { data: invoices, isLoading: invoicesLoading } = useQuery({ queryKey: ['vendor-invoices'], queryFn: () => api.get('/invoicing/invoices/').then(r => r.data) })
-  const { data: returns, isLoading: returnsLoading } = useQuery({ queryKey: ['vendor-returns'], queryFn: () => api.get('/fulfillment/return-requests/').then(r => r.data) })
+  const { data: orders, isLoading: ordersLoading } = useQuery({ queryKey: ['vendor-orders'], queryFn: () => api.get('/routing/orders/', WITH_TOTAL).then(r => r.data) })
+  const { data: relationships, isLoading: relsLoading } = useQuery({ queryKey: ['vendor-relationships'], queryFn: () => api.get('/tenant/relationships/', WITH_TOTAL).then(r => r.data) })
+  const { data: invoices, isLoading: invoicesLoading } = useQuery({ queryKey: ['vendor-invoices'], queryFn: () => api.get('/invoicing/invoices/', WITH_TOTAL).then(r => r.data) })
+  const { data: returns, isLoading: returnsLoading } = useQuery({ queryKey: ['vendor-returns'], queryFn: () => api.get('/fulfillment/return-requests/', WITH_TOTAL).then(r => r.data) })
   const statsLoading = productsLoading || ordersLoading || relsLoading || invoicesLoading || returnsLoading
 
   const pCount = count(products)

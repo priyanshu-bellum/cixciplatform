@@ -141,7 +141,7 @@ export default function CatalogPage() {
 
   const { data: deviceTypesData } = useQuery({
     queryKey: ['device-types'],
-    queryFn: () => api.get('/devices/types/').then(r => r.data).catch(() => []),
+    queryFn: () => api.get('/devices/types/', { params: { paginate: 'false' } }).then(r => r.data).catch(() => []),
   })
   const deviceTypes = Array.isArray(deviceTypesData) ? deviceTypesData : (deviceTypesData?.results ?? [])
 

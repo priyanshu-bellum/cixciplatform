@@ -114,7 +114,7 @@ Request/response key extraction is static and partial; inherited CRUD uses the
 serializer above. Action-specific serializers, nested schemas, validations,
 service calls and conditional response redaction must be read in source.
 
-Frontend consumers (resource-path text matches; confirm action callers): [frontend/src/components/CompatibilityValuesManager.tsx](../../../../frontend/src/components/CompatibilityValuesManager.tsx), [frontend/src/components/VendorCatalogConfigEditor.tsx](../../../../frontend/src/components/VendorCatalogConfigEditor.tsx), [frontend/src/hooks/useCompatibilityOptions.ts](../../../../frontend/src/hooks/useCompatibilityOptions.ts), [frontend/src/pages/catalog/CatalogPage.tsx](../../../../frontend/src/pages/catalog/CatalogPage.tsx), [frontend/src/pages/catalog/dialogs/DropdownManagerDialog.tsx](../../../../frontend/src/pages/catalog/dialogs/DropdownManagerDialog.tsx), [frontend/src/pages/catalog/__tests__/VendorAuditTab.test.tsx](../../../../frontend/src/pages/catalog/__tests__/VendorAuditTab.test.tsx), [frontend/src/pages/DevicesPage.tsx](../../../../frontend/src/pages/DevicesPage.tsx).
+Frontend consumers (resource-path text matches; confirm action callers): [frontend/src/components/CompatibilityValuesManager.tsx](../../../../frontend/src/components/CompatibilityValuesManager.tsx), [frontend/src/components/VendorCatalogConfigEditor.tsx](../../../../frontend/src/components/VendorCatalogConfigEditor.tsx), [frontend/src/hooks/useCompatibilityOptions.ts](../../../../frontend/src/hooks/useCompatibilityOptions.ts), [frontend/src/pages/catalog/CatalogPage.tsx](../../../../frontend/src/pages/catalog/CatalogPage.tsx), [frontend/src/pages/catalog/dialogs/DropdownManagerDialog.tsx](../../../../frontend/src/pages/catalog/dialogs/DropdownManagerDialog.tsx), [frontend/src/pages/catalog/VendorAuditCategoryDrawer.tsx](../../../../frontend/src/pages/catalog/VendorAuditCategoryDrawer.tsx), [frontend/src/pages/catalog/__tests__/VendorAuditTab.test.tsx](../../../../frontend/src/pages/catalog/__tests__/VendorAuditTab.test.tsx), [frontend/src/pages/DevicesPage.tsx](../../../../frontend/src/pages/DevicesPage.tsx).
 
 ## apps.catalog.api.ProductViewSet
 
@@ -124,7 +124,7 @@ Declared permissions: `rest_framework.permissions.IsAuthenticated`. Authenticati
 
 Throttles: `rest_framework.throttling.AnonRateThrottle`, `rest_framework.throttling.UserRateThrottle`. Required capability: `none`.
 
-Action capability map: `{"list":"catalog.product.list","matching_ids":"catalog.product.list","filter_options":"catalog.product.list","retrieve":"catalog.product.read","create":"catalog.product.create","update":"catalog.product.update","partial_update":"catalog.product.update","destroy":"catalog.product.delete","set_selling_status":"catalog.product.manage_selling","compatibility":"catalog.product.read","bulk_upload":"catalog.product.create","recalculate_compatibility":"catalog.product.update","recalculate_bulk_compatibility":"catalog.product.update","audit_history":"catalog.product.read","vendor_audit":"catalog.product.list","vendor_audit_stats":"catalog.product.list","map_devices":"catalog.product.update","bulk_map_devices":"catalog.product.update","resolve_review":"catalog.product.update","bulk_resolve_review":"catalog.product.update","bulk_set_compatibility":"catalog.product.update","vendor_live_search":"catalog.product.list","vendor_sync_product":"catalog.product.update","vendor_force_sync":"catalog.product.update","vendor_audit_unimported":"catalog.product.list","vendor_audit_retry_import":"catalog.product.update","vendor_audit_import_check":"catalog.product.list","audit_clear_overrides":"catalog.product.update","bulk_activate":"catalog.product.update","audit_set_name":"catalog.product.update","audit_set_colors":"catalog.product.update"}`.
+Action capability map: `{"list":"catalog.product.list","matching_ids":"catalog.product.list","filter_options":"catalog.product.list","retrieve":"catalog.product.read","create":"catalog.product.create","update":"catalog.product.update","partial_update":"catalog.product.update","destroy":"catalog.product.delete","set_selling_status":"catalog.product.manage_selling","compatibility":"catalog.product.read","bulk_upload":"catalog.product.create","export_template":"catalog.product.list","recalculate_compatibility":"catalog.product.update","recalculate_bulk_compatibility":"catalog.product.update","audit_history":"catalog.product.read","vendor_audit":"catalog.product.list","vendor_audit_stats":"catalog.product.list","map_devices":"catalog.product.update","bulk_map_devices":"catalog.product.update","resolve_review":"catalog.product.update","bulk_resolve_review":"catalog.product.update","bulk_set_compatibility":"catalog.product.update","vendor_live_search":"catalog.product.list","vendor_sync_product":"catalog.product.update","vendor_force_sync":"catalog.product.update","vendor_audit_unimported":"catalog.product.list","vendor_audit_retry_import":"catalog.product.update","vendor_audit_import_check":"catalog.product.list","audit_clear_overrides":"catalog.product.update","audit_set_watch_sizes":"catalog.product.update","admin_work_counts":"catalog.product.list","bulk_activate":"catalog.product.update","audit_set_name":"catalog.product.update","audit_set_colors":"catalog.product.update"}`.
 
 These are declarations, not a complete access proof: read custom permission,
 queryset and action checks in the handler and its mixins. Plain Django views may
@@ -136,6 +136,7 @@ Serializer: `none` at framework/dynamic (inspect handler).
 |---|---|---|
 | GET | `/api/v1/catalog/products/` | `list` |
 | POST | `/api/v1/catalog/products/` | `create` |
+| GET | `/api/v1/catalog/products/admin-work-counts/` | `admin_work_counts` |
 | POST | `/api/v1/catalog/products/batch-revalidate/` | `batch_revalidate` |
 | POST | `/api/v1/catalog/products/bulk-activate/` | `bulk_activate` |
 | POST | `/api/v1/catalog/products/bulk-map-devices/` | `bulk_map_devices` |
@@ -145,6 +146,7 @@ Serializer: `none` at framework/dynamic (inspect handler).
 | GET | `/api/v1/catalog/products/bulk-upload-template/` | `bulk_upload_template` |
 | POST | `/api/v1/catalog/products/check-skus/` | `check_skus` |
 | POST | `/api/v1/catalog/products/clear-sync/` | `clear_sync` |
+| GET | `/api/v1/catalog/products/export-template/` | `export_template` |
 | GET | `/api/v1/catalog/products/filter-options/` | `filter_options` |
 | GET | `/api/v1/catalog/products/ids/` | `matching_ids` |
 | GET | `/api/v1/catalog/products/pending-sync/` | `pending_sync` |
@@ -165,6 +167,7 @@ Serializer: `none` at framework/dynamic (inspect handler).
 | GET | `/api/v1/catalog/products/{pk}/audit_history/` | `audit_history` |
 | POST | `/api/v1/catalog/products/{pk}/audit-set-colors/` | `audit_set_colors` |
 | POST | `/api/v1/catalog/products/{pk}/audit-set-name/` | `audit_set_name` |
+| POST | `/api/v1/catalog/products/{pk}/audit-set-watch-sizes/` | `audit_set_watch_sizes` |
 | GET | `/api/v1/catalog/products/{pk}/compatibility/` | `compatibility` |
 | POST | `/api/v1/catalog/products/{pk}/compatibility/` | `compatibility` |
 | POST | `/api/v1/catalog/products/{pk}/map-devices/` | `map_devices` |
@@ -174,15 +177,17 @@ Serializer: `none` at framework/dynamic (inspect handler).
 
 - `list`: `apps.catalog.api.ProductViewSet.list` in [backend/apps/catalog/api.py](../../../../backend/apps/catalog/api.py). Direct request/query keys: none declared. Direct Response dictionary keys: none declared. Local service imports: none declared.
 - `create`: `rest_framework.mixins.CreateModelMixin.create` in framework/dynamic (inspect handler). Direct request/query keys: none declared. Direct Response dictionary keys: none declared. Local service imports: none declared.
+- `admin_work_counts`: `apps.catalog.api.ProductViewSet.admin_work_counts` in [backend/apps/catalog/api.py](../../../../backend/apps/catalog/api.py). Direct request/query keys: none declared. Direct Response dictionary keys: `missing_devices`, `vendor_audit`. Local service imports: `apps.integration.models.VendorCatalogItem`.
 - `batch_revalidate`: `apps.catalog.api.ProductViewSet.batch_revalidate` in [backend/apps/catalog/api.py](../../../../backend/apps/catalog/api.py). Direct request/query keys: `date_from`, `date_to`, `limit`, `mode`, `product_category`, `status`, `vendor_company_reference`. Direct Response dictionary keys: `error`, `mode`, `results`, `rule_version`, `summary`. Local service imports: `apps.catalog.normalization.Outcome`, `apps.catalog.normalization.RULE_VERSION`, `apps.catalog.normalization.detect_buyer_sync_needed`, `apps.catalog.normalization.normalize_product`, `apps.catalog.normalization.normalize_short_description`, `apps.catalog.services.log_catalog_audit`.
 - `bulk_activate`: `apps.catalog.api.ProductViewSet.bulk_activate` in [backend/apps/catalog/api.py](../../../../backend/apps/catalog/api.py). Direct request/query keys: none declared. Direct Response dictionary keys: `failures`, `results`, `status`, `total`, `updated`. Local service imports: `apps.integration.catalog_import.first_message`.
 - `bulk_map_devices`: `apps.catalog.api.ProductViewSet.bulk_map_devices` in framework/dynamic (inspect handler). Direct request/query keys: none declared. Direct Response dictionary keys: `failures`, `results`, `status`, `total`, `updated`. Local service imports: none declared.
 - `bulk_resolve_review`: `apps.catalog.api.ProductViewSet.bulk_resolve_review` in framework/dynamic (inspect handler). Direct request/query keys: none declared. Direct Response dictionary keys: `cleared`, `status`. Local service imports: none declared.
 - `bulk_set_compatibility`: `apps.catalog.api.ProductViewSet.bulk_set_compatibility` in [backend/apps/catalog/api.py](../../../../backend/apps/catalog/api.py). Direct request/query keys: none declared. Direct Response dictionary keys: `failures`, `results`, `status`, `total`, `updated`. Local service imports: none declared.
 - `bulk_upload`: `apps.catalog.api.ProductViewSet.bulk_upload` in framework/dynamic (inspect handler). Direct request/query keys: `compatibility_update_type`, `update_mode`, `vendor_company_reference`. Direct Response dictionary keys: `compatibility_results`, `error`, `errors`, `missing_headers`, `products`, `rows_created`, `rows_failed`, `rows_passed`, `rows_staged`, `rows_updated`, `total_rows_processed`. Local service imports: `apps.catalog.compatibility_commands.update_explicit_selections`, `apps.catalog.compatibility_import.apply_import_values`, `apps.catalog.compatibility_import.parse_compatibility_row`, `apps.catalog.models.CategoryValidationStatus`, `apps.catalog.models.DynamicDropdownConfig`, `apps.catalog.models.ProductCompatibilityAssertion`, `apps.catalog.models.ProductStatus`, `apps.catalog.models.VendorCategoryMapping`, `apps.catalog.models.VendorCategoryMappingStatus`, `apps.catalog.services.log_catalog_audit`, `apps.devices.models.Device`, `apps.devices.models.DeviceType`, `apps.devices.models.Manufacturer`, `apps.media.models.AssetStatus`, `apps.media.models.AssetType`, `apps.media.models.MediaAsset`, `apps.media.validation.validate_image_bytes`, `apps.media.validation.validate_image_url`, `apps.pricing.services.check_pricing_exception_exists`, `apps.pricing.services.get_effective_map_price`, `apps.tenant.models.Company`.
-- `bulk_upload_template`: `apps.catalog.api.ProductViewSet.bulk_upload_template` in [backend/apps/catalog/api.py](../../../../backend/apps/catalog/api.py). Direct request/query keys: none declared. Direct Response dictionary keys: none declared. Local service imports: `apps.catalog.models.ProductStatus`.
+- `bulk_upload_template`: `apps.catalog.api.ProductViewSet.bulk_upload_template` in [backend/apps/catalog/api.py](../../../../backend/apps/catalog/api.py). Direct request/query keys: none declared. Direct Response dictionary keys: none declared. Local service imports: none declared.
 - `check_skus`: `apps.catalog.api.ProductViewSet.check_skus` in [backend/apps/catalog/api.py](../../../../backend/apps/catalog/api.py). Direct request/query keys: `skus`, `vendor_company_reference`. Direct Response dictionary keys: `existing`. Local service imports: none declared.
 - `clear_sync`: `apps.catalog.api.ProductViewSet.clear_sync` in [backend/apps/catalog/api.py](../../../../backend/apps/catalog/api.py). Direct request/query keys: `product_ids`. Direct Response dictionary keys: `cleared`, `error`. Local service imports: none declared.
+- `export_template`: `apps.catalog.api.ProductViewSet.export_template` in [backend/apps/catalog/api.py](../../../../backend/apps/catalog/api.py). Direct request/query keys: none declared. Direct Response dictionary keys: none declared. Local service imports: none declared.
 - `filter_options`: `apps.catalog.api.ProductViewSet.filter_options` in [backend/apps/catalog/api.py](../../../../backend/apps/catalog/api.py). Direct request/query keys: none declared. Direct Response dictionary keys: `brands`. Local service imports: none declared.
 - `matching_ids`: `apps.catalog.api.ProductViewSet.matching_ids` in [backend/apps/catalog/api.py](../../../../backend/apps/catalog/api.py). Direct request/query keys: none declared. Direct Response dictionary keys: `count`, `ids`. Local service imports: none declared.
 - `pending_sync`: `apps.catalog.api.ProductViewSet.pending_sync` in [backend/apps/catalog/api.py](../../../../backend/apps/catalog/api.py). Direct request/query keys: `limit`. Direct Response dictionary keys: `count`, `products`. Local service imports: none declared.
@@ -203,6 +208,7 @@ Serializer: `none` at framework/dynamic (inspect handler).
 - `audit_history`: `apps.catalog.api.ProductViewSet.audit_history` in [backend/apps/catalog/api.py](../../../../backend/apps/catalog/api.py). Direct request/query keys: none declared. Direct Response dictionary keys: none declared. Local service imports: `apps.audit.models.AuditRecord`.
 - `audit_set_colors`: `apps.catalog.api.ProductViewSet.audit_set_colors` in [backend/apps/catalog/api.py](../../../../backend/apps/catalog/api.py). Direct request/query keys: none declared. Direct Response dictionary keys: none declared. Local service imports: none declared.
 - `audit_set_name`: `apps.catalog.api.ProductViewSet.audit_set_name` in [backend/apps/catalog/api.py](../../../../backend/apps/catalog/api.py). Direct request/query keys: none declared. Direct Response dictionary keys: `name`, `name_override`, `status`. Local service imports: none declared.
+- `audit_set_watch_sizes`: `apps.catalog.api.ProductViewSet.audit_set_watch_sizes` in [backend/apps/catalog/api.py](../../../../backend/apps/catalog/api.py). Direct request/query keys: none declared. Direct Response dictionary keys: none declared. Local service imports: none declared.
 - `compatibility`: `apps.catalog.api.ProductViewSet.compatibility` in [backend/apps/catalog/api.py](../../../../backend/apps/catalog/api.py). Direct request/query keys: `action`, `assertions`, `compatibility_update_type`, `device_ids`, `device_reference`, `exclusion_reason`, `include_archived`, `notes`, `update_type`. Direct Response dictionary keys: none declared. Local service imports: none declared.
 - `map_devices`: `apps.catalog.api.ProductViewSet.map_devices` in [backend/apps/catalog/api.py](../../../../backend/apps/catalog/api.py). Direct request/query keys: none declared. Direct Response dictionary keys: none declared. Local service imports: none declared.
 - `recalculate_compatibility`: `apps.catalog.api.ProductViewSet.recalculate_compatibility` in [backend/apps/catalog/api.py](../../../../backend/apps/catalog/api.py). Direct request/query keys: none declared. Direct Response dictionary keys: `compatibility_status`, `error`, `status`. Local service imports: `apps.catalog.compatibility_engine.run_compatibility_automapping`.
@@ -213,7 +219,7 @@ Request/response key extraction is static and partial; inherited CRUD uses the
 serializer above. Action-specific serializers, nested schemas, validations,
 service calls and conditional response redaction must be read in source.
 
-Frontend consumers (resource-path text matches; confirm action callers): [frontend/src/pages/catalog/AllProductsTab.tsx](../../../../frontend/src/pages/catalog/AllProductsTab.tsx), [frontend/src/pages/catalog/CatalogPage.tsx](../../../../frontend/src/pages/catalog/CatalogPage.tsx), [frontend/src/pages/catalog/CompatibilityTab.tsx](../../../../frontend/src/pages/catalog/CompatibilityTab.tsx), [frontend/src/pages/catalog/dialogs/BatchRevalidateDialog.tsx](../../../../frontend/src/pages/catalog/dialogs/BatchRevalidateDialog.tsx), [frontend/src/pages/catalog/dialogs/BulkUploadDialog.tsx](../../../../frontend/src/pages/catalog/dialogs/BulkUploadDialog.tsx), [frontend/src/pages/catalog/dialogs/ExcludeDeviceDialog.tsx](../../../../frontend/src/pages/catalog/dialogs/ExcludeDeviceDialog.tsx), [frontend/src/pages/catalog/dialogs/ManageProductDialog.tsx](../../../../frontend/src/pages/catalog/dialogs/ManageProductDialog.tsx), [frontend/src/pages/catalog/dialogs/ProductFormDialog.tsx](../../../../frontend/src/pages/catalog/dialogs/ProductFormDialog.tsx), [frontend/src/pages/catalog/hooks/useCatalogBrandOptions.ts](../../../../frontend/src/pages/catalog/hooks/useCatalogBrandOptions.ts), [frontend/src/pages/catalog/VendorAuditCategoryDrawer.tsx](../../../../frontend/src/pages/catalog/VendorAuditCategoryDrawer.tsx), [frontend/src/pages/catalog/VendorAuditTab.tsx](../../../../frontend/src/pages/catalog/VendorAuditTab.tsx), [frontend/src/pages/catalog/VendorAuditUnimported.tsx](../../../../frontend/src/pages/catalog/VendorAuditUnimported.tsx), [frontend/src/pages/catalog/__tests__/VendorAuditTab.test.tsx](../../../../frontend/src/pages/catalog/__tests__/VendorAuditTab.test.tsx), [frontend/src/pages/DashboardPage.tsx](../../../../frontend/src/pages/DashboardPage.tsx), [frontend/src/pages/DevicesPage.tsx](../../../../frontend/src/pages/DevicesPage.tsx), [frontend/src/pages/MediaPage.tsx](../../../../frontend/src/pages/MediaPage.tsx).
+Frontend consumers (resource-path text matches; confirm action callers): [frontend/src/pages/catalog/AllProductsTab.tsx](../../../../frontend/src/pages/catalog/AllProductsTab.tsx), [frontend/src/pages/catalog/CatalogPage.tsx](../../../../frontend/src/pages/catalog/CatalogPage.tsx), [frontend/src/pages/catalog/CompatibilityTab.tsx](../../../../frontend/src/pages/catalog/CompatibilityTab.tsx), [frontend/src/pages/catalog/dialogs/BatchRevalidateDialog.tsx](../../../../frontend/src/pages/catalog/dialogs/BatchRevalidateDialog.tsx), [frontend/src/pages/catalog/dialogs/BulkUploadDialog.tsx](../../../../frontend/src/pages/catalog/dialogs/BulkUploadDialog.tsx), [frontend/src/pages/catalog/dialogs/ExcludeDeviceDialog.tsx](../../../../frontend/src/pages/catalog/dialogs/ExcludeDeviceDialog.tsx), [frontend/src/pages/catalog/dialogs/ManageProductDialog.tsx](../../../../frontend/src/pages/catalog/dialogs/ManageProductDialog.tsx), [frontend/src/pages/catalog/dialogs/ProductFormDialog.tsx](../../../../frontend/src/pages/catalog/dialogs/ProductFormDialog.tsx), [frontend/src/pages/catalog/hooks/useCatalogBrandOptions.ts](../../../../frontend/src/pages/catalog/hooks/useCatalogBrandOptions.ts), [frontend/src/pages/catalog/VendorAuditCategoryDrawer.tsx](../../../../frontend/src/pages/catalog/VendorAuditCategoryDrawer.tsx), [frontend/src/pages/catalog/VendorAuditTab.tsx](../../../../frontend/src/pages/catalog/VendorAuditTab.tsx), [frontend/src/pages/catalog/VendorAuditUnimported.tsx](../../../../frontend/src/pages/catalog/VendorAuditUnimported.tsx), [frontend/src/pages/catalog/__tests__/VendorAuditTab.test.tsx](../../../../frontend/src/pages/catalog/__tests__/VendorAuditTab.test.tsx), [frontend/src/pages/DashboardPage.tsx](../../../../frontend/src/pages/DashboardPage.tsx), [frontend/src/pages/DevicesPage.tsx](../../../../frontend/src/pages/DevicesPage.tsx), [frontend/src/pages/integration/ApiActivityPanel.tsx](../../../../frontend/src/pages/integration/ApiActivityPanel.tsx), [frontend/src/pages/MediaPage.tsx](../../../../frontend/src/pages/MediaPage.tsx).
 
 ## apps.catalog.mapping_api.ImportAlertViewSet
 
@@ -370,4 +376,44 @@ serializer above. Action-specific serializers, nested schemas, validations,
 service calls and conditional response redaction must be read in source.
 
 Frontend consumers (resource-path text matches; confirm action callers): [frontend/src/components/VendorCatalogConsole.tsx](../../../../frontend/src/components/VendorCatalogConsole.tsx).
+
+## apps.catalog.mapping_api.VendorSizeMappingViewSet
+
+Handler: [backend/apps/catalog/mapping_api.py](../../../../backend/apps/catalog/mapping_api.py). Declared queryset model: `catalog.VendorSizeMapping`.
+
+Declared permissions: `rest_framework.permissions.IsAuthenticated`. Authentication: `apps.integration.authentication.CompanyAPIKeyAuthentication`, `rest_framework_simplejwt.authentication.JWTAuthentication`, `rest_framework.authentication.SessionAuthentication`.
+
+Throttles: `rest_framework.throttling.AnonRateThrottle`, `rest_framework.throttling.UserRateThrottle`. Required capability: `none`.
+
+Action capability map: `{}`.
+
+These are declarations, not a complete access proof: read custom permission,
+queryset and action checks in the handler and its mixins. Plain Django views may
+implement signature or session validation instead of DRF policies.
+
+Serializer: `apps.catalog.mapping_api.VendorSizeMappingSerializer` at [backend/apps/catalog/mapping_api.py](../../../../backend/apps/catalog/mapping_api.py).
+
+Serializer fields: `["id","vendor_company_reference","size_text","sizes","suggested_sizes","status","product_count","updated_at"]`. Read-only fields: `["id","suggested_sizes","updated_at"]`. Excluded: `[]`. Validation methods: `validate_sizes`, `validate`.
+
+| Method | Endpoint | Action |
+|---|---|---|
+| GET | `/api/v1/catalog/vendor-size-mappings/` | `list` |
+| POST | `/api/v1/catalog/vendor-size-mappings/` | `create` |
+| GET | `/api/v1/catalog/vendor-size-mappings/{pk}/` | `retrieve` |
+| PUT | `/api/v1/catalog/vendor-size-mappings/{pk}/` | `update` |
+| PATCH | `/api/v1/catalog/vendor-size-mappings/{pk}/` | `partial_update` |
+| DELETE | `/api/v1/catalog/vendor-size-mappings/{pk}/` | `destroy` |
+
+- `list`: `rest_framework.mixins.ListModelMixin.list` in framework/dynamic (inspect handler). Direct request/query keys: none declared. Direct Response dictionary keys: none declared. Local service imports: none declared.
+- `create`: `rest_framework.mixins.CreateModelMixin.create` in framework/dynamic (inspect handler). Direct request/query keys: none declared. Direct Response dictionary keys: none declared. Local service imports: none declared.
+- `retrieve`: `rest_framework.mixins.RetrieveModelMixin.retrieve` in framework/dynamic (inspect handler). Direct request/query keys: none declared. Direct Response dictionary keys: none declared. Local service imports: none declared.
+- `update`: `apps.catalog.mapping_api.VendorSizeMappingViewSet.update` in [backend/apps/catalog/mapping_api.py](../../../../backend/apps/catalog/mapping_api.py). Direct request/query keys: none declared. Direct Response dictionary keys: none declared. Local service imports: none declared.
+- `partial_update`: `rest_framework.mixins.UpdateModelMixin.partial_update` in framework/dynamic (inspect handler). Direct request/query keys: none declared. Direct Response dictionary keys: none declared. Local service imports: none declared.
+- `destroy`: `rest_framework.mixins.DestroyModelMixin.destroy` in framework/dynamic (inspect handler). Direct request/query keys: none declared. Direct Response dictionary keys: none declared. Local service imports: none declared.
+
+Request/response key extraction is static and partial; inherited CRUD uses the
+serializer above. Action-specific serializers, nested schemas, validations,
+service calls and conditional response redaction must be read in source.
+
+Frontend consumers (resource-path text matches; confirm action callers): [frontend/src/components/WatchSizeMappings.tsx](../../../../frontend/src/components/WatchSizeMappings.tsx).
 

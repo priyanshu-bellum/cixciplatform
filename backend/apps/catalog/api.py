@@ -8,6 +8,7 @@ from django_filters.rest_framework import DjangoFilterBackend
 from django_filters import rest_framework as django_filters
 from django.db import transaction
 from django.db.models import Q
+from django.db.models.functions import Lower
 from django.urls import path, include
 from django.utils import timezone
 from rest_framework.routers import DefaultRouter
@@ -1268,6 +1269,42 @@ class CatalogSearchFilter(filters.SearchFilter):
                 fields.append("vendor_wholesale_price_amount")
         return fields
 
+    def filter_queryset(self, request, queryset, view):
+        """A multi-word search such as "iPhone 12" matches whole words, not fragments.
+
+        Stock search matched "12" inside any UPC, SKU or "12W", so every iPhone product
+        appeared. Each word must appear in the name, brand, category, color or status, a
+        word with digits only as a whole word; SKU/UPC match the whole phrase; and products
+        compatible with a device of exactly that name are included. One-word searches keep
+        the stock behaviour.
+        """
+        import re
+        from django.db.models import Q
+        term = " ".join(str(request.query_params.get(self.search_param, "")).replace(",", " ").split())
+        words = term.split(" ")
+        if len(words) < 2:
+            return super().filter_queryset(request, queryset, view)
+        matched = Q()
+        for word in words:
+            # Words with digits ("12") must stand alone: "12W" or "iPhone 120" are not "12".
+            # Letter-only words keep partial matching so a half-typed word still finds results.
+            pattern = r"(^|[^0-9a-z])" + re.escape(word.lower()) + r"([^0-9a-z]|$)"
+            lookup = ("iregex", pattern) if any(ch.isdigit() for ch in word) else ("icontains", word)
+            any_field = Q()
+            for field in ("name", "brand", "product_category", "color", "status"):
+                any_field |= Q(**{f"{field}__{lookup[0]}": lookup[1]})
+            matched &= any_field
+        matched |= Q(sku__icontains=term) | Q(upc__icontains=term)
+        from apps.devices.models import Device
+        device_match = Q(name__iexact=term)
+        for split in range(1, len(words)):
+            device_match |= Q(manufacturer__name__iexact=" ".join(words[:split]), name__iexact=" ".join(words[split:]))
+        device_ids = list(Device.objects.filter(device_match).values_list("id", flat=True)[:50])
+        if device_ids:
+            matched |= Q(id__in=ProductCompatibilityAssertion.objects.filter(
+                device_reference__in=device_ids, is_compatible=True, is_excluded=False).values("product_id"))
+        return queryset.filter(matched)
+
 
 class ProductViewSet(CheckAccessMixin, viewsets.ModelViewSet):
     queryset = Product.objects.all()
@@ -1283,6 +1320,7 @@ class ProductViewSet(CheckAccessMixin, viewsets.ModelViewSet):
         "set_selling_status": "catalog.product.manage_selling",
         "compatibility": "catalog.product.read",
         "bulk_upload": "catalog.product.create",
+        "export_template": "catalog.product.list",
         "recalculate_compatibility": "catalog.product.update",
         "recalculate_bulk_compatibility": "catalog.product.update",
         "audit_history": "catalog.product.read",
@@ -2205,146 +2243,30 @@ class ProductViewSet(CheckAccessMixin, viewsets.ModelViewSet):
 
     @action(detail=False, methods=["get"], url_path="bulk-upload-template")
     def bulk_upload_template(self, request):
-        """Generate and return an Excel (.xlsx) bulk-upload template with
-        blue header row, proper column widths, and data-validation dropdowns
-        for Status (Active / Inactive) and Product Category (dynamic from
-        DynamicDropdownConfig).
-        """
-        import openpyxl
-        from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
-        from openpyxl.utils import get_column_letter
-        from openpyxl.worksheet.datavalidation import DataValidation
+        """Excel (.xlsx) bulk-upload template: blue header row, column widths and
+        dropdowns for Product Status, Product Category and System Color."""
         from django.http import HttpResponse
-
-        columns = [
-            ("Brand", 22),
-            ("Product Name", 35),
-            ("Series", 22),
-            ("Product Status", 18),
-            ("EOL Date", 16),
-            ("Product Category", 28),
-            ("SKU", 20),
-            ("UPC", 18),
-            ("Launch Date", 16),
-            ("Release Date", 16),
-            ("Color", 16),
-            ("System Color", 16),
-            ("Vendor Wholesale Price", 24),
-            ("MSRP", 12),
-            ("MAP Price", 14),
-            ("Sale Price", 14),
-            ("Recommended Accessory", 24),
-            ("Inventory Level", 18),
-            ("Device Compatibility", 30),
-            ("Universal Device Types", 24),
-            ("Length", 12),
-            ("Width", 12),
-            ("Height", 12),
-            ("Weight", 12),
-            ("Brand Warranty", 18),
-            ("Short Description", 30),
-            ("Product Description", 40),
-            ("Promo Information", 28),
-            ("Image URL 1", 30),
-            ("Image URL 2", 30),
-            ("Image URL 3", 30),
-            ("Image URL 4", 30),
-            ("Image URL 5", 30),
-            ("Meta Title", 30),
-            ("Meta Description", 35),
-        ]
-
-        wb = openpyxl.Workbook()
-        ws = wb.active
-        ws.title = "Bulk Upload Template"
-
-        header_font = Font(name="Calibri", bold=True, color="FFFFFF", size=11)
-        header_fill = PatternFill(start_color="1F4E79", end_color="1F4E79", fill_type="solid")
-        header_alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
-        thin_border = Border(
-            left=Side(style="thin", color="B0B0B0"),
-            right=Side(style="thin", color="B0B0B0"),
-            top=Side(style="thin", color="B0B0B0"),
-            bottom=Side(style="thin", color="B0B0B0"),
-        )
-
-        for col_idx, (col_name, col_width) in enumerate(columns, start=1):
-            cell = ws.cell(row=1, column=col_idx, value=col_name)
-            cell.font = header_font
-            cell.fill = header_fill
-            cell.alignment = header_alignment
-            cell.border = thin_border
-            ws.column_dimensions[get_column_letter(col_idx)].width = col_width
-
-        ws.row_dimensions[1].height = 30
-        ws.freeze_panes = "A2"
-
-        # Build a lookup from column header to its 1-based index so
-        # dropdowns stay correct when columns are added or reordered.
-        col_index = {name: idx for idx, (name, _) in enumerate(columns, start=1)}
-
-        # Product Status dropdown — vendor-facing statuses only
-        from apps.catalog.models import ProductStatus as PS
-        _VENDOR_STATUSES = {PS.ACTIVE, PS.INACTIVE, PS.EOL, PS.OUT_OF_STOCK}
-        status_labels = [label for val, label in PS.choices if val in _VENDOR_STATUSES]
-        status_formula = ",".join(status_labels)
-        status_dv = DataValidation(
-            type="list",
-            formula1=f'"{status_formula}"',
-            allow_blank=True,
-            showErrorMessage=True,
-            errorTitle="Invalid Status",
-            error=f"Please select one of: {status_formula}.",
-        )
-        status_col_letter = get_column_letter(col_index["Product Status"])
-        status_dv.add(f"{status_col_letter}2:{status_col_letter}1000")
-        ws.add_data_validation(status_dv)
-
-        # Product Category dropdown — dynamic from DynamicDropdownConfig
-        categories = list(
-            DynamicDropdownConfig.objects.filter(
-                field_name="product_category", status="active"
-            ).values_list("value", flat=True).order_by("value")
-        )
-        if categories:
-            cat_formula = ",".join(categories)
-            cat_dv = DataValidation(
-                type="list",
-                formula1=f'"{cat_formula}"',
-                allow_blank=True,
-                showErrorMessage=True,
-                errorTitle="Invalid Category",
-                error="Please select a valid Product Category.",
-            )
-            cat_col_letter = get_column_letter(col_index["Product Category"])
-            cat_dv.add(f"{cat_col_letter}2:{cat_col_letter}1000")
-            ws.add_data_validation(cat_dv)
-
-        # System Color dropdown — dynamic from DynamicDropdownConfig
-        sys_colors = list(
-            DynamicDropdownConfig.objects.filter(
-                field_name="system_color", status="active"
-            ).values_list("value", flat=True).order_by("value")
-        )
-        if sys_colors:
-            color_formula = ",".join(sys_colors)
-            color_dv = DataValidation(
-                type="list",
-                formula1=f'"{color_formula}"',
-                allow_blank=True,
-                showErrorMessage=True,
-                errorTitle="Invalid System Color",
-                error="Please select a valid System Color.",
-            )
-            color_col_letter = get_column_letter(col_index["System Color"])
-            color_dv.add(f"{color_col_letter}2:{color_col_letter}1000")
-            ws.add_data_validation(color_dv)
-
-        response = HttpResponse(
-            content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-        )
+        from .bulk_template import build_template_workbook
+        response = HttpResponse(content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
         response["Content-Disposition"] = 'attachment; filename="CIXCI_Bulk_Upload_Template.xlsx"'
-        wb.save(response)
+        build_template_workbook().save(response)
+        return response
+
+    @action(detail=False, methods=["get"], url_path="export-template")
+    def export_template(self, request):
+        """The listed products (same filters as the catalog list) in the bulk upload
+        template format, so a vendor can edit the file and import it again."""
+        from django.http import HttpResponse
+        from rest_framework.exceptions import PermissionDenied
+        from .bulk_template import build_template_workbook, product_template_rows
+        user = request.user
+        company = getattr(getattr(user, "entity", None), "company", None)
+        if not getattr(user, "is_cixci_admin", False) and getattr(company, "company_type", None) != "vendor":
+            raise PermissionDenied("Only vendors and CIXCI admins can export products for re-import.")
+        products = self.filter_queryset(self.get_queryset()).order_by("name", "sku")
+        response = HttpResponse(content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+        response["Content-Disposition"] = f'attachment; filename="CIXCI_Product_Export_{timezone.now():%Y%m%d}.xlsx"'
+        build_template_workbook(product_template_rows(products)).save(response)
         return response
 
     @action(detail=False, methods=["post"], url_path="check-skus")
@@ -2904,8 +2826,17 @@ class ProductViewSet(CheckAccessMixin, viewsets.ModelViewSet):
             # --- Color / System Color ---
             color = str(row.get("color") or "").strip()
             sys_color = str(row.get("systemcolor") or "").strip()
+            # Updating a product may keep the system colors it already has (an exported
+            # file carries them back) even if one is no longer on the approved list.
+            current_colors = set()
+            if product is not None:
+                for value in list(product.system_colors or []) + [product.system_color or ""]:
+                    current_colors.update(part.strip().casefold() for part in str(value).replace(";", ",").split(",") if part.strip())
+            # Blank on an update means "no change": a product whose color is not being
+            # changed keeps the system colors it has, even none.
+            unchanged_color = product is not None and color.casefold() == (product.color or "").strip().casefold()
             if color:
-                if not sys_color:
+                if not sys_color and not unchanged_color:
                     row_errors.append({
                         "row_number": row_num,
                         "column_name": "System Color",
@@ -2917,6 +2848,8 @@ class ProductViewSet(CheckAccessMixin, viewsets.ModelViewSet):
                     sys_colors_list = [c.strip() for c in sys_color.replace(";", ",").split(",") if c.strip()]
                     invalid_sys_colors = []
                     for c in sys_colors_list:
+                        if c.casefold() in current_colors:
+                            continue
                         if not DynamicDropdownConfig.objects.filter(field_name="system_color", value__iexact=c).exists():
                             invalid_sys_colors.append(c)
                     if invalid_sys_colors:
@@ -3142,8 +3075,18 @@ class ProductViewSet(CheckAccessMixin, viewsets.ModelViewSet):
                 if url_val and str(url_val).strip():
                     media_refs.append(str(url_val).strip())
 
+            # A file exported from CIXCI carries the product's own image links: keep the
+            # current images instead of downloading and re-validating them (vendor JPEGs
+            # would fail the PNG check, and every re-import would duplicate the assets).
+            own_images_unchanged = False
+            if product is not None and media_refs:
+                from .bulk_template import product_image_urls
+                own_images_unchanged = set(media_refs) <= set(product_image_urls(product))
+
             if not media_refs:
                 should_stage = True
+            elif own_images_unchanged:
+                pass
             else:
                 # Validate configured image URLs now (format + reachability +
                 # PNG signature) so a non-PNG/broken reference cannot silently
@@ -3337,8 +3280,10 @@ class ProductViewSet(CheckAccessMixin, viewsets.ModelViewSet):
                     final_status = status_str or "active"
 
                 # Rule §22/§31: a row with missing/invalid required media is
-                # staged and can never import straight to Active.
-                if should_stage and final_status == "active":
+                # staged and can never import straight to Active. A product that is
+                # already Active stays Active: re-importing an unchanged export must
+                # not demote it for data it already lacked.
+                if should_stage and final_status == "active" and not (product is not None and product.status == "active"):
                     final_status = "inactive"
 
                 # Category Governance: category_validation_status is set separately
@@ -3449,9 +3394,11 @@ class ProductViewSet(CheckAccessMixin, viewsets.ModelViewSet):
                         product.vendor_category = vendor_category
                         product.vendor_category_raw = vendor_category_raw_val
                         product.category_validation_status = category_validation
-                    if _supplied("productdescription", "description"):
+                    # Text equal to what the product already has (an exported file; Excel turns line
+                    # breaks into plain newlines) is left as is; the color-word clean-up only applies to new text.
+                    if _supplied("productdescription", "description") and " ".join(description.split()) != " ".join((product.description or "").split()):
                         product.description = cleaned_desc
-                    if _supplied("shortdescription"):
+                    if _supplied("shortdescription") and " ".join(short_desc.split()) != " ".join((product.short_description or "").split()):
                         product.short_description = cleaned_short_desc
                     if _supplied("promoinformation"):
                         product.promo_information = promo_info
@@ -3459,7 +3406,7 @@ class ProductViewSet(CheckAccessMixin, viewsets.ModelViewSet):
                         product.upc = upc_val
                     if _supplied("color"):
                         product.color = color
-                    if _supplied("systemcolor"):
+                    if _supplied("systemcolor") and {c.strip().casefold() for c in sys_color.replace(";", ",").split(",") if c.strip()} != current_colors:
                         product.system_color = sys_color
                     if _supplied("vendorwholesaleprice", "wholesaleprice", "vendorwholesalepriceamount"):
                         product.vendor_wholesale_price_amount = wholesale_price
@@ -3495,7 +3442,7 @@ class ProductViewSet(CheckAccessMixin, viewsets.ModelViewSet):
                         product.meta_title = cleaned_meta_t
                     if _supplied("metadescription"):
                         product.meta_description = cleaned_meta_d
-                    if media_refs:
+                    if media_refs and not own_images_unchanged:
                         product.media_references = media_refs
                     if _supplied("productstatus", "status"):
                         product.status = final_status
@@ -3552,7 +3499,7 @@ class ProductViewSet(CheckAccessMixin, viewsets.ModelViewSet):
                 # Convert original image URLs to CIXCI MediaAsset records and link primary image reference
                 # Rule §11/§22/§23: managed copy downloaded & validated as a
                 # true transparent PNG before it can become the primary image.
-                if media_refs:
+                if media_refs and not own_images_unchanged:
                     from apps.media.models import MediaAsset, AssetType, AssetStatus
                     from apps.media.validation import validate_image_url, validate_image_bytes
                     from django.conf import settings
@@ -4172,7 +4119,8 @@ class BuyerExportJobViewSet(BuyerScopedQuerysetMixin, viewsets.GenericViewSet):
 
 class DynamicDropdownConfigViewSet(viewsets.ModelViewSet):
     pagination_class = None
-    queryset = DynamicDropdownConfig.objects.all()
+    # Every dropdown fed from here lists its values alphabetically.
+    queryset = DynamicDropdownConfig.objects.order_by("field_name", Lower("display_name"), Lower("value"))
     serializer_class = DynamicDropdownConfigSerializer
     filter_backends = [DjangoFilterBackend]
     filterset_fields = ["field_name"]

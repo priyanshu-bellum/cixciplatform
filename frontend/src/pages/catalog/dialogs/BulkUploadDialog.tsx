@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import Dialog from '@mui/material/Dialog'
 import DialogTitle from '@mui/material/DialogTitle'
 import DialogContent from '@mui/material/DialogContent'
@@ -168,6 +169,18 @@ export default function BulkUploadDialog({
     cellErrors: {},
   })
   const [updateMode, setUpdateMode] = useState('create_only')
+  const [exportModeNote, setExportModeNote] = useState(false)
+  const isVendorUser = user?.role === 'vendor' || user?.company_type === 'vendor'
+  const { data: vendorBrands } = useQuery({
+    queryKey: ['vendor-approved-brands'],
+    queryFn: async () => {
+      const data = (await api.get('/integration/vendor-brand-relationships/', { params: { paginate: 'false' } })).data
+      const rows = (Array.isArray(data) ? data : data?.results ?? []) as { brand_name: string; is_active: boolean }[]
+      return rows.filter(row => row.is_active).map(row => row.brand_name)
+    },
+    enabled: open && isVendorUser,
+    meta: { silent: true },
+  })
   const [confirmed, setConfirmed] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [uploadError, setUploadError] = useState<string | null>(null)
@@ -195,6 +208,7 @@ export default function BulkUploadDialog({
       setCsvPreviewRows([])
       setCsvErrors({ hasErrors: false, rowErrors: {}, cellErrors: {} })
       setUpdateMode('create_only')
+      setExportModeNote(false)
       setConfirmed(false)
       setUploading(false)
       setUploadError(null)
@@ -218,6 +232,11 @@ export default function BulkUploadDialog({
       setCsvFile(file)
       setConfirmed(false)
       setUploadError(null)
+      // A file from "Export Excel" updates existing products: Create New Only would reject every row.
+      const fromExport = /^CIXCI_Product_Export/i.test(file.name) && updateMode === 'create_only'
+      const mode = fromExport ? 'create_and_update' : updateMode
+      setExportModeNote(fromExport)
+      if (fromExport) setUpdateMode(mode)
       setUploadSuccess(null)
       setImportSummary(null)
 
@@ -267,11 +286,13 @@ export default function BulkUploadDialog({
         const validation = validateCsvRows(headers, rows, {
           isVendor,
           companyName: user?.company_name,
+          vendorBrands,
+          existingSkus,
           allowedCategories,
           allowedColors,
           allowedBrands,
           dropdownsLoaded,
-          updateMode,
+          updateMode: mode,
         })
         setCsvErrors(validation)
 
@@ -299,7 +320,7 @@ export default function BulkUploadDialog({
         setCsvPreviewRows([])
       }
     },
-    [user, allowedCategories, allowedColors, allowedBrands, dropdownsLoaded, updateMode, isAdmin, supplierId],
+    [user, allowedCategories, allowedColors, allowedBrands, vendorBrands, existingSkus, dropdownsLoaded, updateMode, isAdmin, supplierId],
   )
 
   // Re-validate when update mode changes
@@ -309,6 +330,8 @@ export default function BulkUploadDialog({
       const validation = validateCsvRows(csvHeaders, csvPreviewRows, {
         isVendor,
         companyName: user?.company_name,
+        vendorBrands,
+        existingSkus,
         allowedCategories,
         allowedColors,
         allowedBrands,
@@ -319,7 +342,7 @@ export default function BulkUploadDialog({
       setConfirmed(false)
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [updateMode])
+  }, [updateMode, existingSkus])
 
   // ---------------------------------------------------------------------------
   // Inline cell edit handler
@@ -338,6 +361,8 @@ export default function BulkUploadDialog({
         const validation = validateCsvRows(csvHeaders, latest, {
           isVendor,
           companyName: user?.company_name,
+          vendorBrands,
+          existingSkus,
           allowedCategories,
           allowedColors,
           allowedBrands,
@@ -348,7 +373,7 @@ export default function BulkUploadDialog({
         return latest
       })
     },
-    [csvHeaders, user, allowedCategories, allowedColors, allowedBrands, dropdownsLoaded, updateMode],
+    [csvHeaders, user, allowedCategories, allowedColors, allowedBrands, vendorBrands, existingSkus, dropdownsLoaded, updateMode],
   )
 
   // ---------------------------------------------------------------------------
@@ -646,7 +671,7 @@ export default function BulkUploadDialog({
                     <Select
                       value={updateMode}
                       label="Import Mode"
-                      onChange={(e) => { setUpdateMode(e.target.value); setConfirmed(false) }}
+                      onChange={(e) => { setUpdateMode(e.target.value); setExportModeNote(false); setConfirmed(false) }}
                     >
                       {UPDATE_MODE_OPTIONS.map((opt) => (
                         <MenuItem key={opt.value} value={opt.value} title={opt.desc}>
@@ -678,6 +703,12 @@ export default function BulkUploadDialog({
                     </Typography>
                   )}
                 </Box>
+
+                {exportModeNote && !uploadSuccess && (
+                  <Alert severity="success" sx={{ py: 0.5 }} data-testid="export-mode-note">
+                    This is a CIXCI product export, so <strong>Upsert</strong> was selected: existing products are updated and new rows are created. Change the Import Mode if you need something else.
+                  </Alert>
+                )}
 
                 {/* Mode description */}
                 {!uploadSuccess && (
