@@ -4,6 +4,12 @@ Historical implementation changes belong in Git history and existing release gui
 they are not reconstructed as newly verified facts here. Add meaningful entries
 chronologically with task, reason, files/features/contracts, verification and risk.
 
+## 2026-12-04 — TASK-039 — Commerce profile connection list and webhook URL
+
+- Reason: Connection dropdown empty (wrong source); webhook URL hidden until a secret
+  existed. Vendor's catalog connections listed, cross-vendor connection refused, URL
+  shown at once with copy. Risk: none to the receiver (still requires enabled + secret).
+
 ## 2026-12-04 — TASK-038 — Search, counts, device categories, dropdown order, template export
 
 - Reason: client video. Multi-word catalog search no longer matches number fragments;

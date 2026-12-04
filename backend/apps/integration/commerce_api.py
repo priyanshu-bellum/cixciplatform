@@ -58,7 +58,10 @@ class CommerceProfileSerializer(serializers.ModelSerializer):
         return bool(obj.encrypted_outbound_secret)
 
     def get_webhook_url(self, obj):
-        if obj.webhook_enabled and obj.receiver_id:
+        # Shown before webhooks are enabled: the vendor needs this URL to register the
+        # webhook and return its signing secret. The receiver refuses events until the
+        # profile has webhooks enabled with that secret.
+        if obj.receiver_id:
             return f'/api/v1/integration/webhooks/{obj.receiver_id}/'
         return None
 
@@ -75,6 +78,10 @@ class CommerceProfileSerializer(serializers.ModelSerializer):
         return list(set(value))
 
     def validate(self, data):
+        connection = data.get('connection') or getattr(self.instance, 'connection', None)
+        vendor = data.get('vendor_company') or getattr(self.instance, 'vendor_company', None)
+        if connection and vendor and connection.vendor_company_id != vendor.pk:
+            raise serializers.ValidationError({'connection': 'Choose an API connection of this vendor.'})
         webhook_secret = data.pop('webhook_secret', None)
         if webhook_secret:
             data['encrypted_webhook_secret'] = encrypt_webhook_secret(

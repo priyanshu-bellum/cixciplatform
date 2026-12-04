@@ -200,7 +200,15 @@ export default function IntegrationPage() {
   const inbound = inbData?.results ?? (Array.isArray(inbData) ? inbData : [])
   const apiKeys = keysData?.results ?? (Array.isArray(keysData) ? keysData : [])
   const commerceProfiles = commerceData?.results ?? (Array.isArray(commerceData) ? commerceData : [])
-  const vendorConnections = connections.filter((c: any) => c.connector_type === 'rest_api')
+  // A commerce profile runs on the vendor's catalog API connection (Vendor Catalog APIs).
+  const { data: vendorConnData, isLoading: vcLoading } = useQuery({
+    queryKey: ['vendor-catalog-connections', commerceForm.vendor_company],
+    queryFn: () => api.get('/integration/vendor-catalog-connections/', { params: { vendor_company: commerceForm.vendor_company, paginate: 'false' } }).then(r => r.data),
+    enabled: commerceModalOpen && !!commerceForm.vendor_company,
+  })
+  const vendorConnections: { id: string; label: string }[] = vendorConnData?.results ?? (Array.isArray(vendorConnData) ? vendorConnData : [])
+  // The receiver is served by the API host, which can differ from this page's origin.
+  const apiOrigin = (() => { try { return new URL(String(api.defaults.baseURL || ''), window.location.origin).origin } catch { return window.location.origin } })()
   const vendorCompanies = companies.filter((c: any) => c.company_type === 'vendor')
 
   /* ── handlers ── */
@@ -1126,7 +1134,7 @@ export default function IntegrationPage() {
               <>
                 <TextField
                   select label="Vendor Company" value={commerceForm.vendor_company} required fullWidth size="small"
-                  onChange={(e) => setCommerceForm(f => ({ ...f, vendor_company: e.target.value }))}
+                  onChange={(e) => setCommerceForm(f => ({ ...f, vendor_company: e.target.value, connection: '' }))}
                   helperText="The vendor company this profile connects to."
                 >
                   {vendorCompanies.map((co: any) => (
@@ -1135,8 +1143,12 @@ export default function IntegrationPage() {
                 </TextField>
                 <TextField
                   select label="Connection" value={commerceForm.connection} required fullWidth size="small"
+                  disabled={!commerceForm.vendor_company}
                   onChange={(e) => setCommerceForm(f => ({ ...f, connection: e.target.value }))}
-                  helperText="The vendor catalog API connection to use."
+                  helperText={!commerceForm.vendor_company ? 'Choose the vendor first.'
+                    : vcLoading ? "Loading this vendor's API connections…"
+                    : vendorConnections.length ? "The vendor's catalog API connection (Vendor Catalog APIs) to use."
+                    : 'This vendor has no API connection yet. Add it under Vendor Catalog APIs first.'}
                 >
                   {vendorConnections.map((c: any) => (
                     <MenuItem key={c.id} value={c.id}>{c.label}</MenuItem>
@@ -1183,18 +1195,19 @@ export default function IntegrationPage() {
 
             {commerceForm.webhook_enabled && (
               <TextField
-                label="Inbound Webhook Signing Secret" type="password" fullWidth size="small"
+                label="Inbound Webhook Signing Secret (from the vendor)" type="password" fullWidth size="small"
                 value={commerceForm.webhook_secret}
                 onChange={(e) => setCommerceForm(f => ({ ...f, webhook_secret: e.target.value }))}
                 helperText={editingProfile?.has_webhook_secret
                   ? 'Leave blank to keep existing secret. Enter a new value to replace it.'
-                  : 'Required for inbound webhook signature verification.'}
+                  : 'The secret the vendor gives when you register the webhook URL with them. You can save without it to get the URL first; events are refused until it is saved.'}
               />
             )}
 
             {editingProfile?.webhook_url && (
-              <Alert severity="info" icon={<WebhookIcon />}>
-                Inbound webhook endpoint: <code>{editingProfile.webhook_url}</code>
+              <Alert severity="info" icon={<WebhookIcon />}
+                action={<IconButton size="small" onClick={() => handleCopy(apiOrigin + editingProfile.webhook_url, 'commerce-webhook-url')}><ContentCopyIcon fontSize="small" /></IconButton>}>
+                Give the vendor this webhook URL: <code style={{ wordBreak: 'break-all' }}>{apiOrigin + editingProfile.webhook_url}</code>
               </Alert>
             )}
 

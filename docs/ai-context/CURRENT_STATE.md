@@ -2,10 +2,13 @@
 
 Active task: TASK-019 — in_progress.
 
-TASK-038 (2026-12-04, completed, uncommitted): client video fixes (search, dashboard
+TASK-039 (2026-12-04, completed, uncommitted): commerce profile lists the vendor's
+catalog connections; webhook URL available before the vendor's signing secret.
+
+TASK-038 (2026-12-04, completed, pushed e1418dc): client video fixes (search, dashboard
 totals, device categories, alphabetical dropdowns, template-format product export).
 
-TASK-037 (2026-12-04, completed, uncommitted): vendor isolation on order suborders/
+TASK-037 (2026-12-04, completed, pushed a5fd1ea): vendor isolation on order suborders/
 manual export, no placeholder addresses, dispatch retry re-reads setup.
 
 TASK-036 (2026-12-04, completed, pushed 10e6a53): API-accepted orders now show their items,
