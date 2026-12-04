@@ -527,11 +527,11 @@ class FulfillmentHandoffViewSet(CheckAccessMixin, viewsets.ModelViewSet):
         from apps.tenant.models import Company as _Company
 
         _sub_cache = {s.id: s for s in RoutedSuborder.objects.select_related('order').filter(id__in=sub_uuids)} if sub_uuids else {}
-        _order_ids = set(s.order_id for s in _sub_cache.values())
-        from apps.routing.acceptance import purchase_lines_by_order
-        _po_lines_by_order = purchase_lines_by_order({s.order for s in _sub_cache.values()}) if _order_ids else {}
+        from apps.routing.acceptance import suborder_purchase_lines
+        # Keyed by suborder: an accepted order has one purchase order per supplier.
+        _po_lines_by_suborder = {sid: list(suborder_purchase_lines(s)) for sid, s in _sub_cache.items()}
         _product_ids = set()
-        for lines in _po_lines_by_order.values():
+        for lines in _po_lines_by_suborder.values():
             for pl in lines:
                 _product_ids.add(pl.product_reference)
         _product_cache = {p.id: p for p in Product.objects.filter(id__in=_product_ids)} if _product_ids else {}
@@ -610,7 +610,7 @@ class FulfillmentHandoffViewSet(CheckAccessMixin, viewsets.ModelViewSet):
                     row_qty = None
                 
                 if row_status == "applied":
-                    po_lines = _po_lines_by_order.get(sub.order_id, [])
+                    po_lines = _po_lines_by_suborder.get(sub.id, [])
                     matched_line = None
                     for line in po_lines:
                         prod = _product_cache.get(line.product_reference)
@@ -621,7 +621,7 @@ class FulfillmentHandoffViewSet(CheckAccessMixin, viewsets.ModelViewSet):
                     if not matched_line:
                         row_errors.append(f"SKU/UPC mismatch: No line matching SKU '{sku_val}' and UPC '{upc_val}' in order {sub.order_id}")
                         row_status = "rejected"
-                    elif row_qty > matched_line.quantity:
+                    elif row_qty is not None and row_qty > matched_line.quantity:
                         row_errors.append(f"mismatch: Quantity {row_qty} exceeds ordered quantity {matched_line.quantity}")
                         row_status = "rejected"
 
@@ -758,7 +758,7 @@ class FulfillmentHandoffViewSet(CheckAccessMixin, viewsets.ModelViewSet):
                         # Determine new status
                         current_status = handoff.status if handoff else "received"
                         new_status = current_status
-                        is_partial_qty = matched_line and (row_qty < matched_line.quantity)
+                        is_partial_qty = matched_line and row_qty is not None and row_qty < matched_line.quantity
                         if is_partial_qty:
                             new_status = "partially_shipped"
                         elif delivered_date:
@@ -1256,14 +1256,21 @@ class ReturnRequestViewSet(CheckAccessMixin, viewsets.ModelViewSet):
             target_sku = serializer.validated_data.get("sku")
             line_item = None
             prod = Product.objects.filter(sku=target_sku).first() if target_sku else None
-            from apps.routing.acceptance import suborder_purchase_lines
-            suborder_lines = suborder_purchase_lines(suborder)
-            if prod:
-                line_item = suborder_lines.filter(product_reference=prod.id).first()
-            if not line_item:
-                line_item = suborder_lines.first()
-            if line_item:
-                vendor_price = getattr(line_item, "unit_price_snapshot", None)
+            if suborder.order.mapping_contract_version:
+                # Accepted orders keep the vendor's own price; the purchase order line holds the buyer price.
+                accepted = suborder.accepted_lines.all()
+                accepted_line = (accepted.filter(product_reference=prod.id).first() if prod else None) or accepted.first()
+                if accepted_line:
+                    vendor_price = accepted_line.vendor_unit_price_snapshot
+            else:
+                from apps.routing.acceptance import suborder_purchase_lines
+                suborder_lines = suborder_purchase_lines(suborder)
+                if prod:
+                    line_item = suborder_lines.filter(product_reference=prod.id).first()
+                if not line_item:
+                    line_item = suborder_lines.first()
+                if line_item:
+                    vendor_price = getattr(line_item, "unit_price_snapshot", None)
 
         serializer.save(buyer_reference=buyer_id, ran=ran, vendor_wholesale_price=vendor_price)
 

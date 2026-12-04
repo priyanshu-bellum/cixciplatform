@@ -475,6 +475,9 @@ class OrderSerializer(serializers.ModelSerializer):
         from apps.fulfillment.models import FulfillmentHandoff
         from apps.tenant.models import Company
         subs = list(obj.routed_suborders.all())
+        vendor = _vendor_company_of(getattr(self.context.get('request'), 'user', None))
+        if vendor:
+            subs = [s for s in subs if s.vendor_company_reference == vendor.pk]
         sub_ids = [s.id for s in subs]
         cache = self.context.get('_handoff_cache')
         if cache is not None:
@@ -772,6 +775,14 @@ class VendorOrderExportLogSerializer(serializers.ModelSerializer):
         return "System"
 
 
+def _vendor_company_of(user):
+    """The vendor company of a non-admin vendor user, else None."""
+    if not user or getattr(user, "is_cixci_admin", False):
+        return None
+    company = getattr(getattr(user, "entity", None), "company", None)
+    return company if company is not None and company.company_type == "vendor" else None
+
+
 # ─── ViewSets ─────────────────────────────────────────────────────────────────
 
 class OrderViewSet(BuyerScopedQuerysetMixin, viewsets.ModelViewSet):
@@ -828,6 +839,10 @@ class OrderViewSet(BuyerScopedQuerysetMixin, viewsets.ModelViewSet):
         """List routed suborders for an order."""
         order = self.get_object()
         subs = order.routed_suborders.all()
+        vendor = _vendor_company_of(request.user)
+        if vendor:
+            # Another vendor's lines, prices and shipping in the same order are not this vendor's data.
+            subs = subs.filter(vendor_company_reference=vendor.pk)
         return Response(RoutedSuborderSerializer(subs, many=True).data)
 
     @action(detail=True, methods=["get"])
@@ -989,6 +1004,9 @@ class OrderViewSet(BuyerScopedQuerysetMixin, viewsets.ModelViewSet):
         suborders = order.routed_suborders.all()
         if not suborders.exists():
             return Response({"detail": "Order has no suborders to update."}, status=400)
+        if order.mapping_contract_version:
+            # Accepted shipping is immutable evidence (RoutedSuborder.save); answer instead of failing with 500.
+            return Response({"detail": "This order was accepted through the order API; its shipping address is fixed at acceptance and cannot be changed here."}, status=400)
 
         updated_count = 0
         for sub in suborders:
@@ -1034,6 +1052,15 @@ class OrderViewSet(BuyerScopedQuerysetMixin, viewsets.ModelViewSet):
         ineligible_suborders = []
         
         suborders_qs = RoutedSuborder.objects.filter(id__in=suborder_ids)
+        user = request.user
+        if not (getattr(user, "is_cixci_admin", False) or getattr(getattr(user, "company", None), "company_type", None) == "cixci_internal"):
+            company = getattr(user, "entity", None) and user.entity.company
+            if company is None:
+                suborders_qs = suborders_qs.none()
+            elif company.company_type == "vendor":
+                suborders_qs = suborders_qs.filter(vendor_company_reference=company.id)
+            else:
+                suborders_qs = suborders_qs.filter(order__company_scope_reference=company.id)
         if not suborders_qs.exists():
             return Response({"detail": "No valid suborders found for the provided IDs"}, status=400)
             

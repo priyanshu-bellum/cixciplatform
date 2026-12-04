@@ -210,13 +210,6 @@ def order_purchase_lines(order):
                                             purchase_order__company_scope_reference=order.company_scope_reference)
 
 
-def purchase_lines_by_order(orders):
-    """Purchase order lines of each order, keyed by order id (batch form of order_purchase_lines)."""
-    found = {}
-    for order in orders:
-        found[order.pk] = list(order_purchase_lines(order))
-    return found
-
 
 SHIPPING_ALIASES = (('customer_first_name', 'first_name'), ('customer_last_name', 'last_name'), ('address_1', 'address1'),
                     ('address_2', 'address2'), ('zip', 'zip_code'))

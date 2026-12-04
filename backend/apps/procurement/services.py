@@ -88,19 +88,9 @@ def orchestrate_po_finalization(po, customer_shipping=None):
         "po_number": po.po_number,
         "po_id": str(po.id)
     }
-    if customer_shipping:
-        routing_snap["customer_shipping"] = customer_shipping
-    else:
-        routing_snap["customer_shipping"] = {
-            "customer_first_name": "Jane",
-            "customer_last_name": "Doe",
-            "address_1": "100 Telco Way",
-            "address_2": "Suite A",
-            "city": "San Jose",
-            "state": "CA",
-            "zip": "95112",
-            "country": "US"
-        }
+    # Without a real address the suborder stays unexported until an admin adds one
+    # (update-shipping); a placeholder would be shipped to by the vendor.
+    routing_snap["customer_shipping"] = customer_shipping or {}
 
     suborder = RoutedSuborder.objects.create(
         order=order,

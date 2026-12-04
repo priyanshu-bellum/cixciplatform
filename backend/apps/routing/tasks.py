@@ -22,8 +22,27 @@ def run_manual_vendor_exports(self, current_time=None):
     """
     Query routed orders, group them by Vendor/Buyer, and generate/email CSV files.
     """
-    if current_time is None:
-        current_time = timezone.now().strftime("%H:%M")
+    from datetime import timedelta
+    from django.core.cache import cache
+    now = timezone.now()
+    if current_time is not None:
+        hour, minute = (int(part) for part in current_time.split(":"))
+        now = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+
+    def due_slot(send_time):
+        """The send slot reached in the last 20 minutes, if any.
+
+        Beat runs this every 15 minutes from its own start time, so an exact HH:MM
+        match was missed on most days.
+        """
+        try:
+            hour, minute = (int(part) for part in str(send_time).split(":")[:2])
+            slot = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+        except (TypeError, ValueError):
+            return None
+        if slot > now:
+            slot -= timedelta(days=1)
+        return slot if now - slot < timedelta(minutes=20) else None
 
     # Find all active manual vendors
     manual_vendors = Company.objects.filter(company_type="vendor", status="active")
@@ -44,14 +63,10 @@ def run_manual_vendor_exports(self, current_time=None):
         if integration_mode != "manual":
             continue
 
-        # Check if current_time matches time1 or time2
-        is_due = False
-        if time1 and time1 == current_time:
-            is_due = True
-        elif time2 and time2 == current_time:
-            is_due = True
-
-        if not is_due:
+        slot = due_slot(time1) if time1 else None
+        slot = slot or (due_slot(time2) if time2 else None)
+        # One export per vendor and slot even when two runs fall inside the window.
+        if slot is None or not cache.add(f"manual_vendor_export:{vendor.id}:{slot.isoformat()}", 1, 2 * 86400):
             continue
 
         # If due, perform the export!
@@ -112,16 +127,8 @@ def validate_line_eligibility(sub, line, product, vendor, buyer_company):
         shipping = customer_shipping_fields(sub.routing_snapshot.get("customer_shipping"))
         
     if not shipping or not isinstance(shipping, dict):
-        # Fallback to default shipping details for backwards compatibility with tests that don't pass shipping data.
-        shipping = {
-            "customer_first_name": "John",
-            "customer_last_name": "Doe",
-            "address_1": "123 Main St",
-            "city": "Austin",
-            "state": "TX",
-            "zip": "78701",
-            "country": "US"
-        }
+        # Never invent an address: the vendor would ship to it.
+        return False, "Customer shipping address is missing"
     
     def safe_str(val):
         if val is None:
@@ -340,23 +347,15 @@ def trigger_vendor_export(vendor, trigger_type="SYSTEM", triggered_by=None, subo
         for sub, lines in eligible_subs:
             from .acceptance import customer_shipping_fields
             shipping = customer_shipping_fields(sub.routing_snapshot.get("customer_shipping")) if sub.routing_snapshot else None
-            if not shipping:
-                shipping = {
-                    "customer_first_name": "John",
-                    "customer_last_name": "Doe",
-                    "address_1": "123 Main St",
-                    "address_2": "",
-                    "city": "Austin",
-                    "state": "TX",
-                    "zip": "78701"
-                }
-            first_name = shipping.get("customer_first_name") or "John"
-            last_name = shipping.get("customer_last_name") or "Doe"
-            address_1 = shipping.get("address_1") or "123 Main St"
+            # Only suborders that passed validate_line_eligibility reach here, so the address is complete.
+            shipping = shipping or {}
+            first_name = shipping.get("customer_first_name") or ""
+            last_name = shipping.get("customer_last_name") or ""
+            address_1 = shipping.get("address_1") or ""
             address_2 = shipping.get("address_2") or ""
-            city = shipping.get("city") or "Austin"
-            state = shipping.get("state") or "TX"
-            zip_code = shipping.get("zip") or "78701"
+            city = shipping.get("city") or ""
+            state = shipping.get("state") or ""
+            zip_code = shipping.get("zip") or ""
 
             for line in lines:
                 sku = "N/A"

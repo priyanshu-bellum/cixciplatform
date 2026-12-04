@@ -85,11 +85,15 @@ class DispatchViewSet(CheckAccessMixin, viewsets.ReadOnlyModelViewSet):
         dispatch = self.get_object()
         if dispatch.status not in ('failed', 'configuration_required'):
             return Response({'error': 'Only failed dispatches can be retried.'}, status=400)
-        from .order_dispatch import publish_dispatch
-        dispatch.status = 'retrying'
-        dispatch.save(update_fields=['status'])
-        publish_dispatch(dispatch.pk)
-        return Response({'status': 'retrying', 'dispatch_id': str(dispatch.pk)})
+        from django.core.exceptions import ValidationError
+        from .order_dispatch import request_supplier_dispatch
+        # Re-reads the vendor's commerce profile, so a dispatch refused before the vendor
+        # was set up can be sent once the setup is saved.
+        try:
+            dispatch = request_supplier_dispatch(dispatch.suborder_id, retry=True, actor=request.user)
+        except ValidationError as error:
+            return Response({'error': ' '.join(error.messages)}, status=400)
+        return Response({'status': dispatch.status, 'dispatch_id': str(dispatch.pk), 'error_code': dispatch.last_error_code})
 
 
 class WebhookReceiptViewSet(CheckAccessMixin, viewsets.ReadOnlyModelViewSet):

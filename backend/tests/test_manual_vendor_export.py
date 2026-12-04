@@ -17,6 +17,10 @@ from apps.routing.tasks import run_manual_vendor_exports
 from apps.notification.tasks import process_notification_request
 from apps.procurement.services import orchestrate_po_finalization
 
+# Orders now carry the real customer address; export refuses a suborder without one.
+SHIPPING = {"customer_first_name": "Ada", "customer_last_name": "Lovelace", "address_1": "1 Main Street",
+            "address_2": "", "city": "Austin", "state": "TX", "zip": "78701", "country": "US"}
+
 @pytest.mark.django_db
 class TestManualVendorExport:
 
@@ -81,7 +85,7 @@ class TestManualVendorExport:
         po.approved_at = timezone.now()
         po.save()
 
-        orchestrate_po_finalization(po)
+        orchestrate_po_finalization(po, customer_shipping=SHIPPING)
 
         # Check Order and RoutedSuborder are created but have status PLACED
         order = Order.objects.get(id=po.id)
@@ -168,7 +172,7 @@ class TestManualVendorExport:
             unit_price_snapshot=10.0,
             line_total=50.0,
         )
-        orchestrate_po_finalization(po)
+        orchestrate_po_finalization(po, customer_shipping=SHIPPING)
 
         # Run automated export at due time
         run_manual_vendor_exports(current_time="08:00")
@@ -234,7 +238,7 @@ class TestManualVendorExport:
             unit_price_snapshot=10.0,
             line_total=50.0,
         )
-        orchestrate_po_finalization(po)
+        orchestrate_po_finalization(po, customer_shipping=SHIPPING)
 
         order = Order.objects.get(id=po.id)
         suborder = RoutedSuborder.objects.get(order=order)
@@ -298,7 +302,8 @@ class TestManualVendorExport:
             "suborder_ids": [str(suborder.id)]
         }, format="json")
         assert response.status_code == 200
-        assert response.data["preview"]["eligible_count"] == 1
+        assert response.data["preview"]["eligible_count"] == 0
+        assert "Customer shipping address is missing" in str(response.data["preview"]["ineligible_suborders"])
 
     def test_manual_export_legacy_suborder_null_snapshot(self, admin_client, buyer_company, buyer_user, vendor_company, product):
         from unittest.mock import patch
@@ -343,7 +348,7 @@ class TestManualVendorExport:
                 "suborder_ids": [str(suborder.id)]
             }, format="json")
             assert response.status_code == 200
-            assert response.data["preview"]["eligible_count"] == 1
+            assert "Customer shipping address is missing" in str(response.data["preview"]["ineligible_suborders"])
 
     def test_manual_export_legacy_suborder_string_snapshot(self, admin_client, buyer_company, buyer_user, vendor_company, product):
         vendor_company.external_id = json.dumps({"integration_mode": "manual"})
@@ -381,7 +386,8 @@ class TestManualVendorExport:
             "suborder_ids": [str(suborder.id)]
         }, format="json")
         assert response.status_code == 200
-        assert response.data["preview"]["eligible_count"] == 1
+        assert response.data["preview"]["eligible_count"] == 0
+        assert "Customer shipping address is missing" in str(response.data["preview"]["ineligible_suborders"])
 
     def test_manual_export_integer_zip_code(self, admin_client, buyer_company, buyer_user, vendor_company, product):
         vendor_company.external_id = json.dumps({"integration_mode": "manual"})
@@ -501,7 +507,7 @@ class TestManualVendorExport:
             unit_price_snapshot=10.0,
             line_total=50.0,
         )
-        orchestrate_po_finalization(po)
+        orchestrate_po_finalization(po, customer_shipping=SHIPPING)
 
         order = Order.objects.get(id=po.id)
         suborder = RoutedSuborder.objects.get(order=order)
@@ -569,7 +575,7 @@ class TestManualVendorExport:
             unit_price_snapshot=10.0,
             line_total=50.0,
         )
-        orchestrate_po_finalization(po)
+        orchestrate_po_finalization(po, customer_shipping=SHIPPING)
         run_manual_vendor_exports(current_time="08:00")
 
         log = VendorOrderExportLog.objects.get(vendor_company_reference=vendor_company.id)
