@@ -4,6 +4,12 @@ Historical implementation changes belong in Git history and existing release gui
 they are not reconstructed as newly verified facts here. Add meaningful entries
 chronologically with task, reason, files/features/contracts, verification and risk.
 
+## 2026-12-05 — TASK-040 — Balaji commerce profile per the Balaji API doc
+
+- Reason: Balaji profile could not be saved (generic config), ship-to not settable,
+  webhook registration missing. Adapter template applied, ship-to selectable,
+  register/rotate/test webhook actions against Balaji's documented API.
+
 ## 2026-12-04 — TASK-039 — Commerce profile connection list and webhook URL
 
 - Reason: Connection dropdown empty (wrong source); webhook URL hidden until a secret

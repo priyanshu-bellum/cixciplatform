@@ -29,3 +29,68 @@ def test_profile_refuses_another_vendors_connection_and_lists_the_vendors_own(ad
     assert admin_client.patch(f"{URL}{profile}/", {"webhook_enabled": True}, format="json").status_code == 400
     enabled = admin_client.patch(f"{URL}{profile}/", {"webhook_enabled": True, "webhook_secret": "from-balaji"}, format="json")
     assert enabled.status_code == 200 and enabled.data["has_webhook_secret"] is True and enabled.data["webhook_url"] == url
+
+
+def test_balaji_profile_takes_the_balaji_template_and_the_chosen_ship_to(admin_client):
+    balaji = _make_company("Balaji Wireless")
+    connection = _make_connection(balaji, endpoint="https://shop.balajibrands.com/api/v1/catalog")
+    created = admin_client.post(URL, {"vendor_company": str(balaji.id), "connection": str(connection.id), "adapter": "balaji",
+                                      "mode": "test", "order_enabled": True, "polling_enabled": True}, format="json")
+    assert created.status_code == 201, created.data
+    config = created.data["config"]
+    assert config["order"]["path"] == "/api/v1/orders" and config["order"]["dry_run_query"] == {"dry_run": "true"}
+    assert config["ship_to"]["mode"] == "unconfigured"
+    updated = admin_client.patch(f"{URL}{created.data['id']}/", {"ship_to": {"mode": "address"}}, format="json")
+    assert updated.status_code == 200, updated.data
+    assert updated.data["config"]["ship_to"] == {"mode": "address", "address_id": None, "store_id": ""}
+    assert updated.data["config"]["order"]["path"] == "/api/v1/orders"
+
+
+def test_register_rotate_and_test_the_balaji_webhook(admin_client):
+    import hashlib, hmac, json, time
+    from unittest import mock
+    from apps.integration.commerce_models import VendorCommerceProfile
+    balaji = _make_company("Balaji Wireless")
+    connection = _make_connection(balaji, endpoint="https://shop.balajibrands.com/api/v1/catalog")
+    profile_id = admin_client.post(URL, {"vendor_company": str(balaji.id), "connection": str(connection.id), "adapter": "balaji",
+                                         "mode": "test"}, format="json").data["id"]
+    register = f"{URL}{profile_id}/register-webhook/"
+    assert admin_client.post(register, {"origin": "http://testnew.cixci.com"}, format="json").status_code == 400
+
+    calls = []
+
+    def vendor(transport, params=None, *, method="GET", body=None, accepted_statuses=(200,), extra_headers=None):
+        calls.append((transport.endpoint_url, body))
+        if transport.endpoint_url.endswith("/rotate-secret"):
+            return 200, {"success": True, "data": {"endpoint": {"id": "cwe_1"}, "secret": "whsec_rotated_secret"}}
+        if transport.endpoint_url.endswith("/test"):
+            return 200, {"success": True, "data": {"event_id": "evt_1", "delivered": True, "status_code": 204, "error": None}}
+        return 201, {"success": True, "data": {"endpoint": {"id": "cwe_1", "mode": "test"}, "secret": "whsec_first_secret"}}
+
+    with mock.patch("apps.integration.catalog_transport.request_json", side_effect=vendor):
+        done = admin_client.post(register, {"origin": "https://testnew.cixci.com"}, format="json")
+        assert done.status_code == 200, done.data
+        assert "whsec_first_secret" not in json.dumps(done.data), done.data
+        assert done.data["secret_prefix"] == "whsec_firs"
+        assert calls[0][0] == "https://shop.balajibrands.com/api/v1/webhooks"
+        assert calls[0][1]["url"].endswith(f"/api/v1/integration/webhooks/{VendorCommerceProfile.objects.get(pk=profile_id).receiver_id}/")
+        assert "shipment.created" in calls[0][1]["events"]
+        profile = VendorCommerceProfile.objects.get(pk=profile_id)
+        assert profile.webhook_enabled and profile.provider_webhook_id == "cwe_1" and profile.encrypted_webhook_secret
+        assert admin_client.post(register, {"origin": "https://testnew.cixci.com"}, format="json").status_code == 400
+        tested = admin_client.post(f"{URL}{profile_id}/test-webhook/", {"type": "shipment.created"}, format="json")
+        assert tested.status_code == 200 and tested.data["delivered"] is True and calls[-1][0].endswith("/api/v1/webhooks/cwe_1/test")
+        rotated = admin_client.post(f"{URL}{profile_id}/rotate-webhook-secret/", {}, format="json")
+        assert rotated.status_code == 200 and rotated.data["secret_prefix"] == "whsec_rota"
+
+    # An event signed by Balaji with the current secret is accepted by the receiver.
+    from django.test import Client
+    body = json.dumps({"id": "evt_9", "type": "shipment.created", "created_at": "2026-12-05T00:00:00Z", "test": True,
+                       "customer_id": 1, "data": {"shipment": {"shipment_number": "IF1", "order_number": "SO1", "tracking": []}}}).encode()
+    stamp = str(int(time.time()))
+    signature = hmac.new(b"whsec_rotated_secret", stamp.encode() + b"." + body, hashlib.sha256).hexdigest()
+    url = f"/api/v1/integration/webhooks/{VendorCommerceProfile.objects.get(pk=profile_id).receiver_id}/"
+    accepted = Client().post(url, body, content_type="application/json", HTTP_BALAJI_SIGNATURE=f"t={stamp},v1={signature}")
+    assert accepted.status_code in (200, 202), accepted.content
+    refused = Client().post(url, body, content_type="application/json", HTTP_BALAJI_SIGNATURE=f"t={stamp},v1={'0' * 64}")
+    assert refused.status_code == 401

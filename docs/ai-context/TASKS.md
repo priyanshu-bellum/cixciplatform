@@ -1,8 +1,43 @@
 # Persistent tasks
 
-Latest completion: TASK-039 (commerce profile connection list and webhook URL); TASK-038 (client video: search, counts, device categories, dropdown order, template export); TASK-037 (vendor side of API orders, no placeholder addresses); TASK-036 (API orders: lines, vendor CSV, export); TASK-035 (maintenance mode); TASK-034 (API Activity: admin page of API-key requests); TASK-033 (category rule changes refresh Vendor Audit); TASK-032 (Universal type chips show names, not IDs); TASK-031 (watch bands: series mapping, watch size mapping); TASK-030 (client video fixes: colors, labels, eligible types, supported categories); TASK-029 (Balaji products held by required answers; Vendor Audit/Missing Devices client follow-ups); TASK-028 (BeQuick plan); TASK-027 (Telco key removal).
+Latest completion: TASK-040 (Balaji commerce profile per Balaji API doc); TASK-039 (commerce profile connection list and webhook URL); TASK-038 (client video: search, counts, device categories, dropdown order, template export); TASK-037 (vendor side of API orders, no placeholder addresses); TASK-036 (API orders: lines, vendor CSV, export); TASK-035 (maintenance mode); TASK-034 (API Activity: admin page of API-key requests); TASK-033 (category rule changes refresh Vendor Audit); TASK-032 (Universal type chips show names, not IDs); TASK-031 (watch bands: series mapping, watch size mapping); TASK-030 (client video fixes: colors, labels, eligible types, supported categories); TASK-029 (Balaji products held by required answers; Vendor Audit/Missing Devices client follow-ups); TASK-028 (BeQuick plan); TASK-027 (Telco key removal).
 Open follow-up: ISSUE-018 (revoke the exposed Telco key on every environment); TASK-014 (provider mappings/images and remote test diagnostics).
 TASK-002–008 record earlier discoveries. IDs are permanent.
+
+## TASK-040 — Balaji commerce profile and webhooks per the Balaji API doc
+
+- Status: completed
+- Date: 2026-12-05.
+- Report: saving a Balaji commerce profile failed "Preserve the verified Balaji
+  order/dry-run contract"; user asked to analyse the Balaji API doc and do what Balaji needs.
+- Source: https://www.balajiwireless.com/integrations/api (read 2026-12-05). Webhooks:
+  `POST /api/v1/webhooks` {url, events, description} (scope webhooks:manage) returns the
+  signing secret once at `data.secret` and the endpoint at `data.endpoint.id`;
+  `POST /api/v1/webhooks/{id}/rotate-secret`, `POST /api/v1/webhooks/{id}/test`
+  {type}; signature `Balaji-Signature: t=<unix>,v1=<hex HMAC-SHA256 of "<t>.<raw body>">`,
+  5-minute tolerance; a test key makes a test endpoint (test events only); sending is off
+  until Balaji enables it. Orders: ship_to {address|address_id|store_id}; drop-ship needs
+  Balaji enablement (403 DROPSHIP_NOT_ENABLED), a store map requires store_id.
+- Verified unchanged in code: signature check, envelope paths, shipment fields, order
+  template (po_number, ship_to, lines sku/quantity/line_ref), dry_run, result map.
+- Root causes / fixes:
+  1. New profiles took the generic config (model default); Balaji adapter refused it.
+     The serializer applies the adapter's template when no config is sent or the
+     adapter changes.
+  2. Ship-to could not be set from the screen (orders stayed configuration_required).
+     Profile accepts `ship_to` {mode, address_id, store_id}; dialog adds "Ship to"
+     (not configured / customer address / vendor address ID / vendor store ID). No
+     default is chosen: the plan says do not assume drop-ship.
+  3. Registration was not implemented and the secret path was wrong
+     (`data.signing_secret`). New profile actions register-webhook, rotate-webhook-secret,
+     test-webhook call Balaji with the connection's credentials; the secret is stored
+     encrypted, never returned/logged (prefix only); Balaji secret path `data.secret`.
+     The vendor answer is not passed through redact() (it blanked the secret).
+- Tests: test_commerce_profile_connection.py (register/rotate/test with mocked Balaji,
+  signed event accepted with the rotated secret, bad signature 401); backend 1,135 passed.
+- Not verified against Balaji: no request was made to Balaji from this session. The
+  order ship_to.address also sends `country`, which the doc does not list (US only);
+  a Test-mode dry run will show whether Balaji accepts it.
 
 ## TASK-039 — Commerce profile: empty Connection list, webhook URL and secret
 

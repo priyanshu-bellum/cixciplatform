@@ -26,6 +26,8 @@ import secrets
 
 class CommerceProfileSerializer(serializers.ModelSerializer):
     webhook_secret = serializers.CharField(write_only=True, required=False, allow_blank=True)
+    # Where the vendor ships: {"mode": unconfigured|address|address_id|store_id, "address_id", "store_id"}.
+    ship_to = serializers.DictField(write_only=True, required=False)
     has_webhook_secret = serializers.SerializerMethodField()
     has_outbound_secret = serializers.SerializerMethodField()
     webhook_url = serializers.SerializerMethodField()
@@ -40,13 +42,13 @@ class CommerceProfileSerializer(serializers.ModelSerializer):
             'order_enabled', 'webhook_enabled', 'polling_enabled',
             'outbound_enabled', 'outbound_url', 'outbound_events',
             'config', 'config_version', 'receiver_id',
-            'webhook_secret', 'has_webhook_secret', 'has_outbound_secret', 'webhook_url',
+            'webhook_secret', 'ship_to', 'has_webhook_secret', 'has_outbound_secret', 'webhook_url', 'provider_webhook_id',
             'available_outbound_events',
             'next_poll_at', 'connection_label', 'vendor_name',
             'created_at', 'updated_at',
         )
         read_only_fields = (
-            'id', 'config_version', 'receiver_id',
+            'id', 'config_version', 'receiver_id', 'provider_webhook_id',
             'connection_label', 'vendor_name',
             'created_at', 'updated_at',
         )
@@ -82,6 +84,21 @@ class CommerceProfileSerializer(serializers.ModelSerializer):
         vendor = data.get('vendor_company') or getattr(self.instance, 'vendor_company', None)
         if connection and vendor and connection.vendor_company_id != vendor.pk:
             raise serializers.ValidationError({'connection': 'Choose an API connection of this vendor.'})
+        # Without an explicit config the profile takes its adapter's verified template
+        # (the model default is the generic one, which the Balaji adapter refuses).
+        adapter = data.get('adapter') or getattr(self.instance, 'adapter', 'generic_json')
+        if 'config' not in data and (self.instance is None or adapter != self.instance.adapter):
+            data['config'] = deepcopy(BALAJI_COMMERCE_CONFIG if adapter == 'balaji' else GENERIC_COMMERCE_CONFIG)
+        ship_to = data.pop('ship_to', None)
+        if ship_to is not None:
+            config = deepcopy(data.get('config') or self.instance.config)
+            address_id = ship_to.get('address_id')
+            config['ship_to'] = {
+                'mode': ship_to.get('mode') or 'unconfigured',
+                'address_id': int(address_id) if str(address_id or '').strip().isdigit() else None,
+                'store_id': str(ship_to.get('store_id') or '').strip(),
+            }
+            data['config'] = config
         webhook_secret = data.pop('webhook_secret', None)
         if webhook_secret:
             data['encrypted_webhook_secret'] = encrypt_webhook_secret(
@@ -167,6 +184,9 @@ class VendorCommerceProfileViewSet(CheckAccessMixin, viewsets.ModelViewSet):
         'generate_outbound_secret': 'integration.connection.write',
         'rotate_outbound_secret': 'integration.connection.write',
         'cancel_order': 'integration.connection.write',
+        'register_webhook': 'integration.connection.write',
+        'rotate_webhook_secret': 'integration.connection.write',
+        'test_webhook': 'integration.connection.write',
         'sync_finance': 'integration.connection.write',
     }
 
@@ -279,6 +299,94 @@ class VendorCommerceProfileViewSet(CheckAccessMixin, viewsets.ModelViewSet):
         page = self.paginate_queryset(qs)
         return self.get_paginated_response(
             OutboundDeliverySerializer(page, many=True).data)
+
+    # Vendor-side webhook endpoint (Balaji: POST /api/v1/webhooks, scope webhooks:manage).
+
+    def _vendor_webhook_call(self, profile, path, body):
+        """One call to the vendor's webhook API with the profile connection's credentials."""
+        from .catalog_config import path_value
+        from .catalog_sync import _reserve_request
+        from .catalog_transport import CatalogTransportError, request_json
+        from .order_dispatch import profile_transport
+        transport = profile_transport(profile, path)
+        try:
+            with transaction.atomic():
+                _reserve_request(profile.connection, catalog_rows=False)
+            _http, response = request_json(transport, method='POST', body=body, accepted_statuses=(200, 201))
+        except CatalogTransportError as error:
+            raise serializers.ValidationError({'detail': f'The vendor refused the request ({error.provider_code or error.code}).'})
+        # Not passed through redact(): it would blank the signing secret this call exists
+        # to read. Only chosen fields of the answer are kept or returned.
+        if not isinstance(response, dict) or response.get('success') is False:
+            raise serializers.ValidationError({'detail': 'The vendor answered without success.'})
+        return response, path_value
+
+    def _store_vendor_secret(self, profile, response, path_value, request, event, **extra):
+        hook = profile.config.get('webhook', {})
+        secret = path_value(response, hook.get('registration_secret_path') or 'data.secret') or path_value(response, 'data.secret')
+        if not isinstance(secret, str) or not secret or len(secret) > 500:
+            raise serializers.ValidationError({'detail': 'The vendor did not return a signing secret.'})
+        profile.encrypted_webhook_secret = encrypt_webhook_secret(secret.encode())
+        profile.webhook_enabled = True
+        profile.updated_by = request.user
+        for field, value in extra.items():
+            setattr(profile, field, value)
+        profile.save()
+        # The secret itself is never returned, logged or audited.
+        audit(event, profile.connection, request.user, profile_id=str(profile.pk),
+              endpoint_id=profile.provider_webhook_id, secret_prefix=secret[:10])
+        return secret[:10]
+
+    @action(detail=True, methods=['post'], url_path='register-webhook')
+    def register_webhook(self, request, pk=None):
+        """Register this profile's receiver URL with the vendor and keep the signing secret it returns."""
+        profile = self.get_object()
+        hook = profile.config.get('webhook', {})
+        if not hook.get('registration_path'):
+            raise serializers.ValidationError({'detail': 'This adapter has no webhook registration API; give the vendor the URL and paste its secret.'})
+        if profile.provider_webhook_id:
+            raise serializers.ValidationError({'detail': 'A webhook is already registered with the vendor. Rotate its secret instead.'})
+        origin = str(request.data.get('origin') or '').rstrip('/')
+        if not origin.startswith('https://'):
+            raise serializers.ValidationError({'detail': 'The vendor only delivers to a public https address.'})
+        url = f'{origin}/api/v1/integration/webhooks/{profile.receiver_id}/'
+        response, path_value = self._vendor_webhook_call(profile, hook['registration_path'], {
+            'url': url, 'events': hook.get('events', []), 'description': 'CIXCI order and shipment updates'})
+        endpoint_id = path_value(response, 'data.endpoint.id') or path_value(response, 'data.id')
+        if not isinstance(endpoint_id, str) or not endpoint_id or len(endpoint_id) > 200:
+            raise serializers.ValidationError({'detail': 'The vendor did not return the webhook endpoint id.'})
+        prefix = self._store_vendor_secret(profile, response, path_value, request, 'commerce_webhook_registered',
+                                           provider_webhook_id=endpoint_id)
+        return Response({'endpoint_id': endpoint_id, 'url': url, 'secret_prefix': prefix,
+                         'mode': path_value(response, 'data.endpoint.mode'), 'webhook_enabled': True})
+
+    @action(detail=True, methods=['post'], url_path='rotate-webhook-secret')
+    def rotate_webhook_secret(self, request, pk=None):
+        """Ask the vendor for a new signing secret; the old one stops working at once."""
+        profile = self.get_object()
+        hook = profile.config.get('webhook', {})
+        if not profile.provider_webhook_id or not hook.get('registration_path'):
+            raise serializers.ValidationError({'detail': 'Register the webhook with the vendor first.'})
+        response, path_value = self._vendor_webhook_call(
+            profile, f"{hook['registration_path']}/{profile.provider_webhook_id}/rotate-secret", {})
+        prefix = self._store_vendor_secret(profile, response, path_value, request, 'commerce_webhook_secret_rotated')
+        return Response({'endpoint_id': profile.provider_webhook_id, 'secret_prefix': prefix})
+
+    @action(detail=True, methods=['post'], url_path='test-webhook')
+    def test_webhook(self, request, pk=None):
+        """Ask the vendor to send one test event to the registered URL."""
+        profile = self.get_object()
+        hook = profile.config.get('webhook', {})
+        if not profile.provider_webhook_id or not hook.get('registration_path'):
+            raise serializers.ValidationError({'detail': 'Register the webhook with the vendor first.'})
+        event_type = str(request.data.get('type') or 'shipment.created')
+        if event_type not in hook.get('events', []):
+            raise serializers.ValidationError({'type': 'Choose one of the registered events.'})
+        response, path_value = self._vendor_webhook_call(
+            profile, f"{hook['registration_path']}/{profile.provider_webhook_id}/test", {'type': event_type})
+        audit('commerce_webhook_test_requested', profile.connection, request.user, profile_id=str(profile.pk), event_type=event_type)
+        return Response({'delivered': path_value(response, 'data.delivered'), 'status_code': path_value(response, 'data.status_code'),
+                         'error': path_value(response, 'data.error'), 'event_id': path_value(response, 'data.event_id')})
 
     @action(detail=True, methods=['post'], url_path='generate-outbound-secret')
     def generate_outbound_secret(self, request, pk=None):

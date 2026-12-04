@@ -2,7 +2,10 @@
 
 Active task: TASK-019 — in_progress.
 
-TASK-039 (2026-12-04, completed, uncommitted): commerce profile lists the vendor's
+TASK-040 (2026-12-05, completed, uncommitted): Balaji commerce profile saves with the
+Balaji template; Ship to selectable; Register/Rotate/Test webhook with Balaji's API.
+
+TASK-039 (2026-12-04, completed, pushed 0fe8ccb): commerce profile lists the vendor's
 catalog connections; webhook URL available before the vendor's signing secret.
 
 TASK-038 (2026-12-04, completed, pushed e1418dc): client video fixes (search, dashboard

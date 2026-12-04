@@ -47,7 +47,7 @@ BALAJI_COMMERCE_CONFIG['orders']['status_map'].update({'Pending Fulfillment':'pr
 # The documented Balaji shipment schema does NOT provide line quantities or ETA.
 BALAJI_COMMERCE_CONFIG['shipments'].update(lines_path='',eta_path='',delivered_at_path='')
 BALAJI_COMMERCE_CONFIG['webhook'].update(scheme='balaji_v1',signature_header='Balaji-Signature',timestamp_header='',
-    registration_path='/api/v1/webhooks',
+    registration_path='/api/v1/webhooks',registration_secret_path='data.secret',
     events=['order.created','order.updated','shipment.created','shipment.delivered',
             'invoice.created','invoice.paid','credit_memo.created','payment.applied',
             'return.created','return.updated','item.stock_changed','item.eta_changed'],
