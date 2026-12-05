@@ -78,8 +78,11 @@ def process_finance_poll(run_id):
         while pages < MAX_PAGES:
             if run.cursor:
                 params['cursor'] = run.cursor.get('next', '')
-            http_status, response = request_json(
-                transport, params, method='GET', accepted_statuses=(200,))
+            from .vendor_activity import vendor_activity
+            with vendor_activity('finance_sync', vendor_company_id=profile.vendor_company_id, connection_id=profile.connection_id,
+                                 profile_id=profile.pk):
+                http_status, response = request_json(
+                    transport, params, method='GET', accepted_statuses=(200,))
             if not isinstance(response, dict):
                 break
 

@@ -94,7 +94,10 @@ def process_shipment_poll(poll_id):
 
             transport = profile_transport(profile, cfg.get('path', '/shipments'))
             _reserve_request(profile.connection, catalog_rows=False)
-            response = fetch_json(transport, params)
+            from .vendor_activity import vendor_activity
+            with vendor_activity('shipment_poll', vendor_company_id=profile.vendor_company_id, connection_id=profile.connection_id,
+                                 profile_id=profile.pk):
+                response = fetch_json(transport, params)
 
             items_path = cfg.get('items_path', 'data.shipments')
             items = path_value(response, items_path)

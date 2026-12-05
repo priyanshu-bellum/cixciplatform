@@ -103,6 +103,8 @@ class ApiKeyRequestLogMiddleware:
 def purge_old_request_logs():
     days = getattr(settings, "API_REQUEST_LOG_RETENTION_DAYS", 90)
     deleted, _ = ApiRequestLog.objects.filter(created_at__lt=timezone.now() - timedelta(days=days)).delete()
+    from .vendor_activity import purge_old_vendor_logs
+    deleted += purge_old_vendor_logs(days)
     if deleted:
         logger.info("Purged %s API request log rows older than %s days", deleted, days)
     return deleted

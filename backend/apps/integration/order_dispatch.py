@@ -169,7 +169,11 @@ def process_supplier_dispatch(dispatch_id):
                 auth_header=dispatch.transport_auth_header,encrypted_credentials=dispatch.encrypted_transport_credentials)
             _reserve_request(profile.connection,catalog_rows=False)
             headers={cfg['idempotency_header']:str(dispatch.pk)} if cfg['idempotency_header'] else {}
-            http,response=request_json(transport,params,method='POST',body=payload,accepted_statuses=(200,201,202),extra_headers=headers)
+            from .vendor_activity import vendor_activity
+            with vendor_activity('order_dispatch',vendor_company_id=dispatch.vendor_company_id,connection_id=profile.connection_id,
+                    profile_id=profile.pk,dispatch_id=dispatch.pk,suborder_id=dispatch.suborder_id,order_id=dispatch.suborder.order_id,
+                    po_number=dispatch.po_number,buyer_order_number=(dispatch.suborder.routing_snapshot or {}).get('buyer_order_number','')):
+                http,response=request_json(transport,params,method='POST',body=payload,accepted_statuses=(200,201,202),extra_headers=headers)
             from .catalog_secrets import redact,decrypt_credentials
             response=redact(response,list(decrypt_credentials(transport).values()))
             if not isinstance(response,dict) or cfg['success_path'] and path_value(response,cfg['success_path']) is not True:
@@ -263,13 +267,26 @@ def cancel_supplier_order(dispatch_id, *, actor=None):
     elif transport.auth_type == 'api_key' and token:
         headers[transport.auth_header] = token
 
+    import time as _time
+    from .vendor_activity import record_outbound, vendor_activity
+    started, body, http_status, failure = _time.monotonic(), b'', None, None
     try:
         conn.request('DELETE', parsed.path, headers=headers)
         resp = conn.getresponse()
         body = resp.read()
         http_status = resp.status
+    except Exception as error:
+        failure = error
+        raise
     finally:
         conn.close()
+        with vendor_activity('order_cancel', vendor_company_id=dispatch.vendor_company_id, connection_id=profile.connection_id,
+                             profile_id=profile.pk, dispatch_id=dispatch.pk, suborder_id=dispatch.suborder_id,
+                             order_id=dispatch.suborder.order_id, po_number=dispatch.po_number):
+            record_outbound(method='DELETE', url=transport.endpoint_url, params=None, body=None, status=http_status,
+                            response=body if http_status in (200, 202, 204) else None,
+                            error=failure or (SimpleNamespace(code='PROVIDER_REJECTED', provider_body=body, status=http_status) if http_status and http_status >= 400 else None),
+                            duration_ms=int((_time.monotonic() - started) * 1000), credentials=[token])
 
     if http_status in (200, 202, 204):
         with transaction.atomic():

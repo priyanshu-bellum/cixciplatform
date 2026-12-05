@@ -2,7 +2,10 @@
 
 Active task: TASK-019 — in_progress.
 
-TASK-042 (2026-12-05, uncommitted): supplier dispatch keeps the provider's error message and
+TASK-043 (2026-12-05, completed, uncommitted): Integration → Vendor Activity (vendor API
+traffic both ways, masked bodies, order trace); deploy needs migration integration 0013.
+
+TASK-042 (2026-12-05, pushed 12a95ef): supplier dispatch keeps the provider's error message and
 request id; Balaji drop-ship payload sends state codes, no country, no empty fields.
 
 TASK-041 (2026-12-05, completed, pushed f6d841d): commerce profile JSON config editor;

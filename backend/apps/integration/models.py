@@ -295,3 +295,4 @@ from .buyer_webhooks import BuyerWebhookEndpoint, BuyerWebhookDelivery  # noqa: 
 from .commerce_models import VendorCommerceProfile, SupplierOrderDispatch, VendorWebhookReceipt, VendorCommercePollRun, VendorOutboundDelivery, VendorFinanceRecord, VendorReturnRecord  # noqa: E402,F401
 
 from .api_activity_models import ApiRequestLog  # noqa: E402,F401
+from .vendor_activity_models import VendorRequestLog  # noqa: E402,F401

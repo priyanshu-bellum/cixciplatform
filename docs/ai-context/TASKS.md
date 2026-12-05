@@ -1,8 +1,37 @@
 # Persistent tasks
 
-Latest completion: TASK-042 (keep supplier error message and request id); TASK-041 (commerce config editor, generic webhook registration); TASK-040 (Balaji commerce profile per Balaji API doc); TASK-039 (commerce profile connection list and webhook URL); TASK-038 (client video: search, counts, device categories, dropdown order, template export); TASK-037 (vendor side of API orders, no placeholder addresses); TASK-036 (API orders: lines, vendor CSV, export); TASK-035 (maintenance mode); TASK-034 (API Activity: admin page of API-key requests); TASK-033 (category rule changes refresh Vendor Audit); TASK-032 (Universal type chips show names, not IDs); TASK-031 (watch bands: series mapping, watch size mapping); TASK-030 (client video fixes: colors, labels, eligible types, supported categories); TASK-029 (Balaji products held by required answers; Vendor Audit/Missing Devices client follow-ups); TASK-028 (BeQuick plan); TASK-027 (Telco key removal).
+Latest completion: TASK-043 (Vendor Activity log and order trace); TASK-042 (keep supplier error message and request id); TASK-041 (commerce config editor, generic webhook registration); TASK-040 (Balaji commerce profile per Balaji API doc); TASK-039 (commerce profile connection list and webhook URL); TASK-038 (client video: search, counts, device categories, dropdown order, template export); TASK-037 (vendor side of API orders, no placeholder addresses); TASK-036 (API orders: lines, vendor CSV, export); TASK-035 (maintenance mode); TASK-034 (API Activity: admin page of API-key requests); TASK-033 (category rule changes refresh Vendor Audit); TASK-032 (Universal type chips show names, not IDs); TASK-031 (watch bands: series mapping, watch size mapping); TASK-030 (client video fixes: colors, labels, eligible types, supported categories); TASK-029 (Balaji products held by required answers; Vendor Audit/Missing Devices client follow-ups); TASK-028 (BeQuick plan); TASK-027 (Telco key removal).
 Open follow-up: ISSUE-018 (revoke the exposed Telco key on every environment); TASK-014 (provider mappings/images and remote test diagnostics).
 TASK-002–008 record earlier discoveries. IDs are permanent.
+
+## TASK-043 — Vendor Activity: CIXCI <-> vendor API log and order trace
+
+- Status: completed
+- Date: 2026-12-05.
+- Request: an admin page like API Activity for vendors (Balaji and future): what the
+  buyer sent, what CIXCI sent the vendor, what came back, and errors on both ends.
+- User decisions (BR-INT-006): keep full request/response bodies with the customer's
+  name, street lines, phone and email masked (city/state/ZIP kept), credentials
+  redacted; 90-day retention (daily purge with API Activity).
+- Implementation: `integration.VendorRequestLog` (integration 0013). `request_json`
+  wraps `_request_json` and records a row when the caller set a `vendor_activity(kind,
+  …links)` context: order_dispatch (dispatch/suborder/order/PO/buyer order),
+  order_cancel (own HTTP call), webhook_register/rotate/test, finance_sync,
+  shipment_poll, catalog_sync/catalog_test/catalog_lookup (metadata only; vendor error
+  bodies kept). The vendor's error body travels on CatalogTransportError.provider_body.
+  Webhook receiver records every delivery to a known receiver (not 429 or unknown ids,
+  which outsiders could flood) with event type, PO and linked dispatch/order.
+  Admin-only API `GET /api/v1/integration/operations/vendor-requests/` (vendor,
+  direction, kind, errors, search, since_hours), `summary/`, `order-trace/?order=`
+  (order id, buyer order number or supplier PO: buyer order + lines + masked ship-to,
+  matching buyer API calls, suborder dispatch state, vendor requests).
+- Frontend: Integration → Vendor Activity (vendor summary, request log with masked
+  bodies, vendor message and request id, Trace an order dialog).
+- Also: the webhook receipt insert now has its own savepoint, so a duplicate event no
+  longer leaves an enclosing transaction unusable (the delivery is logged right after).
+- Tests: tests/test_vendor_activity.py (6); backend 1,144 passed. Local clone: migration applied; temporary
+  profile + real signed/unsigned webhooks + a refused order row shown in the browser,
+  then removed.
 
 ## TASK-042 — Balaji refused a test order with 400; keep the supplier's error detail
 

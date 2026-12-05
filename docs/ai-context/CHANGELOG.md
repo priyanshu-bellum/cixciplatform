@@ -4,6 +4,12 @@ Historical implementation changes belong in Git history and existing release gui
 they are not reconstructed as newly verified facts here. Add meaningful entries
 chronologically with task, reason, files/features/contracts, verification and risk.
 
+## 2026-12-05 — TASK-043 — Vendor Activity log and order trace
+
+- Reason: admins could not see what CIXCI sent vendors or why vendors refused it.
+  VendorRequestLog (integration 0013) via a request_json wrapper + context, inbound
+  webhook rows, admin API, Integration → Vendor Activity tab with order trace.
+
 ## 2026-12-05 — TASK-042 — Keep supplier error message and request id
 
 - Reason: Balaji's 400 detail (failed field) and request id were discarded; now stored

@@ -166,7 +166,9 @@ def test_catalog_connection(connection, actor):
     limit = min(3, config['page_size'])
     budget_id = _reserve_request(connection)
     try:
-        payload = fetch_json(connection, catalog_request_params(config, limit=limit))
+        from .vendor_activity import vendor_activity
+        with vendor_activity('catalog_test', vendor_company_id=connection.vendor_company_id, connection_id=connection.pk, bodies=False):
+            payload = fetch_json(connection, catalog_request_params(config, limit=limit))
         if config.get('success_path') and path_value(payload, config['success_path']) is not True:
             raise CatalogTransportError('PROVIDER_REPORTED_FAILURE')
         items = path_value(payload, config['items_path'])
@@ -203,7 +205,10 @@ def _page(connection, run):
         params[cfg.get("updated_since_param", "updated_since")] = connection.last_watermark
     mode = cfg["pagination"]
     budget_id = _reserve_request(connection)
-    payload = fetch_json(connection, params)
+    from .vendor_activity import vendor_activity
+    # Catalog pages are large: metadata only (bodies only when the vendor refuses).
+    with vendor_activity('catalog_sync', vendor_company_id=connection.vendor_company_id, connection_id=connection.pk, bodies=False):
+        payload = fetch_json(connection, params)
     if cfg.get("success_path") and path_value(payload, cfg["success_path"]) is not True:
         raise CatalogTransportError("PROVIDER_REPORTED_FAILURE")
     items = path_value(payload, cfg["items_path"])

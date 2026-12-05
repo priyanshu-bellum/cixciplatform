@@ -14,11 +14,12 @@ from .catalog_secrets import decrypt_credentials
 
 
 class CatalogTransportError(Exception):
-    def __init__(self, code, *, status=None, retry_after=None, provider_code=None, provider_message='', request_id=''):
+    def __init__(self, code, *, status=None, retry_after=None, provider_code=None, provider_message='', request_id='', provider_body=None):
         self.code, self.status, self.retry_after = code, status, retry_after
         self.provider_code = provider_code
         # The provider's own explanation (e.g. which field failed) and its request id, for support.
         self.provider_message, self.request_id = provider_message, request_id
+        self.provider_body = provider_body
         super().__init__(code)
 
 
@@ -77,6 +78,28 @@ def fetch_json(connection, params):
 
 
 def request_json(connection, params=None, *, method='GET', body=None, accepted_statuses=(200,), extra_headers=None):
+    """One vendor API call; recorded in Vendor Activity when the caller set a vendor_activity context."""
+    import time as _time
+    from .vendor_activity import record_outbound
+    started = _time.monotonic()
+    status = response = error = None
+    try:
+        status, response = _request_json(connection, params, method=method, body=body,
+                                         accepted_statuses=accepted_statuses, extra_headers=extra_headers)
+        return status, response
+    except CatalogTransportError as failure:
+        error = failure
+        raise
+    finally:
+        try:
+            credentials = list(decrypt_credentials(connection).values())
+        except Exception:
+            credentials = []
+        record_outbound(method=method, url=connection.endpoint_url, params=params, body=body, status=status, response=response,
+                        error=error, duration_ms=int((_time.monotonic() - started) * 1000), credentials=credentials)
+
+
+def _request_json(connection, params=None, *, method='GET', body=None, accepted_statuses=(200,), extra_headers=None):
     if method not in ('GET','POST','PUT','PATCH','DELETE'):
         raise CatalogTransportError('UNSUPPORTED_REQUEST_METHOD')
     encoded = None
@@ -115,10 +138,12 @@ def request_json(connection, params=None, *, method='GET', body=None, accepted_s
             code = {401: "AUTHENTICATION_FAILED", 403: "ACCESS_DENIED", 429: "RATE_LIMITED"}.get(response.status, "PROVIDER_UNAVAILABLE" if response.status >= 500 else "PROVIDER_REJECTED")
             provider_code=None
             provider_message=''
+            provider_body=None
             request_id=str(response.getheader("X-Request-Id") or "")[:100]
             try:
                 error_body=response.read(65537)
                 error=json.loads(error_body) if len(error_body)<=65536 else {}
+                provider_body=error
                 detail=error.get('error') if isinstance(error,dict) and isinstance(error.get('error'),dict) else {}
                 candidate=detail.get('code')
                 if isinstance(candidate,str) and re.fullmatch(r'[A-Z][A-Z0-9_]{0,99}',candidate) and not any(str(secret) in candidate for secret in credential.values() if secret):
@@ -132,7 +157,7 @@ def request_json(connection, params=None, *, method='GET', body=None, accepted_s
             except (ValueError,TypeError,RecursionError):
                 pass
             raise CatalogTransportError(code, status=response.status, retry_after=retry_after_seconds(response.getheader("Retry-After")),provider_code=provider_code,
-                provider_message=provider_message,request_id=request_id)
+                provider_message=provider_message,request_id=request_id,provider_body=provider_body)
         if response.status==204:
             return 204, {'success':True,'data':{}}
         content_type = response.getheader("Content-Type", "").split(";")[0].strip().casefold()

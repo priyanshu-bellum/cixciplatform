@@ -610,7 +610,9 @@ def live_api_search(connection, query, actor):
     params = catalog_request_params(config, limit=min(25, config['page_size']))
     params[search_param] = query
     _reserve_request(connection)
-    payload = fetch_json(connection, params)
+    from apps.integration.vendor_activity import vendor_activity
+    with vendor_activity('catalog_lookup', vendor_company_id=connection.vendor_company_id, connection_id=connection.pk, bodies=False):
+        payload = fetch_json(connection, params)
     if config.get('success_path') and path_value(payload, config['success_path']) is not True:
         return {'results': [], 'error': 'Provider reported failure'}
     items = path_value(payload, config['items_path'])

@@ -312,7 +312,10 @@ class VendorCommerceProfileViewSet(CheckAccessMixin, viewsets.ModelViewSet):
         try:
             with transaction.atomic():
                 _reserve_request(profile.connection, catalog_rows=False)
-            _http, response = request_json(transport, method='POST', body=body, accepted_statuses=(200, 201))
+            from .vendor_activity import vendor_activity
+            kind = 'webhook_test' if path.endswith('/test') else 'webhook_rotate' if 'rotate' in path or 'new-key' in path else 'webhook_register'
+            with vendor_activity(kind, vendor_company_id=profile.vendor_company_id, connection_id=profile.connection_id, profile_id=profile.pk):
+                _http, response = request_json(transport, method='POST', body=body, accepted_statuses=(200, 201))
         except CatalogTransportError as error:
             raise serializers.ValidationError({'detail': f'The vendor refused the request ({error.provider_code or error.code}).'})
         # Not passed through redact(): it would blank the signing secret this call exists

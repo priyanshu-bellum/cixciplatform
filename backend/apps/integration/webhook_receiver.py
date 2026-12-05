@@ -3,6 +3,7 @@ import hashlib
 import hmac
 import json
 import time
+from django.core.exceptions import ValidationError
 from django.core.cache import cache
 from django.db import IntegrityError, transaction
 from django.http import JsonResponse
@@ -66,6 +67,21 @@ class WebhookReceiverView(View):
     http_method_names = ['post']
 
     def post(self, request, receiver_id):
+        """Every delivery to a known receiver is recorded in Vendor Activity, accepted or refused."""
+        started = time.monotonic()
+        response = self._receive(request, receiver_id)
+        if response.status_code != 429:
+            try:
+                profile = VendorCommerceProfile.objects.filter(receiver_id=receiver_id).first()
+            except (ValueError, ValidationError):
+                profile = None
+            if profile is not None:
+                from .vendor_activity import record_inbound
+                record_inbound(profile=profile, receiver_id=receiver_id, request=request, response=response,
+                               duration_ms=int((time.monotonic() - started) * 1000))
+        return response
+
+    def _receive(self, request, receiver_id):
         cache_key = f'webhook_rl:{receiver_id}'
         hits = cache.get(cache_key, 0)
         if hits >= WEBHOOK_RATE_LIMIT:
@@ -132,15 +148,18 @@ class WebhookReceiverView(View):
             encrypted_payload = ''
 
         try:
-            receipt = VendorWebhookReceipt.objects.create(
-                profile=profile,
-                provider_event_id=event_id[:200],
-                event_type=event_type[:100],
-                is_test=is_test,
-                payload_hash=payload_hash,
-                encrypted_payload=encrypted_payload,
-                status='received',
-            )
+            # Own savepoint: a duplicate must not break an enclosing transaction (the
+            # delivery is recorded in Vendor Activity right after).
+            with transaction.atomic():
+                receipt = VendorWebhookReceipt.objects.create(
+                    profile=profile,
+                    provider_event_id=event_id[:200],
+                    event_type=event_type[:100],
+                    is_test=is_test,
+                    payload_hash=payload_hash,
+                    encrypted_payload=encrypted_payload,
+                    status='received',
+                )
         except IntegrityError:
             return JsonResponse({'status': 'duplicate', 'event_id': event_id}, status=200)
 
