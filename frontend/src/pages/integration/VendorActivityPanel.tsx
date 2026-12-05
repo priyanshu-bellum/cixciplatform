@@ -33,7 +33,7 @@ interface Trace {
 
 const PERIODS = [{ value: 24, label: 'Last 24 hours' }, { value: 168, label: 'Last 7 days' }, { value: 720, label: 'Last 30 days' }, { value: 2160, label: 'Last 90 days' }]
 const KINDS: Record<string, string> = {
-  order_dispatch: 'Order sent', order_cancel: 'Order cancel', shipment_poll: 'Shipment poll', finance_sync: 'Finance sync',
+  order_dispatch: 'Order sent', order_not_sent: 'Order not sent', order_cancel: 'Order cancel', shipment_poll: 'Shipment poll', finance_sync: 'Finance sync',
   catalog_sync: 'Catalog sync', catalog_test: 'Catalog test', catalog_lookup: 'Catalog lookup', webhook_register: 'Webhook register',
   webhook_rotate: 'Webhook secret rotate', webhook_test: 'Webhook test', webhook: 'Webhook received',
 }
@@ -174,7 +174,7 @@ export default function VendorActivityPanel() {
         <Chip clickable color={errorsOnly ? 'primary' : 'default'} variant={errorsOnly ? 'filled' : 'outlined'} label="Errors only" onClick={() => setErrorsOnly(!errorsOnly)} />
       </Stack>
       {requests.error && <Alert severity="error">{errorText(requests.error)}</Alert>}
-      <TableContainer sx={{ maxHeight: 620 }}><Table size="small" stickyHeader aria-label="Vendor requests">
+      <TableContainer><Table size="small" stickyHeader aria-label="Vendor requests">
         <TableHead><TableRow><TableCell>Time (ET)</TableCell><TableCell>Vendor</TableCell><TableCell>What</TableCell><TableCell>Request</TableCell>
           <TableCell>Result</TableCell><TableCell align="right">Time taken</TableCell></TableRow></TableHead>
         <TableBody>

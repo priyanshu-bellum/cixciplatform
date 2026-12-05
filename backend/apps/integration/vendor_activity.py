@@ -110,6 +110,27 @@ def record_outbound(*, method, url, params, body, status, response, error, durat
         logger.exception("Could not record vendor request %s %s", method, url)
 
 
+def record_dispatch_note(dispatch, *, error_code, message, payload=None):
+    """An order CIXCI tried to send but did not put on the wire (setup missing, preview mode,
+    invalid data), so Vendor Activity shows every attempt, not only HTTP calls."""
+    try:
+        suborder = dispatch.suborder
+        profile = dispatch.profile
+        VendorRequestLog.objects.create(
+            direction=VendorRequestLog.OUTBOUND, kind="order_not_sent",
+            vendor_company_id=dispatch.vendor_company_id, vendor_name=_vendor_name(dispatch.vendor_company_id),
+            connection_id=getattr(profile, "connection_id", None), profile_id=getattr(profile, "pk", None),
+            method="POST", url=(dispatch.transport_origin or "") + ((dispatch.config_snapshot or {}).get("order", {}).get("path") or ""),
+            status_code=None, request_body=body_text(payload) if payload is not None else "",
+            error_code=str(error_code)[:100], error_message=str(message)[:2000],
+            dispatch_id=dispatch.pk, suborder_id=dispatch.suborder_id, order_id=getattr(suborder, "order_id", None),
+            buyer_order_number=str((getattr(suborder, "routing_snapshot", None) or {}).get("buyer_order_number") or "")[:200],
+            po_number=dispatch.po_number,
+        )
+    except Exception:
+        logger.exception("Could not record unsent order %s", getattr(dispatch, "pk", None))
+
+
 def record_inbound(*, profile, receiver_id, request, response, duration_ms):
     """One row per webhook delivery, accepted or refused."""
     try:

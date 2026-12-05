@@ -4,6 +4,16 @@ Historical implementation changes belong in Git history and existing release gui
 they are not reconstructed as newly verified facts here. Add meaningful entries
 chronologically with task, reason, files/features/contracts, verification and risk.
 
+## 2026-12-05 — TASK-046 — Activity tabs scroll; unsent orders logged
+
+- Reason: nested table scroll trapped rows; orders stopped before the vendor call had no
+  Vendor Activity row. Page scroll restored; order_not_sent rows recorded.
+
+## 2026-12-05 — TASK-045 — Vendor that is its own brand
+
+- Reason: Brand filter only knew approved brands + the current page. Filter uses the
+  caller's catalog brands; `sync_vendor_brands` registers own-name vendors as brands.
+
 ## 2026-12-05 — TASK-044 — Client videos: preview format, MSRP filter, returns, handoffs
 
 - Reason: client feedback. Price/date format in device product preview; MSRP price

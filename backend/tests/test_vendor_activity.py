@@ -124,3 +124,41 @@ def test_order_trace_shows_the_buyer_order_and_its_vendor_requests(admin_client,
     assert [row["kind"] for row in trace["vendor_requests"]] == ["order_dispatch"]
     assert trace["suborders"][0]["suborder_id"] == str(suborder.pk)
     assert admin_client.get(URL + "order-trace/", {"order": "NOPE"}).status_code == 404
+
+
+def test_every_order_attempt_is_visible_even_when_nothing_was_sent(accepted_order, admin_user):  # noqa: F811
+    """Setup missing, preview mode and invalid data used to leave no trace in Vendor Activity."""
+    from copy import deepcopy
+    from unittest import mock
+    from apps.integration.commerce_config import BALAJI_COMMERCE_CONFIG
+    from apps.integration.commerce_models import SupplierOrderDispatch, VendorCommerceProfile
+    from apps.integration.order_dispatch import process_supplier_dispatch, request_supplier_dispatch
+    suborder = accepted_order.routed_suborders.get()
+    with mock.patch("apps.integration.order_dispatch.publish_dispatch"):
+        dispatch = request_supplier_dispatch(suborder.pk)  # no commerce profile yet
+    row = VendorRequestLog.objects.get(kind="order_not_sent")
+    assert (row.error_code, row.order_id, row.dispatch_id) == ("SUPPLIER_ORDER_SETUP_REQUIRED", accepted_order.pk, dispatch.pk)
+
+    vendor_company_id = suborder.vendor_company_reference
+    from apps.tenant.models import Company
+    vendor = Company.objects.get(pk=vendor_company_id)
+    vendor.external_id = '{"integration_mode": "api"}'; vendor.save()
+    config = deepcopy(BALAJI_COMMERCE_CONFIG)
+    config["ship_to"] = {"mode": "address", "address_id": None, "store_id": ""}
+    profile = VendorCommerceProfile.objects.create(connection=_make_connection(vendor, endpoint="https://shop.balajibrands.com/api/v1/catalog"),
+        vendor_company=vendor, adapter="balaji", mode="preview", order_enabled=True, config=config, updated_by=admin_user)
+    with mock.patch("apps.integration.order_dispatch.publish_dispatch"):
+        dispatch = request_supplier_dispatch(suborder.pk, retry=True)
+    process_supplier_dispatch(dispatch.pk)
+    preview = VendorRequestLog.objects.filter(kind="order_not_sent", error_code="PREVIEW_ONLY").get()
+    assert '"state": "TX"' in preview.request_body and '"line1": "***"' in preview.request_body
+
+    # A test-mode attempt with no ship-to is stopped before any request reaches the vendor.
+    config["ship_to"] = {"mode": "unconfigured", "address_id": None, "store_id": ""}
+    VendorCommerceProfile.objects.filter(pk=profile.pk).update(mode="test", config=config)
+    SupplierOrderDispatch.objects.filter(pk=dispatch.pk).update(status="failed", config_snapshot={}, profile=None)
+    with mock.patch("apps.integration.order_dispatch.publish_dispatch"):
+        dispatch = request_supplier_dispatch(suborder.pk, retry=True)
+    process_supplier_dispatch(dispatch.pk)
+    stopped = VendorRequestLog.objects.filter(kind="order_not_sent", error_code="SUPPLIER_CONFIGURATION_REQUIRED").get()
+    assert "ship-to" in stopped.error_message

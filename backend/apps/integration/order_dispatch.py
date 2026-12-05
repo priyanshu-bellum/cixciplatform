@@ -47,7 +47,11 @@ def request_supplier_dispatch(suborder_id,*,retry=False,actor=None):
     dispatch=existing or SupplierOrderDispatch(suborder=suborder,vendor_company_id=suborder.vendor_company_reference,po_number='CX-'+str(suborder.pk))
     if profile is None:
         dispatch.status,dispatch.last_error_code='configuration_required','SUPPLIER_ORDER_SETUP_REQUIRED'
-        dispatch.save();return dispatch
+        dispatch.save()
+        from .vendor_activity import record_dispatch_note
+        record_dispatch_note(dispatch,error_code='SUPPLIER_ORDER_SETUP_REQUIRED',
+            message='Not sent: the vendor has no commerce profile with Order Dispatch switched on.')
+        return dispatch
     if dispatch.config_snapshot:
         if dispatch.profile_id!=profile.pk or dispatch.mode!=profile.mode:
             raise ValidationError('An attempted/previewed order cannot silently switch supplier connection or execution mode.')
@@ -157,6 +161,9 @@ def process_supplier_dispatch(dispatch_id):
         external_id='';provider_status=''
         if dispatch.mode=='preview':
             outcome='preview_ready'
+            from .vendor_activity import record_dispatch_note
+            record_dispatch_note(dispatch,error_code='PREVIEW_ONLY',payload=payload,
+                message='Preview mode: the order request was built but not sent. Switch the commerce profile to Test or Live to send it.')
         else:
             params={}
             if dispatch.mode=='test':
@@ -218,6 +225,11 @@ def process_supplier_dispatch(dispatch_id):
             else:
                 current.status='configuration_required' if isinstance(error,ValidationError) else 'failed'
             current.last_error_code=(error.provider_code or error.code) if isinstance(error,CatalogTransportError) else 'SUPPLIER_CONFIGURATION_REQUIRED'
+            if not isinstance(error,CatalogTransportError):
+                # Stopped before any request reached the vendor (HTTP failures are logged by the transport).
+                from .vendor_activity import record_dispatch_note
+                record_dispatch_note(current,error_code='SUPPLIER_CONFIGURATION_REQUIRED',payload=locals().get('payload'),
+                    message='Not sent: '+' '.join(getattr(error,'messages',[str(error)])))
             # Keep what the supplier said and its request id so support can be answered without asking them.
             current.response_summary={**(current.response_summary or {}), 'mode':dispatch.mode, 'po_number':dispatch.po_number,
                 'http_status':getattr(error,'status',None), 'provider_error':getattr(error,'provider_message','') or ' '.join(getattr(error,'messages',[str(error)]))[:500],

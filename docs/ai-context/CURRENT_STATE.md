@@ -2,7 +2,13 @@
 
 Active task: TASK-019 — in_progress.
 
-TASK-044 (2026-12-05, completed, uncommitted): client video fixes (preview format, MSRP
+TASK-046 (2026-12-05, completed, uncommitted): activity tabs scroll; unsent order attempts
+appear in Vendor Activity.
+
+TASK-045 (2026-12-05, completed, uncommitted): Brand filter lists the caller's catalog
+brands; `sync_vendor_brands` command (run with --apply on test/live when approved).
+
+TASK-044 (2026-12-05, completed, pushed bd71eb3): client video fixes (preview format, MSRP
 filter removed, return received date, returns/handoffs order, export selected returns).
 
 TASK-043 (2026-12-05, completed, pushed 2c741f3): Integration → Vendor Activity (vendor API

@@ -1,8 +1,46 @@
 # Persistent tasks
 
-Latest completion: TASK-044 (client videos: price format, MSRP filter, returns, handoffs); TASK-043 (Vendor Activity log and order trace); TASK-042 (keep supplier error message and request id); TASK-041 (commerce config editor, generic webhook registration); TASK-040 (Balaji commerce profile per Balaji API doc); TASK-039 (commerce profile connection list and webhook URL); TASK-038 (client video: search, counts, device categories, dropdown order, template export); TASK-037 (vendor side of API orders, no placeholder addresses); TASK-036 (API orders: lines, vendor CSV, export); TASK-035 (maintenance mode); TASK-034 (API Activity: admin page of API-key requests); TASK-033 (category rule changes refresh Vendor Audit); TASK-032 (Universal type chips show names, not IDs); TASK-031 (watch bands: series mapping, watch size mapping); TASK-030 (client video fixes: colors, labels, eligible types, supported categories); TASK-029 (Balaji products held by required answers; Vendor Audit/Missing Devices client follow-ups); TASK-028 (BeQuick plan); TASK-027 (Telco key removal).
+Latest completion: TASK-046 (activity tabs scroll; unsent orders logged); TASK-045 (vendor that is its own brand: filter and registry); TASK-044 (client videos: price format, MSRP filter, returns, handoffs); TASK-043 (Vendor Activity log and order trace); TASK-042 (keep supplier error message and request id); TASK-041 (commerce config editor, generic webhook registration); TASK-040 (Balaji commerce profile per Balaji API doc); TASK-039 (commerce profile connection list and webhook URL); TASK-038 (client video: search, counts, device categories, dropdown order, template export); TASK-037 (vendor side of API orders, no placeholder addresses); TASK-036 (API orders: lines, vendor CSV, export); TASK-035 (maintenance mode); TASK-034 (API Activity: admin page of API-key requests); TASK-033 (category rule changes refresh Vendor Audit); TASK-032 (Universal type chips show names, not IDs); TASK-031 (watch bands: series mapping, watch size mapping); TASK-030 (client video fixes: colors, labels, eligible types, supported categories); TASK-029 (Balaji products held by required answers; Vendor Audit/Missing Devices client follow-ups); TASK-028 (BeQuick plan); TASK-027 (Telco key removal).
 Open follow-up: ISSUE-018 (revoke the exposed Telco key on every environment); TASK-014 (provider mappings/images and remote test diagnostics).
 TASK-002–008 record earlier discoveries. IDs are permanent.
+
+## TASK-046 — Activity tabs could not scroll; unsent order attempts were invisible
+
+- Status: completed
+- Date: 2026-12-05.
+- Scroll: the request tables in API Activity and Vendor Activity sat in a nested
+  max-height box; the wheel moved the short page instead of the box, so rows beyond the
+  box could not be reached (headless check: box 560 px, content 2,647 px, box scrollTop
+  stayed 0). The nested box is removed; the page scrolls through every row (verified to
+  the bottom with 80+ rows).
+- Vendor Activity only recorded HTTP calls, so an order stopped before the wire left no
+  row. New `record_dispatch_note` rows (kind order_not_sent): no commerce profile with
+  Order Dispatch (SUPPLIER_ORDER_SETUP_REQUIRED), preview mode (PREVIEW_ONLY, request
+  body kept masked), and validation stops such as missing ship-to
+  (SUPPLIER_CONFIGURATION_REQUIRED). Sent orders keep their order_dispatch row.
+- Tests: test_vendor_activity.py (7); backend 1,150 passed.
+
+## TASK-045 — A vendor that is its own brand did not appear in the Brand filter
+
+- Status: completed
+- Date: 2026-12-05.
+- Root cause: for admins and vendors the Product Catalog Brand filter listed the approved
+  brand dropdown values plus only the brands of the 50 products on the current page, so a
+  brand missing from the approved list (e.g. a vendor selling under its own name) showed
+  only by chance. Buyers already used `filter-options` (brands of the caller's whole
+  catalog). Brand data lives in three unsynchronised places (dropdown "brand", Brand
+  registry + VendorBrandRelationship, Product.brand text).
+- Fix: `useCatalogBrandOptions` runs for every role; All Products and Compatibility tabs
+  add the server brands to the admin/vendor list. New command
+  `python manage.py sync_vendor_brands [--apply] [--actor email]`: for vendors whose
+  products carry their own company name as brand, adds/activates the dropdown entry, the
+  Brand and an Owned relationship (audited; existing Authorized Distributor links kept;
+  buyer projection cache invalidated). Dry run by default.
+- Live clone dry run: SaharaCase and cellhelmet already in the dropdown; Brand + Owned
+  relationship missing. Not applied anywhere yet.
+- Note: buyer visibility needs the relationship only for API-sourced offers
+  (eligible_vendor_sources); manual vendors were not hidden.
+- Tests: tests/test_sync_vendor_brands.py; backend 1,149 passed.
 
 ## TASK-044 — Client videos: product preview format, MSRP filter, returns and handoffs
 

@@ -119,7 +119,7 @@ export default function ApiActivityPanel() {
             label={STATUS_LABEL[value]} onClick={() => setStatus(status === value ? '' : value)} />)}
       </Stack>
       {requests.error && <Alert severity="error">{errorText(requests.error)}</Alert>}
-      <TableContainer sx={{ maxHeight: 560 }}><Table size="small" stickyHeader aria-label="API requests">
+      <TableContainer><Table size="small" stickyHeader aria-label="API requests">
         <TableHead><TableRow><TableCell>Time (ET)</TableCell><TableCell>Company / key</TableCell><TableCell>Request</TableCell>
           <TableCell>Result</TableCell><TableCell align="right">Time taken</TableCell><TableCell>Caller</TableCell></TableRow></TableHead>
         <TableBody>
