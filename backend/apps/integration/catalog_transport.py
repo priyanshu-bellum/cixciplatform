@@ -14,9 +14,11 @@ from .catalog_secrets import decrypt_credentials
 
 
 class CatalogTransportError(Exception):
-    def __init__(self, code, *, status=None, retry_after=None, provider_code=None):
+    def __init__(self, code, *, status=None, retry_after=None, provider_code=None, provider_message='', request_id=''):
         self.code, self.status, self.retry_after = code, status, retry_after
         self.provider_code = provider_code
+        # The provider's own explanation (e.g. which field failed) and its request id, for support.
+        self.provider_message, self.request_id = provider_message, request_id
         super().__init__(code)
 
 
@@ -112,15 +114,25 @@ def request_json(connection, params=None, *, method='GET', body=None, accepted_s
         if response.status not in accepted_statuses:
             code = {401: "AUTHENTICATION_FAILED", 403: "ACCESS_DENIED", 429: "RATE_LIMITED"}.get(response.status, "PROVIDER_UNAVAILABLE" if response.status >= 500 else "PROVIDER_REJECTED")
             provider_code=None
+            provider_message=''
+            request_id=str(response.getheader("X-Request-Id") or "")[:100]
             try:
                 error_body=response.read(65537)
                 error=json.loads(error_body) if len(error_body)<=65536 else {}
-                candidate=error.get('error',{}).get('code') if isinstance(error,dict) and isinstance(error.get('error'),dict) else None
+                detail=error.get('error') if isinstance(error,dict) and isinstance(error.get('error'),dict) else {}
+                candidate=detail.get('code')
                 if isinstance(candidate,str) and re.fullmatch(r'[A-Z][A-Z0-9_]{0,99}',candidate) and not any(str(secret) in candidate for secret in credential.values() if secret):
                     provider_code=candidate
+                message=detail.get('message')
+                if isinstance(message,str):
+                    for secret in credential.values():
+                        if secret:
+                            message=message.replace(str(secret),'[REDACTED]')
+                    provider_message=" ".join(message.split())[:500]
             except (ValueError,TypeError,RecursionError):
                 pass
-            raise CatalogTransportError(code, status=response.status, retry_after=retry_after_seconds(response.getheader("Retry-After")),provider_code=provider_code)
+            raise CatalogTransportError(code, status=response.status, retry_after=retry_after_seconds(response.getheader("Retry-After")),provider_code=provider_code,
+                provider_message=provider_message,request_id=request_id)
         if response.status==204:
             return 204, {'success':True,'data':{}}
         content_type = response.getheader("Content-Type", "").split(";")[0].strip().casefold()

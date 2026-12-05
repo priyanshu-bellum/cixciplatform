@@ -21,7 +21,7 @@ class DispatchSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'po_number', 'status', 'mode', 'vendor_name',
             'suborder_id', 'order_id', 'external_order_id',
-            'provider_status', 'attempt_count', 'last_error_code',
+            'provider_status', 'attempt_count', 'last_error_code', 'response_summary',
             'provider_updated_at', 'created_at', 'updated_at',
         ]
         read_only_fields = fields

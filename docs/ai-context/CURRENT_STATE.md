@@ -2,7 +2,10 @@
 
 Active task: TASK-019 — in_progress.
 
-TASK-041 (2026-12-05, completed, uncommitted): commerce profile JSON config editor;
+TASK-042 (2026-12-05, uncommitted): supplier dispatch keeps the provider's error message and
+request id; Balaji drop-ship payload sends state codes, no country, no empty fields.
+
+TASK-041 (2026-12-05, completed, pushed f6d841d): commerce profile JSON config editor;
 webhook Register/Rotate/Test for any vendor whose config names its registration API.
 
 TASK-040 (2026-12-05, completed, pushed fe675ac): Balaji commerce profile saves with the

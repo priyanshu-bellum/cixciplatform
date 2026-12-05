@@ -76,16 +76,41 @@ def request_supplier_dispatch(suborder_id,*,retry=False,actor=None):
     return dispatch
 
 
+US_STATE_CODES = {
+    'alabama': 'AL', 'alaska': 'AK', 'arizona': 'AZ', 'arkansas': 'AR', 'california': 'CA', 'colorado': 'CO',
+    'connecticut': 'CT', 'delaware': 'DE', 'district of columbia': 'DC', 'florida': 'FL', 'georgia': 'GA', 'hawaii': 'HI',
+    'idaho': 'ID', 'illinois': 'IL', 'indiana': 'IN', 'iowa': 'IA', 'kansas': 'KS', 'kentucky': 'KY', 'louisiana': 'LA',
+    'maine': 'ME', 'maryland': 'MD', 'massachusetts': 'MA', 'michigan': 'MI', 'minnesota': 'MN', 'mississippi': 'MS',
+    'missouri': 'MO', 'montana': 'MT', 'nebraska': 'NE', 'nevada': 'NV', 'new hampshire': 'NH', 'new jersey': 'NJ',
+    'new mexico': 'NM', 'new york': 'NY', 'north carolina': 'NC', 'north dakota': 'ND', 'ohio': 'OH', 'oklahoma': 'OK',
+    'oregon': 'OR', 'pennsylvania': 'PA', 'rhode island': 'RI', 'south carolina': 'SC', 'south dakota': 'SD',
+    'tennessee': 'TN', 'texas': 'TX', 'utah': 'UT', 'vermont': 'VT', 'virginia': 'VA', 'washington': 'WA',
+    'west virginia': 'WV', 'wisconsin': 'WI', 'wyoming': 'WY', 'puerto rico': 'PR', 'guam': 'GU',
+    'u.s. virgin islands': 'VI', 'virgin islands': 'VI', 'american samoa': 'AS', 'northern mariana islands': 'MP',
+}
+
+
+def us_state_code(value):
+    """Two-letter USPS code; buyers may send "Texas" where suppliers validate "TX"."""
+    text = ' '.join(str(value or '').split())
+    return US_STATE_CODES.get(text.casefold(), text.upper() if len(text) == 2 else text)
+
+
 def accepted_request_values(dispatch):
     shipping=dispatch.suborder.routing_snapshot.get('customer_shipping',{})
     shipping_rule=dispatch.config_snapshot['ship_to']
     mode=shipping_rule['mode']
     if mode=='address':
-        ship_to={'address':{'name':(str(shipping.get('first_name',''))+' '+str(shipping.get('last_name',''))).strip(),
+        address={'name':(str(shipping.get('first_name',''))+' '+str(shipping.get('last_name',''))).strip(),
             'line1':shipping.get('address1',''),'line2':shipping.get('address2',''),'city':shipping.get('city',''),
-            'state':shipping.get('state',''),'postal_code':shipping.get('zip_code',''),'country':shipping.get('country','US')}}
-        if not all(ship_to['address'].get(key) for key in ('name','line1','city','state','postal_code')):
+            'state':us_state_code(shipping.get('state','')),'postal_code':shipping.get('zip_code',''),'country':shipping.get('country','US')}
+        if not all(address.get(key) for key in ('name','line1','city','state','postal_code')):
             raise ValidationError('Required accepted customer shipping data is missing.')
+        # Empty optional fields are left out. Balaji's documented address has no country
+        # field (US addresses only), so it is not sent to the Balaji adapter.
+        if dispatch.profile is not None and dispatch.profile.adapter=='balaji':
+            address.pop('country',None)
+        ship_to={'address':{key:value for key,value in address.items() if value not in ('',None)}}
     elif mode=='address_id' and shipping_rule['address_id']:
         ship_to={'address_id':shipping_rule['address_id']}
     elif mode=='store_id' and shipping_rule['store_id']:
@@ -189,6 +214,10 @@ def process_supplier_dispatch(dispatch_id):
             else:
                 current.status='configuration_required' if isinstance(error,ValidationError) else 'failed'
             current.last_error_code=(error.provider_code or error.code) if isinstance(error,CatalogTransportError) else 'SUPPLIER_CONFIGURATION_REQUIRED'
+            # Keep what the supplier said and its request id so support can be answered without asking them.
+            current.response_summary={**(current.response_summary or {}), 'mode':dispatch.mode, 'po_number':dispatch.po_number,
+                'http_status':getattr(error,'status',None), 'provider_error':getattr(error,'provider_message','') or ' '.join(getattr(error,'messages',[str(error)]))[:500],
+                'provider_request_id':getattr(error,'request_id','')}
             current.lease_token,current.lease_expires_at=None,None;current.save()
             if current.profile_id:
                 audit('supplier_order_failed',current.profile.connection,current.profile.updated_by,dispatch_id=current.pk,code=current.last_error_code,status='failure')

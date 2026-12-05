@@ -1,8 +1,30 @@
 # Persistent tasks
 
-Latest completion: TASK-041 (commerce config editor, generic webhook registration); TASK-040 (Balaji commerce profile per Balaji API doc); TASK-039 (commerce profile connection list and webhook URL); TASK-038 (client video: search, counts, device categories, dropdown order, template export); TASK-037 (vendor side of API orders, no placeholder addresses); TASK-036 (API orders: lines, vendor CSV, export); TASK-035 (maintenance mode); TASK-034 (API Activity: admin page of API-key requests); TASK-033 (category rule changes refresh Vendor Audit); TASK-032 (Universal type chips show names, not IDs); TASK-031 (watch bands: series mapping, watch size mapping); TASK-030 (client video fixes: colors, labels, eligible types, supported categories); TASK-029 (Balaji products held by required answers; Vendor Audit/Missing Devices client follow-ups); TASK-028 (BeQuick plan); TASK-027 (Telco key removal).
+Latest completion: TASK-042 (keep supplier error message and request id); TASK-041 (commerce config editor, generic webhook registration); TASK-040 (Balaji commerce profile per Balaji API doc); TASK-039 (commerce profile connection list and webhook URL); TASK-038 (client video: search, counts, device categories, dropdown order, template export); TASK-037 (vendor side of API orders, no placeholder addresses); TASK-036 (API orders: lines, vendor CSV, export); TASK-035 (maintenance mode); TASK-034 (API Activity: admin page of API-key requests); TASK-033 (category rule changes refresh Vendor Audit); TASK-032 (Universal type chips show names, not IDs); TASK-031 (watch bands: series mapping, watch size mapping); TASK-030 (client video fixes: colors, labels, eligible types, supported categories); TASK-029 (Balaji products held by required answers; Vendor Audit/Missing Devices client follow-ups); TASK-028 (BeQuick plan); TASK-027 (Telco key removal).
 Open follow-up: ISSUE-018 (revoke the exposed Telco key on every environment); TASK-014 (provider mappings/images and remote test diagnostics).
 TASK-002–008 record earlier discoveries. IDs are permanent.
+
+## TASK-042 — Balaji refused a test order with 400; keep the supplier's error detail
+
+- Status: completed
+- Date: 2026-12-05.
+- Report: Balaji (Rohit) says our order request at 2:13 PM PT was rejected with 400
+  (validation error), request id f9357ea2-68b7-45f1-b7c7-3a119135fae8, and asks for the
+  error message; reminds that the live key places real orders unless ?dry_run=true.
+- Finding: Test mode sends `dry_run=true` (Balaji template dry_run_query). On a provider
+  error CIXCI kept only the provider error code; the message naming the failed field and
+  the X-Request-Id were discarded.
+- Fix: CatalogTransportError carries provider_message (credentials redacted, 500 chars)
+  and request_id; a failed dispatch stores http_status, provider_error and
+  provider_request_id in response_summary; admin dispatch API returns response_summary.
+- Server output: the dispatch was mode test (dry run), VALIDATION_ERROR, payload
+  ship_to.address {"line2": "", "state": "Texas", "country": "US", ...}. Fix in
+  accepted_request_values: state names become USPS codes (Texas -> TX), empty optional
+  fields are omitted, and `country` is not sent to the Balaji adapter (the documented
+  address has no country; US only). Balaji's exact message is unknown (summary was empty,
+  pre-fix); the next dry run records it. po_number `CX-<uuid>` (39 chars) unchanged.
+- Tests: transport keeps message/request id and redacts the key; Balaji drop-ship payload
+  (state code, no country/empty line2); backend 1,138 passed.
 
 ## TASK-041 — Commerce profile config editor and webhook registration for any vendor
 

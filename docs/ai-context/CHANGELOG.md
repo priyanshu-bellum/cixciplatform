@@ -4,6 +4,11 @@ Historical implementation changes belong in Git history and existing release gui
 they are not reconstructed as newly verified facts here. Add meaningful entries
 chronologically with task, reason, files/features/contracts, verification and risk.
 
+## 2026-12-05 — TASK-042 — Keep supplier error message and request id
+
+- Reason: Balaji's 400 detail (failed field) and request id were discarded; now stored
+  on the dispatch (response_summary) with credentials redacted.
+
 ## 2026-12-05 — TASK-041 — Commerce config editor and generic webhook registration
 
 - Reason: future vendors configured without code. JSON config editor; configurable

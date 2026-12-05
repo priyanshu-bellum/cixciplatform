@@ -4,6 +4,7 @@ the order screen showed "No line items found", vendor shipping CSVs were rejecte
 manual vendor exports skipped the suborder."""
 import decimal
 import io
+from unittest import mock
 from datetime import timedelta
 
 import pytest
@@ -153,3 +154,29 @@ def test_scheduled_vendor_export_runs_within_the_window_once(accepted_order, ven
     assert VendorOrderExportLog.objects.filter(vendor_company_reference=vendor_company.id).count() == 1
     run_manual_vendor_exports(current_time="08:12")
     assert VendorOrderExportLog.objects.filter(vendor_company_reference=vendor_company.id).count() == 1
+
+
+def test_balaji_drop_ship_payload_uses_state_codes_and_documented_fields(settings, buyer_client, buyer_user, buyer_company,
+        vendor_company, admin_user):
+    """Balaji refused a dry run (400) for "state": "Texas" plus country and an empty line2."""
+    from copy import deepcopy
+    from apps.integration.commerce_config import BALAJI_COMMERCE_CONFIG
+    from apps.integration.commerce_models import VendorCommerceProfile
+    from apps.integration.order_dispatch import preview_dispatch, request_supplier_dispatch
+    from tests.test_outbound_webhook import _make_connection
+    settings.MEDIA_READINESS_ENFORCE_BUYER = False
+    product = exported_product(buyer_user, buyer_company, vendor_company, "SPK-SCZ6-BLK", "810000000020")
+    response = buyer_client.post("/api/v1/routing/orders/", {
+        "first_name": "Ada", "last_name": "Lovelace", "address1": "1 Main Street", "address2": "", "city": "Houston",
+        "state": "Texas", "zip_code": "77381", "buyer_order_number": "TX-1",
+        "order_date_time": (timezone.now() - timedelta(days=3)).isoformat(), "order_lines": [{"sku": product.sku, "quantity": 2}]}, format="json")
+    assert response.status_code == 201, response.content
+    suborder = Order.objects.get(pk=response.data["id"]).routed_suborders.get()
+    config = deepcopy(BALAJI_COMMERCE_CONFIG)
+    config["ship_to"] = {"mode": "address", "address_id": None, "store_id": ""}
+    VendorCommerceProfile.objects.create(connection=_make_connection(vendor_company, endpoint="https://shop.balajibrands.com/api/v1/catalog"),
+        vendor_company=vendor_company, adapter="balaji", mode="test", order_enabled=True, config=config, updated_by=admin_user)
+    with mock.patch("apps.integration.order_dispatch.publish_dispatch"):
+        dispatch = request_supplier_dispatch(suborder.pk)
+    address = preview_dispatch(dispatch)["ship_to"]["address"]
+    assert address == {"name": "Ada Lovelace", "line1": "1 Main Street", "city": "Houston", "state": "TX", "postal_code": "77381"}

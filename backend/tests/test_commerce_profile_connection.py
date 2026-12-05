@@ -132,3 +132,32 @@ def test_any_vendor_can_register_through_its_configured_webhook_api(admin_client
         assert calls[-1] == "https://api.acme.example/hooks/hk_7/new-key"
         refused = admin_client.post(f"{URL}{profile_id}/test-webhook/", {"type": "shipment.created"}, format="json")
         assert refused.status_code == 400 and "no API for that action" in str(refused.data)
+
+
+def test_supplier_error_message_and_request_id_are_kept(monkeypatch):
+    import json as _json
+    from apps.integration import catalog_transport as transport
+    from apps.integration.catalog_transport import CatalogTransportError
+
+    class Answer:
+        status = 400
+        def getheader(self, name, default=None):
+            return {"X-Request-Id": "f9357ea2-68b7"}.get(name, default)
+        def read(self, size=-1):
+            return _json.dumps({"success": False, "error": {"code": "VALIDATION_ERROR",
+                                "message": "ship_to.address.country is not a known field (key test_token_123)"}}).encode()
+
+    class Connection:
+        def __init__(self, *args, **kwargs): pass
+        def request(self, *args, **kwargs): pass
+        def getresponse(self): return Answer()
+        def close(self): pass
+
+    monkeypatch.setattr(transport, "PinnedHTTPSConnection", Connection)
+    monkeypatch.setattr(transport, "public_target", lambda url, **kwargs: ("shop.balajibrands.com", "/api/v1/orders", ["203.0.113.5"]))
+    connection = _make_connection(_make_company("Balaji Wireless"), endpoint="https://shop.balajibrands.com/api/v1/orders")
+    with pytest.raises(CatalogTransportError) as raised:
+        transport.request_json(connection, method="POST", body={"po_number": "X"}, accepted_statuses=(200, 201, 202))
+    error = raised.value
+    assert (error.status, error.provider_code, error.request_id) == (400, "VALIDATION_ERROR", "f9357ea2-68b7")
+    assert "ship_to.address.country" in error.provider_message and "test_token_123" not in error.provider_message
