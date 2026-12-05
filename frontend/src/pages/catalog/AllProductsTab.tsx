@@ -117,6 +117,8 @@ export default function AllProductsTab({
     if (isBuyer) return scopedBrands.data?.brands ?? []
     const unique = new Set<string>()
     allowedBrands.forEach(b => { if (b) unique.add(b) })
+    // Brands of every product the user can see, e.g. a vendor that is its own brand.
+    scopedBrands.data?.brands?.forEach(b => { if (b) unique.add(b) })
     products.forEach((p: any) => { if (p.brand) unique.add(p.brand) })
     return Array.from(unique).sort()
   }, [allowedBrands, products, isBuyer, scopedBrands.data])

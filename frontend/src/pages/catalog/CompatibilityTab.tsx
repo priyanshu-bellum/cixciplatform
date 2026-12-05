@@ -124,6 +124,7 @@ export default function CompatibilityTab({
     if (user?.company_type === 'buyer' && !user?.is_cixci_admin) return scopedBrands.data?.brands ?? []
     const unique = new Set<string>()
     allowedBrands.forEach(b => { if (b) unique.add(b) })
+    scopedBrands.data?.brands?.forEach(b => { if (b) unique.add(b) })
     products.forEach((p: any) => { if (p.brand) unique.add(p.brand) })
     return Array.from(unique).sort()
   }, [allowedBrands, products, user?.company_type, user?.is_cixci_admin, scopedBrands.data])

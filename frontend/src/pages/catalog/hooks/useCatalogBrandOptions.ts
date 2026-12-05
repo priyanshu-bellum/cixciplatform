@@ -2,7 +2,8 @@ import { useQuery } from '@tanstack/react-query'
 import api from '../../../lib/apiClient'
 
 export function useCatalogBrandOptions(user: any, deviceId: string, projectionScope = false) {
-  const enabled = user?.company_type === 'buyer' && !user?.is_cixci_admin
+  // Every role: the brands of the caller's whole catalog, not only the products on the current page.
+  const enabled = !!user
   return useQuery<{ brands: string[] }>({
     queryKey: ['catalog-brand-options', user?.id, deviceId, projectionScope],
     enabled,
