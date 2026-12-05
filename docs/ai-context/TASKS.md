@@ -1,8 +1,34 @@
 # Persistent tasks
 
-Latest completion: TASK-043 (Vendor Activity log and order trace); TASK-042 (keep supplier error message and request id); TASK-041 (commerce config editor, generic webhook registration); TASK-040 (Balaji commerce profile per Balaji API doc); TASK-039 (commerce profile connection list and webhook URL); TASK-038 (client video: search, counts, device categories, dropdown order, template export); TASK-037 (vendor side of API orders, no placeholder addresses); TASK-036 (API orders: lines, vendor CSV, export); TASK-035 (maintenance mode); TASK-034 (API Activity: admin page of API-key requests); TASK-033 (category rule changes refresh Vendor Audit); TASK-032 (Universal type chips show names, not IDs); TASK-031 (watch bands: series mapping, watch size mapping); TASK-030 (client video fixes: colors, labels, eligible types, supported categories); TASK-029 (Balaji products held by required answers; Vendor Audit/Missing Devices client follow-ups); TASK-028 (BeQuick plan); TASK-027 (Telco key removal).
+Latest completion: TASK-044 (client videos: price format, MSRP filter, returns, handoffs); TASK-043 (Vendor Activity log and order trace); TASK-042 (keep supplier error message and request id); TASK-041 (commerce config editor, generic webhook registration); TASK-040 (Balaji commerce profile per Balaji API doc); TASK-039 (commerce profile connection list and webhook URL); TASK-038 (client video: search, counts, device categories, dropdown order, template export); TASK-037 (vendor side of API orders, no placeholder addresses); TASK-036 (API orders: lines, vendor CSV, export); TASK-035 (maintenance mode); TASK-034 (API Activity: admin page of API-key requests); TASK-033 (category rule changes refresh Vendor Audit); TASK-032 (Universal type chips show names, not IDs); TASK-031 (watch bands: series mapping, watch size mapping); TASK-030 (client video fixes: colors, labels, eligible types, supported categories); TASK-029 (Balaji products held by required answers; Vendor Audit/Missing Devices client follow-ups); TASK-028 (BeQuick plan); TASK-027 (Telco key removal).
 Open follow-up: ISSUE-018 (revoke the exposed Telco key on every environment); TASK-014 (provider mappings/images and remote test diagnostics).
 TASK-002–008 record earlier discoveries. IDs are permanent.
+
+## TASK-044 — Client videos: product preview format, MSRP filter, returns and handoffs
+
+- Status: completed
+- Date: 2026-12-05.
+- Fixed:
+  1. Device Catalog → Compatible Products → product preview showed raw prices
+     (`$19.9900`) and ISO dates; now formatCurrency / formatDate (MM-DD-YYYY).
+  2. "MSRP (Wholesale)" price-range filter removed from the Product Catalog filter bar
+     for every role (state, URL key and msrp_range params removed so a saved value can
+     no longer filter silently). Admin "Wholesale Price: Has/Missing" data filter kept.
+  3. Return CSV import dropped the Return Received Date when the same row had a refund
+     amount or rejected reason (if/elif chain); the date is now kept on every outcome and
+     an invalid date is reported.
+  4. Returns and handoffs lists (read with paginate=false) had no ordering: returns now
+     newest first, handoffs by their order's placed_at newest first.
+  5. Returns tab: per-row checkboxes; Export sends `ids` and exports only the ticked
+     returns (scoped by the existing queryset; bad ids → 400).
+- Checked, no change needed: buyer product device_compatibility, the product
+  compatibility endpoint and buyer export files are already limited to the buyer's
+  portfolio (test added); buyer API never sends vendor_name (Sahara Cases / Cell Helmet
+  appear as brand because their products' brand equals the vendor name).
+- Deferred by the user: live user removal; live vendor/brand cleanup (Apple, New Vendor,
+  Vendor, brand CCX).
+- Tests: test_returns_import (2 new), test_handoff_order, test_buyer_compatibility_scope;
+  backend 1,148 passed; browser suite run.
 
 ## TASK-043 — Vendor Activity: CIXCI <-> vendor API log and order trace
 

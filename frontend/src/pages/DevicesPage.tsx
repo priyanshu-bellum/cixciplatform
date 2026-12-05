@@ -56,7 +56,7 @@ import ConfirmDialog from '../components/feedback/ConfirmDialog'
 import { useConfirmDialog } from '../hooks/useConfirmDialog'
 import { useDebouncedValue } from '../hooks/useDebouncedValue'
 import { useSnackbar } from '../components/feedback/SnackbarProvider'
-import { formatDate } from '../lib/formatters'
+import { formatCurrency, formatDate } from '../lib/formatters'
 import { MONO_FONT } from '../theme/typography'
 import { DeviceCard, PortfolioDeviceCard, DeviceCardSkeleton, DeviceStat } from './devices/DeviceCards'
 
@@ -2577,12 +2577,13 @@ export default function DevicesPage() {
                   { label: 'Category', value: previewProductDetail.product_category },
                   { label: 'Vendor', value: previewProductDetail.vendor_name },
                   { label: 'Color', value: previewProductDetail.system_color || previewProductDetail.color },
-                  { label: 'MSRP', value: previewProductDetail.msrp ? `$${previewProductDetail.msrp}` : null },
-                  { label: 'Wholesale', value: previewProductDetail.wholesale_price ? `$${previewProductDetail.wholesale_price}` : null },
-                  { label: 'MAP Price', value: previewProductDetail.map_price ? `$${previewProductDetail.map_price}` : null },
+                  // Prices are stored with four decimals and dates as YYYY-MM-DD: show them like the rest of the app.
+                  { label: 'MSRP', value: previewProductDetail.msrp ? formatCurrency(previewProductDetail.msrp) : null },
+                  { label: 'Wholesale', value: previewProductDetail.wholesale_price ? formatCurrency(previewProductDetail.wholesale_price) : null },
+                  { label: 'MAP Price', value: previewProductDetail.map_price ? formatCurrency(previewProductDetail.map_price) : null },
                   { label: 'Compatibility', value: previewProductDetail.compatibility_status },
-                  { label: 'Launch Date', value: previewProductDetail.launch_date },
-                  { label: 'Release Date', value: previewProductDetail.release_date },
+                  { label: 'Launch Date', value: previewProductDetail.launch_date ? formatDate(previewProductDetail.launch_date) : null },
+                  { label: 'Release Date', value: previewProductDetail.release_date ? formatDate(previewProductDetail.release_date) : null },
                 ].filter(f => f.value).map(f => (
                   <Box key={f.label}>
                     <Typography variant="caption" color="text.secondary">{f.label}</Typography>

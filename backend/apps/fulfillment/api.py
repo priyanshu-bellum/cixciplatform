@@ -336,7 +336,11 @@ class FulfillmentHandoffViewSet(CheckAccessMixin, viewsets.ModelViewSet):
                 qs = qs.filter(company_scope_reference=company.id)
             else:
                 qs = qs.none()
-        return qs
+        # Newest order first; lists are read without pagination, which had no order at all.
+        from django.db.models import F, OuterRef, Subquery
+        from apps.routing.models import RoutedSuborder
+        placed = RoutedSuborder.objects.filter(pk=OuterRef("routed_suborder_reference")).values("order__placed_at")[:1]
+        return qs.annotate(order_placed_at=Subquery(placed)).order_by(F("order_placed_at").desc(nulls_last=True), "-created_at")
 
     @action(detail=False, methods=["get"], url_path="debug-order")
     def debug_order(self, request):
@@ -1114,7 +1118,8 @@ class ReturnRequestViewSet(CheckAccessMixin, viewsets.ModelViewSet):
                     qs = qs.none()
             else:
                 qs = qs.none()
-        return qs
+        # Newest first.
+        return qs.order_by("-created_at")
 
     @action(detail=False, methods=["get"], url_path="export-csv")
     def export_returns_csv(self, request):
@@ -1126,6 +1131,14 @@ class ReturnRequestViewSet(CheckAccessMixin, viewsets.ModelViewSet):
         from apps.tenant.models import Company
 
         qs = self.get_queryset()
+        # Only the returns the user ticked; ids outside the caller's scope are simply not found.
+        ids = [value.strip() for value in str(request.query_params.get("ids") or "").split(",") if value.strip()]
+        if ids:
+            import uuid as _uuid
+            try:
+                qs = qs.filter(id__in=[_uuid.UUID(value) for value in ids])
+            except ValueError:
+                return Response({"detail": "Use return request ids to export a selection."}, status=400)
 
         # Emit audit record and notification request for return export
         user = request.user
@@ -1557,6 +1570,16 @@ class ReturnRequestViewSet(CheckAccessMixin, viewsets.ModelViewSet):
                 
                 target_status = None
                 target_updates = {}
+                # The received date is kept on every outcome: a vendor usually fills it on
+                # the same row as the refund amount or rejected reason.
+                received_dt = None
+                if received_date_val:
+                    parsed_received_date = parse_date_flexible(received_date_val)
+                    if parsed_received_date:
+                        from django.utils.timezone import make_aware
+                        from datetime import time
+                        received_dt = make_aware(datetime.combine(parsed_received_date, time.min))
+                        target_updates["return_received_date"] = received_dt
                 
                 # Mutual exclusivity: refund amount and rejected reason cannot both be present
                 if refund_amount_val and rejected_reason_val:
@@ -1584,20 +1607,18 @@ class ReturnRequestViewSet(CheckAccessMixin, viewsets.ModelViewSet):
                         row_errors.append("Refunded amount must be a numeric value")
                         row_status = "rejected"
                 elif received_date_val:
-                    parsed_received_date = parse_date_flexible(received_date_val)
-                    if not parsed_received_date:
+                    if received_dt is None:
                         row_errors.append("Invalid Return Received Date format")
                         row_status = "rejected"
                     else:
-                        from django.utils.timezone import make_aware
-                        from datetime import time
-                        received_dt = make_aware(datetime.combine(parsed_received_date, time.min))
                         target_status = ReturnStatus.RETURN_RECEIVED
-                        target_updates["return_received_date"] = received_dt
                 else:
                     if return_req.status == ReturnStatus.RETURN_SENT_TO_VENDOR:
                         row_errors.append("No return outcome details (received date, refund amount, or rejected reason) were provided")
                         row_status = "rejected"
+                if received_date_val and received_dt is None and row_status != "rejected":
+                    row_errors.append("Invalid Return Received Date format")
+                    row_status = "rejected"
                         
                 # Transition / Terminal State checks
                 if row_status not in ["rejected", "review_required"] and target_status:

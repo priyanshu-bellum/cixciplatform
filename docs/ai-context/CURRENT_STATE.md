@@ -2,7 +2,10 @@
 
 Active task: TASK-019 — in_progress.
 
-TASK-043 (2026-12-05, completed, uncommitted): Integration → Vendor Activity (vendor API
+TASK-044 (2026-12-05, completed, uncommitted): client video fixes (preview format, MSRP
+filter removed, return received date, returns/handoffs order, export selected returns).
+
+TASK-043 (2026-12-05, completed, pushed 2c741f3): Integration → Vendor Activity (vendor API
 traffic both ways, masked bodies, order trace); deploy needs migration integration 0013.
 
 TASK-042 (2026-12-05, pushed 12a95ef): supplier dispatch keeps the provider's error message and

@@ -4,6 +4,12 @@ Historical implementation changes belong in Git history and existing release gui
 they are not reconstructed as newly verified facts here. Add meaningful entries
 chronologically with task, reason, files/features/contracts, verification and risk.
 
+## 2026-12-05 — TASK-044 — Client videos: preview format, MSRP filter, returns, handoffs
+
+- Reason: client feedback. Price/date format in device product preview; MSRP price
+  filter removed; return received date kept with refund/reject; returns/handoffs newest
+  first; export selected returns.
+
 ## 2026-12-05 — TASK-043 — Vendor Activity log and order trace
 
 - Reason: admins could not see what CIXCI sent vendors or why vendors refused it.

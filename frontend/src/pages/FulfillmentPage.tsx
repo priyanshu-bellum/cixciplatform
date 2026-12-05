@@ -27,6 +27,7 @@ import MenuItem from '@mui/material/MenuItem'
 import FormControl from '@mui/material/FormControl'
 import InputLabel from '@mui/material/InputLabel'
 import Skeleton from '@mui/material/Skeleton'
+import Checkbox from '@mui/material/Checkbox'
 import Alert from '@mui/material/Alert'
 import Stack from '@mui/material/Stack'
 import LocalShippingIcon from '@mui/icons-material/LocalShipping'
@@ -391,9 +392,15 @@ export default function FulfillmentPage() {
     }
   }
 
+  // Returns ticked in the table; when any are ticked only those are exported.
+  const [selectedReturnIds, setSelectedReturnIds] = useState<string[]>([])
+  const toggleReturn = (id: string) => setSelectedReturnIds(ids => ids.includes(id) ? ids.filter(value => value !== id) : [...ids, id])
+  const pageReturnIds = (paginatedReturnRequests as { id: string }[]).map(req => String(req.id))
+
   const handleExportReturnsCSV = async () => {
     try {
-      const resp = await api.get('/fulfillment/return-requests/export-csv/', { responseType: 'blob' })
+      const resp = await api.get('/fulfillment/return-requests/export-csv/', {
+        responseType: 'blob', params: selectedReturnIds.length ? { ids: selectedReturnIds.join(',') } : undefined })
       const blob = new Blob([resp.data], { type: 'text/csv;charset=utf-8;' })
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
@@ -475,8 +482,9 @@ export default function FulfillmentPage() {
       {(tab === 'returns' || tab === 'returnLogs') && (
         <Box sx={{ display: 'flex', gap: 1 }}>
           <Button variant="outlined" startIcon={<DescriptionIcon />} onClick={handleExportReturnsCSV}>
-            Export Returns (CSV)
+            {selectedReturnIds.length ? `Export Selected (${selectedReturnIds.length})` : 'Export Returns (CSV)'}
           </Button>
+          {selectedReturnIds.length > 0 && <Button variant="text" onClick={() => setSelectedReturnIds([])}>Clear selection</Button>}
           <Button
             variant="contained"
             startIcon={<CloudUploadIcon />}
@@ -1142,6 +1150,12 @@ export default function FulfillmentPage() {
                 <Table size="small">
                   <TableHead>
                     <TableRow>
+                      <TableCell padding="checkbox">
+                        <Checkbox size="small" slotProps={{ input: { 'aria-label': 'Select all returns on this page' } }}
+                          checked={pageReturnIds.length > 0 && pageReturnIds.every(id => selectedReturnIds.includes(id))}
+                          indeterminate={pageReturnIds.some(id => selectedReturnIds.includes(id)) && !pageReturnIds.every(id => selectedReturnIds.includes(id))}
+                          onChange={(event) => setSelectedReturnIds(ids => event.target.checked ? Array.from(new Set([...ids, ...pageReturnIds])) : ids.filter(id => !pageReturnIds.includes(id)))} />
+                      </TableCell>
                       <TableCell>RAN</TableCell>
                       <TableCell>Suborder ID</TableCell>
                       <TableCell>SKU</TableCell>
@@ -1162,7 +1176,11 @@ export default function FulfillmentPage() {
                       const statusDisplay = rawStatus.replace(/^return_/, '').replace(/_/g, ' ')
 
                       return (
-                        <TableRow key={req.id || Math.random()}>
+                        <TableRow key={req.id || Math.random()} selected={selectedReturnIds.includes(String(req.id))}>
+                          <TableCell padding="checkbox">
+                            <Checkbox size="small" checked={selectedReturnIds.includes(String(req.id))} onChange={() => toggleReturn(String(req.id))}
+                              slotProps={{ input: { 'aria-label': `Select return ${req.ran || req.id}` } }} />
+                          </TableCell>
                           <TableCell>
                             <Typography variant="caption" sx={{ fontFamily: 'monospace', color: 'primary.main', fontWeight: 500 }}>
                               {req.ran || '\u2014'}

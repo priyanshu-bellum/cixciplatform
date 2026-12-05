@@ -83,7 +83,7 @@ export default function CompatibilityTab({
 
   useEffect(() => { setServerPage(1) }, [
     debouncedSearch, filters.filterCategories, filters.filterBrands,
-    filters.filterColors, filters.filterMsrps, filters.filterDeviceId, projection,
+    filters.filterColors, filters.filterDeviceId, projection,
   ])
 
   const productsFilterParams = useMemo(() => ({
@@ -92,14 +92,13 @@ export default function CompatibilityTab({
     product_category: filters.filterCategories.length ? filters.filterCategories.join(',') : undefined,
     brand: filters.filterBrands.length ? filters.filterBrands.join(',') : undefined,
     color: filters.filterColors.length ? filters.filterColors.join(',') : undefined,
-    msrp_range: filters.filterMsrps.length ? filters.filterMsrps.join(',') : undefined,
     projection_scope: true,
   }), [debouncedSearch, filters.filterDeviceId, filters.filterCategories, filters.filterBrands,
-    filters.filterColors, filters.filterMsrps])
+    filters.filterColors])
 
   const { data: productsPage, isLoading, isFetching } = useQuery<ProductsPageResponse>({
     queryKey: ['products', 'projection', debouncedSearch, filters.filterDeviceId,
-      filters.filterCategories, filters.filterBrands, filters.filterColors, filters.filterMsrps,
+      filters.filterCategories, filters.filterBrands, filters.filterColors,
       projection?.last_recalculated_at, serverPage],
     queryFn: () => api.get('/catalog/products/', {
       params: { ...productsFilterParams, page: serverPage, page_size: SERVER_PAGE_SIZE },

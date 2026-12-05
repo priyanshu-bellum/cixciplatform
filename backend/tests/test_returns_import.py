@@ -607,3 +607,41 @@ class TestVendorReturnImport:
         assert any("50.00" in e for e in errors)
         assert any("31.00" in e for e in errors)
         assert any("vendor wholesale × quantity" in e for e in errors)
+
+    # ─── Client feedback 2026-12-05 ──────────────────────────────────────
+
+    def test_received_date_is_kept_with_a_refund_on_the_same_row(self, setup_data):
+        """The received date was dropped when the same row also carried the refund amount."""
+        client = APIClient()
+        client.force_authenticate(user=setup_data["vendor_user"])
+        rows = [["Test Buyer Corp", setup_data["sub"].id, "RAN-12345", "Defective battery", setup_data["initiation_date_str"],
+                 2, "15.50", "ACC-BAT-111", "111222333444", "12/04/2026", "31.00", ""]]
+        response = client.post("/api/v1/fulfillment/return-requests/import-returns/",
+                               {"file": self.generate_csv(rows), "confirm": True}, format="multipart")
+        assert response.status_code == 200, response.data
+        req = ReturnRequest.objects.get(ran="RAN-12345")
+        assert req.return_refunded_amount == Decimal("31.00")
+        assert req.return_received_date is not None and req.return_received_date.date().isoformat() == "2026-12-04"
+
+    def _second_return(self, setup_data):
+        from datetime import timedelta
+        from django.utils import timezone
+        return ReturnRequest.objects.create(ran="RAN-67890", suborder_reference=setup_data["sub"].id, buyer_reference=setup_data["buyer"].id,
+            reason="Wrong item", return_initiation_date=timezone.now(), return_quantity=1, vendor_wholesale_price=Decimal("15.50"),
+            sku="ACC-BAT-111", upc="111222333444", status=ReturnStatus.RETURN_SENT_TO_VENDOR,
+            created_at=timezone.now() + timedelta(minutes=5))
+
+    def test_export_only_the_selected_returns_and_list_newest_first(self, setup_data):
+        cap, _ = Capability.objects.get_or_create(code="fulfillment.return.list", defaults={"module": "fulfillment"})
+        setup_data["vendor_user"].capabilities.add(cap)
+        setup_data["vendor"].capabilities.add(cap)
+        second = self._second_return(setup_data)
+        client = APIClient()
+        client.force_authenticate(user=setup_data["vendor_user"])
+        listed = client.get("/api/v1/fulfillment/return-requests/", {"paginate": "false"}).data
+        rows = listed.get("results", listed) if isinstance(listed, dict) else listed
+        assert [row["ran"] for row in rows][:2] == ["RAN-67890", "RAN-12345"]
+        response = client.get("/api/v1/fulfillment/return-requests/export-csv/", {"ids": str(second.id)})
+        lines = response.content.decode("utf-8").splitlines()
+        assert len(lines) == 2 and "RAN-67890" in lines[1]
+        assert client.get("/api/v1/fulfillment/return-requests/export-csv/", {"ids": "not-an-id"}).status_code == 400
