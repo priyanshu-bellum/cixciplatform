@@ -267,7 +267,8 @@ class VendorRequestLogViewSet(CheckAccessMixin, viewsets.ReadOnlyModelViewSet):
         shipping = {}
         first = order.routed_suborders.first()
         if first and isinstance(first.routing_snapshot, dict):
-            shipping = mask(first.routing_snapshot.get("customer_shipping") or {})
+            from apps.routing.acceptance import current_customer_shipping
+            shipping = mask(current_customer_shipping(first))
         lines = [{"sku": line.source_snapshot.get("sku"), "product_name": line.source_snapshot.get("product_name"), "quantity": line.quantity,
                   "vendor": line.source_snapshot.get("vendor_name")} for line in order.accepted_lines.all()]
         window = (order.created_at - timedelta(minutes=2), order.created_at + timedelta(minutes=2))

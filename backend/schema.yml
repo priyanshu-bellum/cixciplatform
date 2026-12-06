@@ -1553,6 +1553,20 @@ paths:
       responses:
         '200':
           description: No response body
+  /api/v1/catalog/missing-devices/resolve_catalog_matches/:
+    post:
+      operationId: v1_catalog_missing_devices_resolve_catalog_matches_create
+      description: Resolve every missing name that exactly names one device already
+        in the catalog.
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
   /api/v1/catalog/missing-devices/restore_device/:
     post:
       operationId: v1_catalog_missing_devices_restore_device_create
@@ -1937,6 +1951,170 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/v1/catalog/products/{id}/audit-clear-overrides/:
+    post:
+      operationId: v1_catalog_products_audit_clear_overrides_create
+      description: |-
+        Mixin that enforces check_access() before allowing any action.
+
+        Subclasses define `required_capability` (str) or
+        `action_capability_map` (dict mapping action name → capability_code).
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this product.
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductListRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ProductListRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ProductListRequest'
+        required: true
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductList'
+          description: ''
+  /api/v1/catalog/products/{id}/audit-set-colors/:
+    post:
+      operationId: v1_catalog_products_audit_set_colors_create
+      description: |-
+        Mixin that enforces check_access() before allowing any action.
+
+        Subclasses define `required_capability` (str) or
+        `action_capability_map` (dict mapping action name → capability_code).
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this product.
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductListRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ProductListRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ProductListRequest'
+        required: true
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductList'
+          description: ''
+  /api/v1/catalog/products/{id}/audit-set-name/:
+    post:
+      operationId: v1_catalog_products_audit_set_name_create
+      description: |-
+        Mixin that enforces check_access() before allowing any action.
+
+        Subclasses define `required_capability` (str) or
+        `action_capability_map` (dict mapping action name → capability_code).
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this product.
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductListRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ProductListRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ProductListRequest'
+        required: true
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductList'
+          description: ''
+  /api/v1/catalog/products/{id}/audit-set-watch-sizes/:
+    post:
+      operationId: v1_catalog_products_audit_set_watch_sizes_create
+      description: |-
+        Mixin that enforces check_access() before allowing any action.
+
+        Subclasses define `required_capability` (str) or
+        `action_capability_map` (dict mapping action name → capability_code).
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this product.
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductListRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ProductListRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ProductListRequest'
+        required: true
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductList'
+          description: ''
   /api/v1/catalog/products/{id}/audit_history/:
     get:
       operationId: v1_catalog_products_audit_history_retrieve
@@ -2182,6 +2360,24 @@ paths:
               schema:
                 $ref: '#/components/schemas/ProductList'
           description: ''
+  /api/v1/catalog/products/admin-work-counts/:
+    get:
+      operationId: v1_catalog_products_admin_work_counts_retrieve
+      description: Open admin work across all vendors, for the Vendor Audit and Missing
+        Devices tab markers.
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductList'
+          description: ''
   /api/v1/catalog/products/batch-revalidate/:
     post:
       operationId: v1_catalog_products_batch_revalidate_create
@@ -2194,6 +2390,36 @@ paths:
           - commit: Apply PASS-only changes and audit each modification
 
         Filters: vendor_company_reference, product_category, status, date_from, date_to
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductListRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ProductListRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ProductListRequest'
+        required: true
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductList'
+          description: ''
+  /api/v1/catalog/products/bulk-activate/:
+    post:
+      operationId: v1_catalog_products_bulk_activate_create
+      description: Activate Draft products; required answers, media and price rules
+        still apply.
       tags:
       - v1
       requestBody:
@@ -2319,10 +2545,8 @@ paths:
     get:
       operationId: v1_catalog_products_bulk_upload_template_retrieve
       description: |-
-        Generate and return an Excel (.xlsx) bulk-upload template with
-        blue header row, proper column widths, and data-validation dropdowns
-        for Status (Active / Inactive) and Product Category (dynamic from
-        DynamicDropdownConfig).
+        Excel (.xlsx) bulk-upload template: blue header row, column widths and
+        dropdowns for Product Status, Product Category and System Color.
       tags:
       - v1
       security:
@@ -2417,6 +2641,25 @@ paths:
             schema:
               $ref: '#/components/schemas/ProductListRequest'
         required: true
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductList'
+          description: ''
+  /api/v1/catalog/products/export-template/:
+    get:
+      operationId: v1_catalog_products_export_template_retrieve
+      description: |-
+        The listed products (same filters as the catalog list) in the bulk upload
+        template format, so a vendor can edit the file and import it again.
+      tags:
+      - v1
       security:
       - ApiKeyAuth: []
       - jwtAuth: []
@@ -2535,6 +2778,66 @@ paths:
               schema:
                 $ref: '#/components/schemas/ProductList'
           description: ''
+  /api/v1/catalog/products/vendor-audit-import-check/:
+    post:
+      operationId: v1_catalog_products_vendor_audit_import_check_create
+      description: Step-by-step result of the import rules for one held row (dry run,
+        nothing saved).
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductListRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ProductListRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ProductListRequest'
+        required: true
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductList'
+          description: ''
+  /api/v1/catalog/products/vendor-audit-retry-import/:
+    post:
+      operationId: v1_catalog_products_vendor_audit_retry_import_create
+      description: Import one held row with the normal rules, optionally with admin
+        corrections.
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductListRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ProductListRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ProductListRequest'
+        required: true
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductList'
+          description: ''
   /api/v1/catalog/products/vendor-audit-stats/:
     get:
       operationId: v1_catalog_products_vendor_audit_stats_retrieve
@@ -2543,6 +2846,24 @@ paths:
 
         Subclasses define `required_capability` (str) or
         `action_capability_map` (dict mapping action name → capability_code).
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductList'
+          description: ''
+  /api/v1/catalog/products/vendor-audit-unimported/:
+    get:
+      operationId: v1_catalog_products_vendor_audit_unimported_retrieve
+      description: Rows the vendor feed lists that never became a Product, with the
+        reasons.
       tags:
       - v1
       security:
@@ -3170,6 +3491,161 @@ paths:
               schema:
                 $ref: '#/components/schemas/VendorColorMapping'
           description: ''
+  /api/v1/catalog/vendor-size-mappings/:
+    get:
+      operationId: v1_catalog_vendor_size_mappings_list
+      description: Admin approval of watch case sizes found in vendor product names.
+      parameters:
+      - name: cursor
+        required: false
+        in: query
+        description: The pagination cursor value.
+        schema:
+          type: string
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - active
+          - inactive
+          - review_required
+        description: |-
+          * `active` - Active
+          * `inactive` - Inactive
+          * `review_required` - Review Required
+      - in: query
+        name: vendor_company_reference
+        schema:
+          type: string
+          format: uuid
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedVendorSizeMappingList'
+          description: ''
+    post:
+      operationId: v1_catalog_vendor_size_mappings_create
+      description: Admin approval of watch case sizes found in vendor product names.
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VendorSizeMappingRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/VendorSizeMappingRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/VendorSizeMappingRequest'
+        required: true
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VendorSizeMapping'
+          description: ''
+  /api/v1/catalog/vendor-size-mappings/{id}/:
+    get:
+      operationId: v1_catalog_vendor_size_mappings_retrieve
+      description: Admin approval of watch case sizes found in vendor product names.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this vendor size mapping.
+        required: true
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VendorSizeMapping'
+          description: ''
+    patch:
+      operationId: v1_catalog_vendor_size_mappings_partial_update
+      description: Admin approval of watch case sizes found in vendor product names.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this vendor size mapping.
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedVendorSizeMappingRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedVendorSizeMappingRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedVendorSizeMappingRequest'
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VendorSizeMapping'
+          description: ''
+    delete:
+      operationId: v1_catalog_vendor_size_mappings_destroy
+      description: Admin approval of watch case sizes found in vendor product names.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this vendor size mapping.
+        required: true
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
   /api/v1/devices/devices/:
     get:
       operationId: v1_devices_devices_list
@@ -7414,6 +7890,85 @@ paths:
               schema:
                 $ref: '#/components/schemas/InboundWebhookReceipt'
           description: ''
+  /api/v1/integration/operations/api-requests/:
+    get:
+      operationId: v1_integration_operations_api_requests_list
+      description: 'CIXCI admins only: request history for every company API key.'
+      parameters:
+      - name: cursor
+        required: false
+        in: query
+        description: The pagination cursor value.
+        schema:
+          type: string
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedApiRequestLogList'
+          description: ''
+  /api/v1/integration/operations/api-requests/{id}/:
+    get:
+      operationId: v1_integration_operations_api_requests_retrieve
+      description: 'CIXCI admins only: request history for every company API key.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this api request log.
+        required: true
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiRequestLog'
+          description: ''
+  /api/v1/integration/operations/api-requests/summary/:
+    get:
+      operationId: v1_integration_operations_api_requests_summary_retrieve
+      description: One row per key (and one for unrecognised keys) over the selected
+        period.
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiRequestLog'
+          description: ''
   /api/v1/integration/operations/dispatches/:
     get:
       operationId: v1_integration_operations_dispatches_list
@@ -7601,6 +8156,102 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PollRun'
+          description: ''
+  /api/v1/integration/operations/vendor-requests/:
+    get:
+      operationId: v1_integration_operations_vendor_requests_list
+      description: 'CIXCI admins only: vendor API traffic in both directions.'
+      parameters:
+      - name: cursor
+        required: false
+        in: query
+        description: The pagination cursor value.
+        schema:
+          type: string
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedVendorRequestLogList'
+          description: ''
+  /api/v1/integration/operations/vendor-requests/{id}/:
+    get:
+      operationId: v1_integration_operations_vendor_requests_retrieve
+      description: 'CIXCI admins only: vendor API traffic in both directions.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this vendor request log.
+        required: true
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VendorRequestLog'
+          description: ''
+  /api/v1/integration/operations/vendor-requests/order-trace/:
+    get:
+      operationId: v1_integration_operations_vendor_requests_order_trace_retrieve
+      description: 'One order end to end: buyer request, accepted lines, vendor requests,
+        webhooks, dispatch state.'
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VendorRequestLog'
+          description: ''
+  /api/v1/integration/operations/vendor-requests/summary/:
+    get:
+      operationId: v1_integration_operations_vendor_requests_summary_retrieve
+      description: 'CIXCI admins only: vendor API traffic in both directions.'
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VendorRequestLog'
           description: ''
   /api/v1/integration/operations/webhook-receipts/:
     get:
@@ -8515,6 +9166,42 @@ paths:
               schema:
                 $ref: '#/components/schemas/CommerceProfile'
           description: ''
+  /api/v1/integration/vendor-commerce-profiles/{id}/register-webhook/:
+    post:
+      operationId: v1_integration_vendor_commerce_profiles_register_webhook_create
+      description: Register this profile's receiver URL with the vendor and keep the
+        signing secret it returns.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceProfileRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CommerceProfileRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CommerceProfileRequest'
+        required: true
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommerceProfile'
+          description: ''
   /api/v1/integration/vendor-commerce-profiles/{id}/return-records/:
     get:
       operationId: v1_integration_vendor_commerce_profiles_return_records_retrieve
@@ -8581,6 +9268,42 @@ paths:
               schema:
                 $ref: '#/components/schemas/CommerceProfile'
           description: ''
+  /api/v1/integration/vendor-commerce-profiles/{id}/rotate-webhook-secret/:
+    post:
+      operationId: v1_integration_vendor_commerce_profiles_rotate_webhook_secret_create
+      description: Ask the vendor for a new signing secret; the old one stops working
+        at once.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceProfileRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CommerceProfileRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CommerceProfileRequest'
+        required: true
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommerceProfile'
+          description: ''
   /api/v1/integration/vendor-commerce-profiles/{id}/sync-finance/:
     post:
       operationId: v1_integration_vendor_commerce_profiles_sync_finance_create
@@ -8589,6 +9312,41 @@ paths:
 
         Subclasses define `required_capability` (str) or
         `action_capability_map` (dict mapping action name → capability_code).
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceProfileRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CommerceProfileRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CommerceProfileRequest'
+        required: true
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommerceProfile'
+          description: ''
+  /api/v1/integration/vendor-commerce-profiles/{id}/test-webhook/:
+    post:
+      operationId: v1_integration_vendor_commerce_profiles_test_webhook_create
+      description: Ask the vendor to send one test event to the registered URL.
       parameters:
       - in: path
         name: id
@@ -10445,6 +11203,35 @@ paths:
       - cookieAuth: []
       responses:
         '204':
+          description: No response body
+  /api/v1/maintenance/:
+    get:
+      operationId: v1_maintenance_retrieve
+      description: GET is public so the sign-in page can show the window; PUT is CIXCI
+        admins only.
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          description: No response body
+    put:
+      operationId: v1_maintenance_update
+      description: GET is public so the sign-in page can show the window; PUT is CIXCI
+        admins only.
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
           description: No response body
   /api/v1/media/assets/:
     get:
@@ -14427,6 +15214,48 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/v1/routing/orders/{id}/correct-shipping/:
+    post:
+      operationId: v1_routing_orders_correct_shipping_create
+      description: |-
+        Correct the shipping address a vendor refused and send the order to that vendor again.
+
+        Buyer Company admin (panel), the Buyer Company API key, or CIXCI admin. Body: first_name,
+        last_name, address1, address2, city, state, zip_code, optional email/country (the order
+        intake aliases are accepted). Only suborders whose vendor refused the order's data are
+        resent; see vendor_submissions in the order for each vendor's answer.
+      summary: Correct a shipping address a vendor refused and resend the order
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CorrectShippingRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CorrectShippingRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CorrectShippingRequest'
+        required: true
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CorrectShippingResult'
+          description: ''
   /api/v1/routing/orders/{id}/lines/:
     get:
       operationId: v1_routing_orders_lines_retrieve
@@ -17730,6 +18559,87 @@ components:
         * `delivery_failed` - Delivery Failed
         * `superseded` - Superseded
         * `suppressed_no_activity` - Suppressed (No Activity)
+    ApiRequestLog:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        api_key:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        key_label:
+          type: string
+          readOnly: true
+        key_prefix:
+          type: string
+          readOnly: true
+        company_scope_reference:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        company_name:
+          type: string
+          readOnly: true
+        entity_reference:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        storefront_reference:
+          type: string
+          readOnly: true
+        method:
+          type: string
+          readOnly: true
+        path:
+          type: string
+          readOnly: true
+        query_string:
+          type: string
+          readOnly: true
+        status_code:
+          type: integer
+          readOnly: true
+        duration_ms:
+          type: integer
+          readOnly: true
+        ip_address:
+          type: string
+          readOnly: true
+          nullable: true
+        user_agent:
+          type: string
+          readOnly: true
+        error_message:
+          type: string
+          readOnly: true
+      required:
+      - api_key
+      - company_name
+      - company_scope_reference
+      - created_at
+      - duration_ms
+      - entity_reference
+      - error_message
+      - id
+      - ip_address
+      - key_label
+      - key_prefix
+      - method
+      - path
+      - query_string
+      - status_code
+      - storefront_reference
+      - user_agent
     AssetTypeEnum:
       enum:
       - product_image
@@ -18889,6 +19799,9 @@ components:
         webhook_url:
           type: string
           readOnly: true
+        provider_webhook_id:
+          type: string
+          readOnly: true
         available_outbound_events:
           type: string
           readOnly: true
@@ -18919,6 +19832,7 @@ components:
       - has_outbound_secret
       - has_webhook_secret
       - id
+      - provider_webhook_id
       - receiver_id
       - updated_at
       - vendor_company
@@ -18957,6 +19871,10 @@ components:
         config: {}
         webhook_secret:
           type: string
+          writeOnly: true
+        ship_to:
+          type: object
+          additionalProperties: {}
           writeOnly: true
         next_poll_at:
           type: string
@@ -19630,6 +20548,69 @@ components:
         * `email` - Email
         * `manual` - Manual
         * `csv` - CSV File
+    CorrectShippingRequest:
+      type: object
+      description: Corrected customer shipping address; the order intake field names
+        are also accepted.
+      properties:
+        first_name:
+          type: string
+          minLength: 1
+        last_name:
+          type: string
+          minLength: 1
+        address1:
+          type: string
+          minLength: 1
+        address2:
+          type: string
+        city:
+          type: string
+          minLength: 1
+        state:
+          type: string
+          minLength: 1
+          description: 2-letter code or full state name; must match the ZIP
+        zip_code:
+          type: string
+          minLength: 1
+          description: 12345 or 12345-6789
+        email:
+          type: string
+          format: email
+          description: Kept from the order when omitted
+        country:
+          type: string
+          minLength: 1
+          default: US
+      required:
+      - address1
+      - city
+      - first_name
+      - last_name
+      - state
+      - zip_code
+    CorrectShippingResult:
+      type: object
+      properties:
+        detail:
+          type: string
+        order_id:
+          type: string
+          format: uuid
+        resent_po_numbers:
+          type: array
+          items:
+            type: string
+        vendor_submissions:
+          type: array
+          items:
+            $ref: '#/components/schemas/VendorSubmission'
+      required:
+      - detail
+      - order_id
+      - resent_po_numbers
+      - vendor_submissions
     CustomTokenObtainPairRequest:
       type: object
       properties:
@@ -20160,6 +21141,14 @@ components:
         compatibility_rules: {}
       required:
       - name
+    DirectionEnum:
+      enum:
+      - outbound
+      - inbound
+      type: string
+      description: |-
+        * `outbound` - CIXCI to vendor
+        * `inbound` - Vendor to CIXCI
     Dispatch:
       type: object
       properties:
@@ -20199,6 +21188,8 @@ components:
         last_error_code:
           type: string
           readOnly: true
+        response_summary:
+          readOnly: true
         provider_updated_at:
           type: string
           format: date-time
@@ -20223,6 +21214,7 @@ components:
       - po_number
       - provider_status
       - provider_updated_at
+      - response_summary
       - status
       - suborder_id
       - updated_at
@@ -22612,6 +23604,17 @@ components:
         suborder_shipments:
           type: string
           readOnly: true
+        vendor_submissions:
+          type: array
+          items:
+            $ref: '#/components/schemas/VendorSubmission'
+          readOnly: true
+        needs_attention:
+          type: boolean
+          readOnly: true
+        can_correct_shipping:
+          type: boolean
+          readOnly: true
       required:
       - address1
       - address2
@@ -22620,6 +23623,7 @@ components:
       - buyer_name
       - buyer_order_number
       - buyer_reference
+      - can_correct_shipping
       - city
       - company_scope_reference
       - created_at
@@ -22630,6 +23634,7 @@ components:
       - first_name
       - id
       - last_name
+      - needs_attention
       - order_date_time
       - order_lines
       - placed_at
@@ -22646,6 +23651,7 @@ components:
       - vendor_color
       - vendor_id
       - vendor_order
+      - vendor_submissions
       - zip_code
     OrderCreate:
       type: object
@@ -22882,6 +23888,25 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ActivitySummaryWindow'
+    PaginatedApiRequestLogList:
+      type: object
+      required:
+      - results
+      properties:
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?cursor=cD00ODY%3D"
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?cursor=cj0xJnA9NDg3
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/ApiRequestLog'
     PaginatedAuditRecordList:
       type: object
       required:
@@ -24159,6 +25184,25 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/VendorRegionalShippingFee'
+    PaginatedVendorRequestLogList:
+      type: object
+      required:
+      - results
+      properties:
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?cursor=cD00ODY%3D"
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?cursor=cj0xJnA9NDg3
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/VendorRequestLog'
     PaginatedVendorReturnImportLogList:
       type: object
       required:
@@ -24197,6 +25241,25 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/VendorShippingImportLog'
+    PaginatedVendorSizeMappingList:
+      type: object
+      required:
+      - results
+      properties:
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?cursor=cD00ODY%3D"
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?cursor=cj0xJnA9NDg3
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/VendorSizeMapping'
     PaginatedWebhookDeliveryList:
       type: object
       required:
@@ -24376,6 +25439,10 @@ components:
         config: {}
         webhook_secret:
           type: string
+          writeOnly: true
+        ship_to:
+          type: object
+          additionalProperties: {}
           writeOnly: true
         next_poll_at:
           type: string
@@ -25779,6 +26846,9 @@ components:
           minLength: 1
           description: Canonical CIXCI system color
           maxLength: 100
+        system_colors:
+          description: All system colors one vendor color stands for, primary first
+            (Gunmetal → Gray, Black)
         status:
           $ref: '#/components/schemas/StatusA86Enum'
         created_by:
@@ -25873,6 +26943,22 @@ components:
           type: string
           format: uuid
           nullable: true
+    PatchedVendorSizeMappingRequest:
+      type: object
+      properties:
+        vendor_company_reference:
+          type: string
+          format: uuid
+          description: Vendor company ID
+        size_text:
+          type: string
+          minLength: 1
+          description: Size text as found in vendor product names, normalized
+          maxLength: 100
+        sizes:
+          description: Approved watch case sizes this text stands for
+        status:
+          $ref: '#/components/schemas/StatusA86Enum'
     PatchedWebhookDeliveryRequest:
       type: object
       properties:
@@ -26308,6 +27394,9 @@ components:
         universal_device_type_ids:
           type: string
           readOnly: true
+        universal_device_types:
+          type: string
+          readOnly: true
         device_compatibility:
           type: string
           readOnly: true
@@ -26417,6 +27506,7 @@ components:
       - product_type
       - sku
       - universal_device_type_ids
+      - universal_device_types
       - updated_at
     ProductDetailRequest:
       type: object
@@ -26922,6 +28012,9 @@ components:
         universal_device_type_ids:
           type: string
           readOnly: true
+        universal_device_types:
+          type: string
+          readOnly: true
       required:
       - buyer_wholesale_price
       - device_compatibility
@@ -26933,6 +28026,7 @@ components:
       - product_type
       - sku
       - universal_device_type_ids
+      - universal_device_types
       - vendor_company_reference
       - vendor_map_pricing_enforced
       - vendor_name
@@ -28051,6 +29145,22 @@ components:
       - routed_suborder_reference
       - source_fee
       - vendor_company_reference
+    StateEnum:
+      enum:
+      - sending
+      - sent
+      - waiting
+      - cancelled
+      - action_needed
+      - issue
+      type: string
+      description: |-
+        * `sending` - sending
+        * `sent` - sent
+        * `waiting` - waiting
+        * `cancelled` - cancelled
+        * `action_needed` - action_needed
+        * `issue` - issue
     Status281Enum:
       enum:
       - draft
@@ -28689,6 +29799,9 @@ components:
           type: string
           description: Canonical CIXCI system color
           maxLength: 100
+        system_colors:
+          description: All system colors one vendor color stands for, primary first
+            (Gunmetal → Gray, Black)
         status:
           $ref: '#/components/schemas/StatusA86Enum'
         affected_product_count:
@@ -28714,7 +29827,6 @@ components:
       - created_at
       - created_by_name
       - id
-      - system_color
       - updated_at
       - vendor_color
       - vendor_company_name
@@ -28736,6 +29848,9 @@ components:
           minLength: 1
           description: Canonical CIXCI system color
           maxLength: 100
+        system_colors:
+          description: All system colors one vendor color stands for, primary first
+            (Gunmetal → Gray, Black)
         status:
           $ref: '#/components/schemas/StatusA86Enum'
         created_by:
@@ -28743,7 +29858,6 @@ components:
           format: uuid
           nullable: true
       required:
-      - system_color
       - vendor_color
       - vendor_company_reference
     VendorCommissionAgreement:
@@ -29532,6 +30646,112 @@ components:
       required:
       - fee_amount
       - region_code
+    VendorRequestLog:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        direction:
+          allOf:
+          - $ref: '#/components/schemas/DirectionEnum'
+          readOnly: true
+        kind:
+          type: string
+          readOnly: true
+          description: order_dispatch, order_cancel, shipment_poll, catalog_sync,
+            webhook_register, webhook, …
+        vendor_company:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        vendor_name:
+          type: string
+          readOnly: true
+        method:
+          type: string
+          readOnly: true
+        url:
+          type: string
+          readOnly: true
+        query:
+          type: string
+          readOnly: true
+        status_code:
+          type: integer
+          readOnly: true
+          nullable: true
+        duration_ms:
+          type: integer
+          readOnly: true
+        request_body:
+          type: string
+          readOnly: true
+        response_body:
+          type: string
+          readOnly: true
+        error_code:
+          type: string
+          readOnly: true
+        error_message:
+          type: string
+          readOnly: true
+        provider_request_id:
+          type: string
+          readOnly: true
+        event_type:
+          type: string
+          readOnly: true
+        dispatch_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        suborder_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        order_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        buyer_order_number:
+          type: string
+          readOnly: true
+        po_number:
+          type: string
+          readOnly: true
+      required:
+      - buyer_order_number
+      - created_at
+      - direction
+      - dispatch_id
+      - duration_ms
+      - error_code
+      - error_message
+      - event_type
+      - id
+      - kind
+      - method
+      - order_id
+      - po_number
+      - provider_request_id
+      - query
+      - request_body
+      - response_body
+      - status_code
+      - suborder_id
+      - url
+      - vendor_company
+      - vendor_name
     VendorReturnImportLog:
       type: object
       properties:
@@ -29655,6 +30875,106 @@ components:
       - csv_content
       - id
       - vendor_company_reference
+    VendorSizeMapping:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        vendor_company_reference:
+          type: string
+          format: uuid
+          description: Vendor company ID
+        size_text:
+          type: string
+          description: Size text as found in vendor product names, normalized
+          maxLength: 100
+        sizes:
+          description: Approved watch case sizes this text stands for
+        suggested_sizes:
+          readOnly: true
+          description: Sizes read from the text, for the admin to confirm
+        status:
+          $ref: '#/components/schemas/StatusA86Enum'
+        product_count:
+          type: string
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - id
+      - product_count
+      - size_text
+      - suggested_sizes
+      - updated_at
+      - vendor_company_reference
+    VendorSizeMappingRequest:
+      type: object
+      properties:
+        vendor_company_reference:
+          type: string
+          format: uuid
+          description: Vendor company ID
+        size_text:
+          type: string
+          minLength: 1
+          description: Size text as found in vendor product names, normalized
+          maxLength: 100
+        sizes:
+          description: Approved watch case sizes this text stands for
+        status:
+          $ref: '#/components/schemas/StatusA86Enum'
+      required:
+      - size_text
+      - vendor_company_reference
+    VendorSubmission:
+      type: object
+      description: One API vendor's answer to an accepted order (TASK-047).
+      properties:
+        suborder_id:
+          type: string
+          format: uuid
+        vendor_company_id:
+          type: string
+          format: uuid
+        vendor_name:
+          type: string
+        po_number:
+          type: string
+        state:
+          $ref: '#/components/schemas/StateEnum'
+        test_mode:
+          type: boolean
+        reason_code:
+          type: string
+          description: Vendor refusal code when state is action_needed
+        message:
+          type: string
+          description: Text to show the buyer
+        vendor_message:
+          type: string
+          description: The vendor's own reason, only for action_needed
+        can_correct_shipping:
+          type: boolean
+        updated_at:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - can_correct_shipping
+      - message
+      - po_number
+      - reason_code
+      - state
+      - suborder_id
+      - test_mode
+      - updated_at
+      - vendor_company_id
+      - vendor_message
+      - vendor_name
     WebhookDelivery:
       type: object
       properties:

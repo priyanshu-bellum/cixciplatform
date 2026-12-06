@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
 import Button from '@mui/material/Button'
@@ -22,6 +22,7 @@ import Skeleton from '@mui/material/Skeleton'
 import Alert from '@mui/material/Alert'
 import ToggleButton from '@mui/material/ToggleButton'
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
+import Chip from '@mui/material/Chip'
 
 import AddIcon from '@mui/icons-material/Add'
 import CloseIcon from '@mui/icons-material/Close'
@@ -47,6 +48,24 @@ import { useConfirmDialog } from '../hooks/useConfirmDialog'
 import { formatCurrency, formatDate, getImageUrl } from '../lib/formatters'
 import { useAuthStore } from '../stores/authStore'
 import { errorText } from '../lib/apiErrors'
+
+// Vendor answer to an accepted order, as returned in vendor_submissions (TASK-047).
+type VendorSubmission = {
+  suborder_id: string
+  vendor_name: string
+  po_number: string
+  state: 'sending' | 'sent' | 'waiting' | 'cancelled' | 'action_needed' | 'issue'
+  test_mode: boolean
+  message: string
+  can_correct_shipping: boolean
+}
+
+const SUBMISSION_LABELS: Record<VendorSubmission['state'], string> = {
+  sending: 'Sending to vendor', sent: 'Sent to vendor', waiting: 'Waiting for confirmation',
+  cancelled: 'Cancelled', action_needed: 'Vendor refused: action needed', issue: 'Not sent yet',
+}
+const submissionSeverity = (state: VendorSubmission['state']) =>
+  state === 'action_needed' ? 'warning' : state === 'issue' ? 'error' : state === 'sent' ? 'success' : 'info'
 
 const DEFAULT_FORM_DATA = {
   buyer_order_number: '',
@@ -76,7 +95,18 @@ export default function OrdersPage() {
   const isVendor = user?.company_type === 'vendor'
   const isBuyer = user?.company_type === 'buyer'
 
-  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null)
+  const [searchParams, setSearchParams] = useSearchParams()
+  const [pickedOrderId, setPickedOrderId] = useState<string | null>(null)
+  // Notification links open an order with /orders?order=<id>; picking or closing an order clears it.
+  const selectedOrderId = searchParams.get('order') || pickedOrderId
+  const setSelectedOrderId = (id: string | null) => {
+    setPickedOrderId(id)
+    if (searchParams.has('order')) {
+      const next = new URLSearchParams(searchParams)
+      next.delete('order')
+      setSearchParams(next, { replace: true })
+    }
+  }
   const [showNewOrderModal, setShowNewOrderModal] = useState(false)
   const [inputMode, setInputMode] = useState<'form' | 'json'>('form')
   const [formData, setFormData] = useState(DEFAULT_FORM_DATA)
@@ -91,6 +121,7 @@ export default function OrdersPage() {
   const [shippingSuccess, setShippingSuccess] = useState<string | null>(null)
   const [isUpdatingShipping, setIsUpdatingShipping] = useState(false)
   const [pendingExportSubId, setPendingExportSubId] = useState<string | null>(null)
+  const [correctionMode, setCorrectionMode] = useState(false)
   const [shippingForm, setShippingForm] = useState({
     customer_first_name: '',
     customer_last_name: '',
@@ -227,7 +258,7 @@ export default function OrdersPage() {
     }
   }
 
-  const handleOpenShippingModal = (errorContext?: string, autoRetrySubId?: string) => {
+  const handleOpenShippingModal = (errorContext?: string, autoRetrySubId?: string, correction = false) => {
     const cust = orderDetail?.customer_details || {}
     const subCust = suborders?.[0]?.routing_snapshot?.customer_shipping || {}
 
@@ -245,6 +276,7 @@ export default function OrdersPage() {
     setShippingError(errorContext || null)
     setShippingSuccess(null)
     setPendingExportSubId(autoRetrySubId || null)
+    setCorrectionMode(correction)
     setShowShippingModal(true)
   }
 
@@ -255,6 +287,30 @@ export default function OrdersPage() {
     setIsUpdatingShipping(true)
     setShippingError(null)
     setShippingSuccess(null)
+
+    if (correctionMode) {
+      try {
+        const response = await api.post(`/routing/orders/${selectedOrderId}/correct-shipping/`, {
+          first_name: shippingForm.customer_first_name,
+          last_name: shippingForm.customer_last_name,
+          email: shippingForm.email,
+          address1: shippingForm.address_1,
+          address2: shippingForm.address_2,
+          city: shippingForm.city,
+          state: shippingForm.state,
+          zip_code: shippingForm.zip,
+          country: shippingForm.country,
+        })
+        await Promise.all([refetchOrders(), refetchOrderDetail(), refetchSuborders()])
+        setShowShippingModal(false)
+        showSnackbar(response.data?.detail || 'Shipping corrected and sent to the vendor again.', 'success')
+      } catch (err: unknown) {
+        setShippingError(errorText(err, 'Failed to correct the shipping address.'))
+      } finally {
+        setIsUpdatingShipping(false)
+      }
+      return
+    }
 
     try {
       await api.patch(`/routing/orders/${selectedOrderId}/update-shipping/`, {
@@ -475,7 +531,14 @@ export default function OrdersPage() {
                       {formatDate(o.order_date_time || o.placed_at)}
                     </TableCell>
                     <TableCell>
-                      <StatusChip status={o.status} />
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
+                        <StatusChip status={o.status} />
+                        {o.needs_attention && (() => {
+                          const refused = (o.vendor_submissions || []).some((v: VendorSubmission) => v.state === 'action_needed')
+                          return <Chip size="small" variant="outlined" color={refused ? 'warning' : 'error'}
+                            label={refused ? 'Vendor refused' : 'Vendor issue'} sx={{ fontSize: 11, height: 22 }} />
+                        })()}
+                      </Box>
                     </TableCell>
                     <TableCell>
                       {o.customer_name ?? (o.first_name ? `${o.first_name} ${o.last_name || ''}`.trim() : '\u2014')}
@@ -819,10 +882,12 @@ export default function OrdersPage() {
           <Box>
             <Typography variant="h6" sx={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 1 }}>
               <LocalShippingIcon sx={{ fontSize: 20, color: 'primary.main' }} />
-              {pendingExportSubId ? 'Add Shipping to Complete Export' : 'Update Customer Shipping'}
+              {correctionMode ? 'Correct Shipping and Resend' : pendingExportSubId ? 'Add Shipping to Complete Export' : 'Update Customer Shipping'}
             </Typography>
             <Typography variant="caption" color="text.secondary">
-              {pendingExportSubId
+              {correctionMode
+                ? 'The corrected address is sent again to every vendor that refused this order.'
+                : pendingExportSubId
                 ? 'This order requires valid customer shipping details before it can be exported to the vendor.'
                 : 'Update the customer shipping address for this placed order.'}
             </Typography>
@@ -963,8 +1028,8 @@ export default function OrdersPage() {
             disabled={isUpdatingShipping}
           >
             {isUpdatingShipping
-              ? (pendingExportSubId ? 'Saving & Exporting...' : 'Saving...')
-              : (pendingExportSubId ? 'Save & Export Now' : 'Save Shipping Details')}
+              ? (correctionMode ? 'Sending...' : pendingExportSubId ? 'Saving & Exporting...' : 'Saving...')
+              : (correctionMode ? 'Save & Send to Vendor' : pendingExportSubId ? 'Save & Export Now' : 'Save Shipping Details')}
           </Button>
         </DialogActions>
       </Dialog>
@@ -1061,6 +1126,42 @@ export default function OrdersPage() {
               </Box>
             </Box>
           </Box>
+
+          {/* Vendor answer to the order (TASK-047) */}
+          {(orderDetail?.vendor_submissions || []).length > 0 && (
+            <Box sx={{ mb: 3.5 }} data-testid="vendor-submissions">
+              <Box sx={{ ...sectionTitleSx, justifyContent: 'space-between' }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+                  <LocalShippingIcon sx={{ fontSize: 14 }} /> Vendor Status
+                </Box>
+                {orderDetail?.can_correct_shipping && (
+                  <Button size="small" variant="contained" color="warning" startIcon={<EditIcon sx={{ fontSize: 12 }} />}
+                    onClick={() => handleOpenShippingModal(
+                      (orderDetail.vendor_submissions as VendorSubmission[]).filter(v => v.state === 'action_needed').map(v => v.message).join(' '),
+                      undefined, true)}
+                    sx={{ fontSize: 11, py: 0.25, px: 1, minHeight: 'auto', textTransform: 'none' }}>
+                    Correct Shipping & Resend
+                  </Button>
+                )}
+              </Box>
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+                {(orderDetail.vendor_submissions as VendorSubmission[]).map(v => (
+                  <Alert key={v.suborder_id} severity={submissionSeverity(v.state)} sx={{ py: 0.25 }}>
+                    <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                      {v.vendor_name || 'Vendor'} · {SUBMISSION_LABELS[v.state] || v.state}
+                      {v.test_mode && <Chip size="small" label="Test" sx={{ ml: 1, height: 18, fontSize: 10 }} />}
+                    </Typography>
+                    <Typography variant="caption" sx={{ display: 'block' }}>{v.message}</Typography>
+                    {v.state === 'action_needed' && !orderDetail?.can_correct_shipping && (
+                      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
+                        Ask your company admin to correct the shipping address and resend this order.
+                      </Typography>
+                    )}
+                  </Alert>
+                ))}
+              </Box>
+            </Box>
+          )}
 
           {/* Customer Details Section */}
           <Box sx={{ mb: 3.5 }}>

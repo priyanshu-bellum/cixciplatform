@@ -123,8 +123,8 @@ def validate_line_eligibility(sub, line, product, vendor, buyer_company):
     # 9. Required customer shipping fields are present
     shipping = None
     if sub.routing_snapshot and isinstance(sub.routing_snapshot, dict):
-        from .acceptance import customer_shipping_fields
-        shipping = customer_shipping_fields(sub.routing_snapshot.get("customer_shipping"))
+        from .acceptance import current_customer_shipping, customer_shipping_fields
+        shipping = customer_shipping_fields(current_customer_shipping(sub) or None)
         
     if not shipping or not isinstance(shipping, dict):
         # Never invent an address: the vendor would ship to it.
@@ -345,8 +345,8 @@ def trigger_vendor_export(vendor, trigger_type="SYSTEM", triggered_by=None, subo
 
         # Gather line items
         for sub, lines in eligible_subs:
-            from .acceptance import customer_shipping_fields
-            shipping = customer_shipping_fields(sub.routing_snapshot.get("customer_shipping")) if sub.routing_snapshot else None
+            from .acceptance import current_customer_shipping, customer_shipping_fields
+            shipping = customer_shipping_fields(current_customer_shipping(sub)) if sub.routing_snapshot else None
             # Only suborders that passed validate_line_eligibility reach here, so the address is complete.
             shipping = shipping or {}
             first_name = shipping.get("customer_first_name") or ""

@@ -655,4 +655,4 @@ class VendorOrderReexportAttempt(models.Model):
                 raise ValueError("user_agent is immutable")
             super().save(*args, **kwargs)
 
-from .accepted_models import AcceptedOrderLine  # noqa: E402,F401
+from .accepted_models import AcceptedOrderLine, ShippingCorrection  # noqa: E402,F401

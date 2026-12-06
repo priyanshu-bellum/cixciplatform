@@ -2,10 +2,17 @@
 
 Active task: TASK-019 — in_progress.
 
-TASK-046 (2026-12-05, completed, uncommitted): activity tabs scroll; unsent order attempts
+TASK-048 (2026-12-06, completed, pushed): ZIP must match the state at order intake
+and correction; buyer API schema updated. SKU/quantity correction awaits user rules.
+
+TASK-047 (2026-12-06, completed, pushed): buyers see each API vendor's answer to
+their order, get notified of refusals and can correct the shipping address and resend
+(panel: Buyer Company admin; API: company key). Deploy needs migration routing 0015.
+
+TASK-046 (2026-12-05, completed, pushed): activity tabs scroll; unsent order attempts
 appear in Vendor Activity.
 
-TASK-045 (2026-12-05, completed, uncommitted): Brand filter lists the caller's catalog
+TASK-045 (2026-12-05, completed, pushed): Brand filter lists the caller's catalog
 brands; `sync_vendor_brands` command (run with --apply on test/live when approved).
 
 TASK-044 (2026-12-05, completed, pushed bd71eb3): client video fixes (preview format, MSRP

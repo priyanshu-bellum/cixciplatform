@@ -2,6 +2,17 @@
 
 Active task: TASK-019 — in_progress.
 
+TASK-047/TASK-048 (2026-12-06, pushed to main): backend routing/{accepted_models,models,
+acceptance,api,tasks,shipping_correction}.py, migration routing 0015, integration/
+{order_submission (new),order_dispatch,buyer_webhooks,vendor_activity}.py,
+fulfillment/api.py, tests/test_order_vendor_submission.py; frontend OrdersPage,
+BuyerWebhooksPanel; docs/BUYER_API_INTEGRATION_GUIDE.md. Local clone has routing 0015
+and a local-only QA user local-qa-buyer-admin@cixci.test with order LOCAL-QA-REFUSED.
+TASK-048 adds routing/us_zip.py, acceptance.customer_shipping_errors check, schema
+annotations in routing/api.py, BuyerSchemaView entry in config/urls.py, regenerated
+backend/schema.yml, tests/test_order_zip_state.py. Next: deploy (pull, rebuild backend/celery/frontend, migrate routing 0015, recreate
+frontend); user answers the SKU/quantity correction rules.
+
 TASK-034/TASK-035 (2026-12-03, pushed 47a3bdc, not deployed): API Activity
 (integration/api_activity*.py, migration integration 0012, IntegrationPage tab
 ApiActivityPanel) and maintenance mode (tenant/maintenance*.py, migration tenant 0015,

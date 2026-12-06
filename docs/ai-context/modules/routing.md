@@ -39,5 +39,11 @@ Tests: [supplier acceptance](../../../backend/tests/test_supplier_order_acceptan
 [manual export](../../../backend/tests/test_manual_vendor_export.py),
 [export validation](../../../backend/tests/test_vendor_export_validation.py),
 [buyer B2B](../../../backend/tests/test_buyer_b2b_api.py).
+Vendor answers and corrections (TASK-047, BR-ORD-002): `integration/order_submission.py`
+maps SupplierOrderDispatch to the buyer-safe vendor_submissions and sends notifications;
+`routing/shipping_correction.py` handles correct-shipping. Read the customer address
+through `acceptance.current_customer_shipping(suborder)` (latest ShippingCorrection, else
+the accepted snapshot), never `routing_snapshot["customer_shipping"]` directly.
+Tests: [vendor submission](../../../backend/tests/test_order_vendor_submission.py).
 Trace fulfillment/invoice and integration retries before modifying order status or
 delivery confirmation. Do not merge legacy orchestration with dispatch by assumption.

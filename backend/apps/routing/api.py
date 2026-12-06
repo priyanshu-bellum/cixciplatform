@@ -20,6 +20,7 @@ from .models import (
     VendorOrderExportLog, VendorOrderReexportAttempt,
 )
 import re
+from drf_spectacular.utils import extend_schema, extend_schema_field
 
 def _backfill_order_id(instance):
     """Assign a sequential order_id to pre-migration orders. Uses DB aggregate
@@ -103,6 +104,41 @@ def upc_matches(db_upc, csv_upc):
 
 # ─── Serializers ──────────────────────────────────────────────────────────────
 
+class VendorSubmissionSerializer(serializers.Serializer):
+    """One API vendor's answer to an accepted order (TASK-047)."""
+    suborder_id = serializers.UUIDField()
+    vendor_company_id = serializers.UUIDField()
+    vendor_name = serializers.CharField()
+    po_number = serializers.CharField()
+    state = serializers.ChoiceField(choices=["sending", "sent", "waiting", "cancelled", "action_needed", "issue"])
+    test_mode = serializers.BooleanField()
+    reason_code = serializers.CharField(help_text="Vendor refusal code when state is action_needed")
+    message = serializers.CharField(help_text="Text to show the buyer")
+    vendor_message = serializers.CharField(help_text="The vendor's own reason, only for action_needed")
+    can_correct_shipping = serializers.BooleanField()
+    updated_at = serializers.DateTimeField(allow_null=True)
+
+
+class CorrectShippingSerializer(serializers.Serializer):
+    """Corrected customer shipping address; the order intake field names are also accepted."""
+    first_name = serializers.CharField()
+    last_name = serializers.CharField()
+    address1 = serializers.CharField()
+    address2 = serializers.CharField(required=False, allow_blank=True)
+    city = serializers.CharField()
+    state = serializers.CharField(help_text="2-letter code or full state name; must match the ZIP")
+    zip_code = serializers.CharField(help_text="12345 or 12345-6789")
+    email = serializers.EmailField(required=False, allow_blank=True, help_text="Kept from the order when omitted")
+    country = serializers.CharField(required=False, default="US")
+
+
+class CorrectShippingResultSerializer(serializers.Serializer):
+    detail = serializers.CharField()
+    order_id = serializers.UUIDField()
+    resent_po_numbers = serializers.ListField(child=serializers.CharField())
+    vendor_submissions = VendorSubmissionSerializer(many=True)
+
+
 class OrderSerializer(serializers.ModelSerializer):
     buyer_name = serializers.SerializerMethodField()
     customer_name = serializers.SerializerMethodField()
@@ -135,6 +171,10 @@ class OrderSerializer(serializers.ModelSerializer):
     delivered_date = serializers.SerializerMethodField()
     shipping_info = serializers.SerializerMethodField()
     suborder_shipments = serializers.SerializerMethodField()
+    # Vendor answer to the order and whether the caller may correct and resend it (TASK-047)
+    vendor_submissions = serializers.SerializerMethodField()
+    needs_attention = serializers.SerializerMethodField()
+    can_correct_shipping = serializers.SerializerMethodField()
 
     order_id = serializers.CharField(required=False, allow_blank=True, allow_null=True)
 
@@ -153,6 +193,7 @@ class OrderSerializer(serializers.ModelSerializer):
             "vendor_order", "shipping_carrier", "shipping_tracking_number",
             "shipped_date", "delivered_date", "shipping_info",
             "suborder_shipments",
+            "vendor_submissions", "needs_attention", "can_correct_shipping",
         ]
         read_only_fields = ["id", "created_at", "placed_at"]
 
@@ -201,11 +242,46 @@ class OrderSerializer(serializers.ModelSerializer):
         self.context[cache_key] = result if result else '__none__'
         return result
 
+    def _vendor_submissions(self, obj):
+        cache_key = f'_submissions_{obj.pk}'
+        if cache_key not in self.context:
+            request = self.context.get("request")
+            user = getattr(request, "user", None)
+            entity = getattr(user, "entity", None)
+            if user is None or (not getattr(user, "is_cixci_admin", False)
+                                and (entity is None or entity.company.company_type != "buyer")):
+                # Vendors are not shown another party's refusal text.
+                self.context[cache_key] = []
+            else:
+                from apps.integration.order_submission import order_submissions
+                self.context[cache_key] = order_submissions(obj, self.context.setdefault('_vendor_names', {}))
+        return self.context[cache_key]
+
+    @extend_schema_field(VendorSubmissionSerializer(many=True))
+    def get_vendor_submissions(self, obj):
+        return self._vendor_submissions(obj)
+
+    @extend_schema_field(serializers.BooleanField())
+    def get_needs_attention(self, obj):
+        return any(item["state"] in ("action_needed", "issue") for item in self._vendor_submissions(obj))
+
+    @extend_schema_field(serializers.BooleanField())
+    def get_can_correct_shipping(self, obj):
+        request = self.context.get("request")
+        if not request or not any(item["can_correct_shipping"] for item in self._vendor_submissions(obj)):
+            return False
+        from .shipping_correction import correction_source
+        return correction_source(request, obj) is not None
+
     def _get_customer_shipping(self, obj):
         sub = self._get_primary_suborder(obj)
-        if sub and isinstance(sub.routing_snapshot, dict):
-            return sub.routing_snapshot.get("customer_shipping") or {}
-        return {}
+        if not sub:
+            return {}
+        cache_key = f'_shipping_{sub.pk}'
+        if cache_key not in self.context:
+            from .acceptance import current_customer_shipping
+            self.context[cache_key] = current_customer_shipping(sub)
+        return self.context[cache_key]
 
     def _get_order_lines(self, obj):
         if obj.mapping_contract_version:
@@ -580,21 +656,9 @@ class OrderCreateSerializer(serializers.ModelSerializer):
         state = (attrs.get("state") or req_data.get("state") or req_data.get("shipping_state") or "").strip()
         zip_code = (attrs.get("zip_code") or req_data.get("zip_code") or req_data.get("zip") or req_data.get("shipping_postal_code") or "").strip()
 
-        errors = {}
-        if not first_name:
-            errors["first_name"] = ["Customer first name is required and cannot be blank."]
-        if not last_name:
-            errors["last_name"] = ["Customer last name is required and cannot be blank."]
-        if not address1:
-            errors["address1"] = ["Customer shipping address line 1 is required and cannot be blank."]
-        if not city:
-            errors["city"] = ["Customer shipping city is required and cannot be blank."]
-        if not state:
-            errors["state"] = ["Customer shipping state is required and cannot be blank."]
-        if not zip_code:
-            errors["zip_code"] = ["Customer shipping zip code is required and cannot be blank."]
-        elif not re.match(r"^\d{5}(-\d{4})?$", zip_code):
-            errors["zip_code"] = [f"Invalid US zip code format: '{zip_code}'."]
+        from .acceptance import customer_shipping_errors
+        errors = customer_shipping_errors({"first_name": first_name, "last_name": last_name, "address1": address1,
+                                           "city": city, "state": state, "zip_code": zip_code})
 
         # 2. Buyer order number
         buyer_order_number = (attrs.get("buyer_order_number") or req_data.get("buyer_order_number") or "").strip()
@@ -798,6 +862,7 @@ class OrderViewSet(BuyerScopedQuerysetMixin, viewsets.ModelViewSet):
         "import_shipping": "routing.order.update",
         "manual_export": "routing.export.manage",
         "update_shipping": "routing.order.update",
+        "correct_shipping": "routing.order.update",
     }
     filter_backends = [DjangoFilterBackend, filters.OrderingFilter]
     filterset_fields = ["status"]
@@ -805,7 +870,8 @@ class OrderViewSet(BuyerScopedQuerysetMixin, viewsets.ModelViewSet):
 
     def get_queryset(self):
         user = self.request.user
-        qs = Order.objects.prefetch_related('routed_suborders')
+        qs = Order.objects.prefetch_related('routed_suborders', 'routed_suborders__supplier_dispatch',
+                                            'routed_suborders__shipping_corrections')
         is_admin = getattr(user, "is_cixci_admin", False) or (
             hasattr(user, "company") and user.company and user.company.company_type == "cixci_internal"
         )
@@ -1030,6 +1096,20 @@ class OrderViewSet(BuyerScopedQuerysetMixin, viewsets.ModelViewSet):
             "suborders_updated": updated_count,
             "shipping": incoming,
         })
+
+    @extend_schema(request=CorrectShippingSerializer, responses={200: CorrectShippingResultSerializer},
+                   summary="Correct a shipping address a vendor refused and resend the order")
+    @action(detail=True, methods=["post"], url_path="correct-shipping")
+    def correct_shipping(self, request, pk=None):
+        """Correct the shipping address a vendor refused and send the order to that vendor again.
+
+        Buyer Company admin (panel), the Buyer Company API key, or CIXCI admin. Body: first_name,
+        last_name, address1, address2, city, state, zip_code, optional email/country (the order
+        intake aliases are accepted). Only suborders whose vendor refused the order's data are
+        resent; see vendor_submissions in the order for each vendor's answer.
+        """
+        from .shipping_correction import correct_and_resend
+        return Response(correct_and_resend(request, self.get_object()))
 
     @action(detail=False, methods=["post"], url_path="manual-export")
     def manual_export(self, request):
@@ -1389,8 +1469,8 @@ class OrderViewSet(BuyerScopedQuerysetMixin, viewsets.ModelViewSet):
                     row_errors.append(f"mismatch: Buyer {buyer_val} does not match original {db_buyer_name}")
                     row_status = "rejected"
                     
-                from .acceptance import customer_shipping_fields
-                shipping = customer_shipping_fields(sub.routing_snapshot.get("customer_shipping") or {})
+                from .acceptance import current_customer_shipping, customer_shipping_fields
+                shipping = customer_shipping_fields(current_customer_shipping(sub))
                 db_first_name = shipping.get("customer_first_name") or ""
                 db_last_name = shipping.get("customer_last_name") or ""
                 db_address_1 = shipping.get("address_1") or ""

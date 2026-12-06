@@ -88,6 +88,25 @@ Constraints: `[]`.
 
 Unique together: `[]`. Ordering: `[]`.
 
+## routing.ShippingCorrection
+
+Table: `routing_shipping_correction`. Source: [backend/apps/routing/accepted_models.py](../../../../backend/apps/routing/accepted_models.py).
+
+| Field / column | Django type | Constraints / defaults | Relationship |
+|---|---|---|---|
+| `id` / `id` | `UUIDField` | `PK; unique; NOT NULL; length=32; default="uuid.uuid4 (callable; not evaluated)"` | `—` |
+| `order` / `order_id` | `ForeignKey` | `indexed; NOT NULL; default="<not set>"` | `routing.Order; PROTECT; reverse=shipping_corrections` |
+| `suborder` / `suborder_id` | `ForeignKey` | `indexed; NOT NULL; default="<not set>"` | `routing.RoutedSuborder; PROTECT; reverse=shipping_corrections` |
+| `customer_shipping` / `customer_shipping` | `JSONField` | `NOT NULL; default="builtins.dict (callable; not evaluated)"` | `—` |
+| `source` / `source` | `CharField` | `NOT NULL; length=10; choices=panel,api,admin; default="<not set>"` | `—` |
+| `actor` / `actor_id` | `ForeignKey` | `indexed; NULL allowed; default="<not set>"` | `tenant.User; PROTECT; reverse=+` |
+| `reason_code` / `reason_code` | `CharField` | `NOT NULL; length=100; default=""` | `—` |
+| `created_at` / `created_at` | `DateTimeField` | `indexed; NOT NULL; default="django.utils.timezone.now (callable; not evaluated)"` | `—` |
+
+Indexes: `[]`.
+
+Constraints: `[]`. Append-only (save refuses updates); added by TASK-047, migration routing 0015.
+
 ## routing.VendorExportBatchItem
 
 Table: `routing_vendor_export_batch_item`. Source: [backend/apps/routing/models.py](../../../../backend/apps/routing/models.py).

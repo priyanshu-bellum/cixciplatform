@@ -1,8 +1,60 @@
 # Persistent tasks
 
-Latest completion: TASK-046 (activity tabs scroll; unsent orders logged); TASK-045 (vendor that is its own brand: filter and registry); TASK-044 (client videos: price format, MSRP filter, returns, handoffs); TASK-043 (Vendor Activity log and order trace); TASK-042 (keep supplier error message and request id); TASK-041 (commerce config editor, generic webhook registration); TASK-040 (Balaji commerce profile per Balaji API doc); TASK-039 (commerce profile connection list and webhook URL); TASK-038 (client video: search, counts, device categories, dropdown order, template export); TASK-037 (vendor side of API orders, no placeholder addresses); TASK-036 (API orders: lines, vendor CSV, export); TASK-035 (maintenance mode); TASK-034 (API Activity: admin page of API-key requests); TASK-033 (category rule changes refresh Vendor Audit); TASK-032 (Universal type chips show names, not IDs); TASK-031 (watch bands: series mapping, watch size mapping); TASK-030 (client video fixes: colors, labels, eligible types, supported categories); TASK-029 (Balaji products held by required answers; Vendor Audit/Missing Devices client follow-ups); TASK-028 (BeQuick plan); TASK-027 (Telco key removal).
+Latest completion: TASK-048 (ZIP/state check at intake; buyer API schema); TASK-047 (buyers see vendor refusals, correct address and resend); TASK-046 (activity tabs scroll; unsent orders logged); TASK-045 (vendor that is its own brand: filter and registry); TASK-044 (client videos: price format, MSRP filter, returns, handoffs); TASK-043 (Vendor Activity log and order trace); TASK-042 (keep supplier error message and request id); TASK-041 (commerce config editor, generic webhook registration); TASK-040 (Balaji commerce profile per Balaji API doc); TASK-039 (commerce profile connection list and webhook URL); TASK-038 (client video: search, counts, device categories, dropdown order, template export); TASK-037 (vendor side of API orders, no placeholder addresses); TASK-036 (API orders: lines, vendor CSV, export); TASK-035 (maintenance mode); TASK-034 (API Activity: admin page of API-key requests); TASK-033 (category rule changes refresh Vendor Audit); TASK-032 (Universal type chips show names, not IDs); TASK-031 (watch bands: series mapping, watch size mapping); TASK-030 (client video fixes: colors, labels, eligible types, supported categories); TASK-029 (Balaji products held by required answers; Vendor Audit/Missing Devices client follow-ups); TASK-028 (BeQuick plan); TASK-027 (Telco key removal).
 Open follow-up: ISSUE-018 (revoke the exposed Telco key on every environment); TASK-014 (provider mappings/images and remote test diagnostics).
 TASK-002–008 record earlier discoveries. IDs are permanent.
+
+## TASK-048 — ZIP from another state accepted at intake; buyer API schema behind
+
+- Status: completed
+- Date: 2026-12-06.
+- User decision (2026-12-06): check ZIP against state when the order is taken, so the
+  vendor never refuses it later; refuse on mismatch. Buyer API schema must follow every
+  new/changed buyer endpoint.
+- `routing/us_zip.py`: USPS 3-digit prefix → state table, a list of ZIPs that serve two
+  states (either state accepted), unknown prefixes not judged; state must be a US state
+  (code or full name, military AA/AE/AP allowed). Used by `customer_shipping_errors`, so
+  order intake and correct-shipping both refuse "Zip code 20176 is in VA, not VT."
+- Buyer API docs: annotated vendor_submissions/needs_attention/can_correct_shipping and the
+  correct-shipping request/response (drf-spectacular), BuyerSchemaView lists
+  correct-shipping, backend/schema.yml regenerated (also picks up endpoints added since
+  2026-11-29); buyer guide states the ZIP rule.
+- SKU/quantity: intake already refuses SKUs not exported/active/for sale and non-positive
+  quantities. Correcting lines after a vendor refusal and a stock check at intake change
+  price, invoice and accepted evidence: rules requested from the user, not implemented.
+- Tests: test_order_zip_state.py (2), buyer schema test in test_order_vendor_submission.py;
+  backend 1,157 passed before the schema test (8 targeted passed after).
+- Risk: a real ZIP missing from the shared list would be refused; extend SHARED_ZIPS.
+
+## TASK-047 — Buyers never saw a vendor refusing their order; no way to correct it
+
+- Status: completed
+- Date: 2026-12-06.
+- Problem: an accepted buyer order (API or panel) answers success before the vendor is
+  called; a vendor refusal (e.g. Balaji INVALID_ADDRESS, ZIP 20176 is VA not VT) only set
+  SupplierOrderDispatch.status=failed, visible to CIXCI admins in Vendor Activity.
+- User decisions (2026-12-06): show the vendor's own message for data refusals (vendor
+  4xx), a generic "CIXCI is resolving it" for technical failures (auth/5xx/config/timeouts);
+  test-mode results are shown with a Test label; in-app notification + buyer webhook
+  (`order.vendor_rejected`), no email; buyers can correct the shipping address and resend
+  from the panel (buyer company admin) and through the buyer API (company API key, so a
+  buyer's own customer flow can call it).
+- Design: accepted shipping stays immutable evidence; each correction is an append-only
+  ShippingCorrection row and the latest one is what is sent/exported/shown. Correction is
+  allowed only while the vendor has definitively refused (4xx other than 408/429, or the
+  order never left CIXCI); retry of such a refusal is safe even for non-idempotent live
+  profiles because the vendor created nothing.
+- Out of scope: ZIP/state check at intake (separate, not decided); line/SKU corrections.
+- Files: integration/order_submission.py (new), routing/shipping_correction.py (new),
+  routing/accepted_models.py (ShippingCorrection, migration routing 0015), acceptance.py
+  (current_customer_shipping, customer_shipping_errors, shared aliases), routing/api.py
+  (vendor_submissions fields, correct-shipping action, intake uses shared validation),
+  order_dispatch.py (CUSTOMER_SHIPPING_INCOMPLETE, notifications, safe retry), readers in
+  routing/tasks.py, fulfillment/api.py, vendor_activity.py; OrdersPage (Vendor Status,
+  list badge, correction modal, /orders?order= link), BuyerWebhooksPanel, buyer API guide.
+- Tests: test_order_vendor_submission.py (5); backend 1,155 passed; tsc clean; eslint
+  OrdersPage 14 = HEAD. Local prod clone: HTTP check of detail/list/permission/validation
+  and rollback of a failed resend (no correction row kept).
 
 ## TASK-046 — Activity tabs could not scroll; unsent order attempts were invisible
 

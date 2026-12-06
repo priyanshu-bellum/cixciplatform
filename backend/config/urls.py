@@ -620,6 +620,10 @@ class BuyerSchemaView(APIView):
                 "methods": {"get"},
                 "tag": "3. Orders (Customer Purchases)",
             },
+            "/api/v1/routing/orders/{id}/correct-shipping/": {
+                "methods": {"post"},
+                "tag": "3. Orders (Customer Purchases)",
+            },
 
             # ── 4. Procurement: Buyer Purchase Orders to CIXCI ──
             "/api/v1/procurement/purchase-orders/": {
@@ -740,7 +744,7 @@ class BuyerSchemaView(APIView):
             "to integrate with CIXCI across 7 core areas:\n\n"
             "1. **Products (Catalog & Export)**: Product IDs, descriptions, pricing (MSRP, buyer wholesale), and inventory levels.\n"
             "2. **Devices (Reference Catalog)**: Device types, manufacturers, device reference catalog, and buyer device portfolio management.\n"
-            "3. **Orders (Customer Purchases)**: Submit customer purchase details, shipping destination, product lines, quantities, and transaction dates.\n"
+            "3. **Orders (Customer Purchases)**: Submit customer purchase details, shipping destination, product lines, quantities, and transaction dates; read each vendor's answer (`vendor_submissions`) and correct a shipping address a vendor refused.\n"
             "4. **Procurement (Purchase Orders)**: Buyer purchase orders to CIXCI, line items, and approval workflows.\n"
             "5. **Shipping (Order Tracking & Delivery)**: Tracking numbers, shipping carriers, order status, shipped dates, and delivery evidence.\n"
             "6. **Returns (RMA & Confirmations)**: Return requests (RAN), return confirmations, restocking fees, item inspection conditions, and refund statuses.\n"
@@ -763,7 +767,7 @@ class BuyerSchemaView(APIView):
             },
             {
                 "name": "3. Orders (Customer Purchases)",
-                "description": "Submit customer purchase orders to CIXCI and monitor processing status."
+                "description": "Submit customer purchase orders to CIXCI and monitor processing status. The ZIP must belong to the shipping state. After acceptance, `vendor_submissions` shows each vendor's answer; when a vendor refuses the order's data (`state` = `action_needed`) correct the address with `correct-shipping` and it is sent again."
             },
             {
                 "name": "4. Procurement (Purchase Orders)",

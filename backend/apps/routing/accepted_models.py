@@ -41,3 +41,31 @@ class AcceptedOrderLine(models.Model):
     def save(self, *args, **kwargs):
         self.clean()
         return super().save(*args, **kwargs)
+
+
+class ShippingCorrection(models.Model):
+    """A corrected customer shipping address for a suborder the vendor refused.
+
+    The accepted address stays immutable evidence on the suborder; each correction is a
+    new row and the latest one is the address CIXCI sends, exports and shows.
+    """
+    SOURCES = [('panel', 'Panel'), ('api', 'API'), ('admin', 'CIXCI admin')]
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    order = models.ForeignKey('routing.Order', on_delete=models.PROTECT, related_name='shipping_corrections')
+    suborder = models.ForeignKey('routing.RoutedSuborder', on_delete=models.PROTECT, related_name='shipping_corrections')
+    customer_shipping = models.JSONField(default=dict)
+    source = models.CharField(max_length=10, choices=SOURCES)
+    actor = models.ForeignKey('tenant.User', null=True, blank=True, on_delete=models.PROTECT, related_name='+')
+    reason_code = models.CharField(max_length=100, blank=True, help_text='Vendor refusal code that was corrected')
+    created_at = models.DateTimeField(default=timezone.now, db_index=True)
+
+    class Meta:
+        db_table = 'routing_shipping_correction'
+        ordering = ['-created_at']
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValidationError('Shipping corrections are append-only.')
+        if self.suborder.order_id != self.order_id:
+            raise ValidationError('The corrected suborder must belong to this order.')
+        return super().save(*args, **kwargs)

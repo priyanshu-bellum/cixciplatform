@@ -638,8 +638,8 @@ class FulfillmentHandoffViewSet(CheckAccessMixin, viewsets.ModelViewSet):
                     row_errors.append(f"mismatch: Buyer '{buyer_val}' does not match original '{db_buyer_name}'")
                     row_status = "rejected"
 
-                from apps.routing.acceptance import customer_shipping_fields
-                shipping = customer_shipping_fields(sub.routing_snapshot.get("customer_shipping") or {})
+                from apps.routing.acceptance import current_customer_shipping, customer_shipping_fields
+                shipping = customer_shipping_fields(current_customer_shipping(sub))
                 db_first_name = shipping.get("customer_first_name") or ""
                 db_last_name = shipping.get("customer_last_name") or ""
                 db_address_1 = shipping.get("address_1") or ""

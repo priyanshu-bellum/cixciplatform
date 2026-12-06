@@ -30,6 +30,7 @@ Serializer: `none` at framework/dynamic (inspect handler).
 | PUT | `/api/v1/routing/orders/{pk}/` | `update` |
 | PATCH | `/api/v1/routing/orders/{pk}/` | `partial_update` |
 | DELETE | `/api/v1/routing/orders/{pk}/` | `destroy` |
+| POST | `/api/v1/routing/orders/{pk}/correct-shipping/` | `correct_shipping` |
 | GET | `/api/v1/routing/orders/{pk}/lines/` | `lines` |
 | GET | `/api/v1/routing/orders/{pk}/suborders/` | `suborders` |
 | PATCH | `/api/v1/routing/orders/{pk}/update-shipping/` | `update_shipping` |

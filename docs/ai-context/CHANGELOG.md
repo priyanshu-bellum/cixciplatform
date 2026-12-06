@@ -4,6 +4,25 @@ Historical implementation changes belong in Git history and existing release gui
 they are not reconstructed as newly verified facts here. Add meaningful entries
 chronologically with task, reason, files/features/contracts, verification and risk.
 
+## 2026-12-06 — TASK-048 — ZIP/state check at intake; buyer API schema
+
+- Reason: Balaji refused an accepted order (ZIP 20176 is in VA, not VT). Intake and
+  correct-shipping now refuse unknown states and ZIPs from another state
+  (routing/us_zip.py). Buyer schema documents correct-shipping and vendor_submissions;
+  schema.yml regenerated.
+- Verification: backend 1,157 passed; buyer schema test added.
+
+## 2026-12-06 — TASK-047 — Buyers see vendor refusals and correct the address
+
+- Reason: vendor refusals (e.g. Balaji INVALID_ADDRESS) were visible only to CIXCI admins.
+  Order API/panel show each vendor's answer; data refusals notify the buyer (in-app,
+  `order.vendor_rejected` webhook) and can be corrected and resent by a Buyer Company admin
+  or the Buyer Company API key (`POST /routing/orders/{id}/correct-shipping/`); technical
+  failures notify admins. New ShippingCorrection (migration routing 0015). Definitive
+  vendor refusals may be retried even for non-idempotent live profiles.
+- Verification: backend 1,155 passed; tsc clean; OrdersPage eslint unchanged (14 existing);
+  local prod-clone HTTP check of order detail, list badge, permissions and validation.
+
 ## 2026-12-05 — TASK-046 — Activity tabs scroll; unsent orders logged
 
 - Reason: nested table scroll trapped rows; orders stopped before the vendor call had no

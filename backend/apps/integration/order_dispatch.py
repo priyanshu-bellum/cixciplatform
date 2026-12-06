@@ -51,6 +51,8 @@ def request_supplier_dispatch(suborder_id,*,retry=False,actor=None):
         from .vendor_activity import record_dispatch_note
         record_dispatch_note(dispatch,error_code='SUPPLIER_ORDER_SETUP_REQUIRED',
             message='Not sent: the vendor has no commerce profile with Order Dispatch switched on.')
+        from .order_submission import notify_submission_problem
+        transaction.on_commit(lambda:notify_submission_problem(dispatch.pk))
         return dispatch
     if dispatch.config_snapshot:
         if dispatch.profile_id!=profile.pk or dispatch.mode!=profile.mode:
@@ -65,7 +67,10 @@ def request_supplier_dispatch(suborder_id,*,retry=False,actor=None):
         dispatch.transport_auth_type=profile.connection.auth_type
         dispatch.transport_auth_header=profile.connection.auth_header
         dispatch.encrypted_transport_credentials=profile.connection.encrypted_credentials
-    if retry and dispatch.attempt_count and not dispatch.config_snapshot['order']['idempotency_verified'] and dispatch.mode=='live':
+    # A definitive vendor refusal created nothing at the vendor, so it may be sent again.
+    from .order_submission import provider_refused
+    if (retry and dispatch.attempt_count and not dispatch.config_snapshot['order']['idempotency_verified'] and dispatch.mode=='live'
+            and not provider_refused(dispatch)):
         raise ValidationError('Verify the provider outcome before retrying a non-idempotent order.')
     dispatch.status,dispatch.last_error_code,dispatch.next_retry_at='queued','',None
     dispatch.save()
@@ -101,7 +106,8 @@ def us_state_code(value):
 
 
 def accepted_request_values(dispatch):
-    shipping=dispatch.suborder.routing_snapshot.get('customer_shipping',{})
+    from apps.routing.acceptance import current_customer_shipping
+    shipping=current_customer_shipping(dispatch.suborder)
     shipping_rule=dispatch.config_snapshot['ship_to']
     mode=shipping_rule['mode']
     if mode=='address':
@@ -109,7 +115,7 @@ def accepted_request_values(dispatch):
             'line1':shipping.get('address1',''),'line2':shipping.get('address2',''),'city':shipping.get('city',''),
             'state':us_state_code(shipping.get('state','')),'postal_code':shipping.get('zip_code',''),'country':shipping.get('country','US')}
         if not all(address.get(key) for key in ('name','line1','city','state','postal_code')):
-            raise ValidationError('Required accepted customer shipping data is missing.')
+            raise ValidationError('Required accepted customer shipping data is missing.',code='customer_shipping_incomplete')
         # Empty optional fields are left out. Balaji's documented address has no country
         # field (US addresses only), so it is not sent to the Balaji adapter.
         if dispatch.profile is not None and dispatch.profile.adapter=='balaji':
@@ -224,11 +230,15 @@ def process_supplier_dispatch(dispatch_id):
                 transaction.on_commit(lambda:publish_dispatch(current.pk,delay))
             else:
                 current.status='configuration_required' if isinstance(error,ValidationError) else 'failed'
-            current.last_error_code=(error.provider_code or error.code) if isinstance(error,CatalogTransportError) else 'SUPPLIER_CONFIGURATION_REQUIRED'
+            from .order_submission import SHIPPING_INCOMPLETE
+            if isinstance(error,CatalogTransportError):
+                current.last_error_code=error.provider_code or error.code
+            else:
+                current.last_error_code=SHIPPING_INCOMPLETE if getattr(error,'code',None)=='customer_shipping_incomplete' else 'SUPPLIER_CONFIGURATION_REQUIRED'
             if not isinstance(error,CatalogTransportError):
                 # Stopped before any request reached the vendor (HTTP failures are logged by the transport).
                 from .vendor_activity import record_dispatch_note
-                record_dispatch_note(current,error_code='SUPPLIER_CONFIGURATION_REQUIRED',payload=locals().get('payload'),
+                record_dispatch_note(current,error_code=current.last_error_code,payload=locals().get('payload'),
                     message='Not sent: '+' '.join(getattr(error,'messages',[str(error)])))
             # Keep what the supplier said and its request id so support can be answered without asking them.
             current.response_summary={**(current.response_summary or {}), 'mode':dispatch.mode, 'po_number':dispatch.po_number,
@@ -237,6 +247,9 @@ def process_supplier_dispatch(dispatch_id):
             current.lease_token,current.lease_expires_at=None,None;current.save()
             if current.profile_id:
                 audit('supplier_order_failed',current.profile.connection,current.profile.updated_by,dispatch_id=current.pk,code=current.last_error_code,status='failure')
+            if current.status in ('failed','configuration_required'):
+                from .order_submission import notify_submission_problem
+                transaction.on_commit(lambda:notify_submission_problem(current.pk))
 
 
 def cancel_supplier_order(dispatch_id, *, actor=None):

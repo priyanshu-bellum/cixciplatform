@@ -192,6 +192,7 @@ CIXCI receives customer purchases made on the buyer's platform, splits them by v
 - Prices are taken from the pricing snapshot frozen at export time. CIXCI does not accept prices from the request; a supplied `unit_price_snapshot` is only compared and the order is refused if it differs.
 - `buyer_order_number` is the idempotency key within the buyer entity and storefront. Repeating the same request returns the original order. The same number with a different body returns `409`.
 - Shipping addresses must be in the United States (`zip_code` as `12345` or `12345-6789`).
+- `state` must be a US state, as the 2-letter code (`VA`) or the full name (`Virginia`), and `zip_code` must belong to that state. A mismatch is refused with `400` before the order is accepted, e.g. `Zip code 20176 is in VA, not VT.`, because the vendor would refuse it. The few ZIP codes that serve two states accept either state.
 - CIXCI does not record customer phone, tax, shipping charge or order totals. The buyer keeps those in its own system.
 
 ### Data Fields Received
@@ -253,8 +254,43 @@ List the orders submitted by the buyer entity. Filter with `status`.
 Retrieve status, lines and shipping for a specific order.
 - `order_lines`: one entry per accepted line with `line_reference`, `export_mapping_id`, `sku`, `upc`, `product_name`, `vendor_color`, `quantity`, `unit_price_snapshot` (the buyer price frozen at export), `line_total`, `currency`, `vendor_id` and `vendor_name`.
 - `suborder_shipments`: one entry per vendor with `suborder_id`, `vendor_name`, `suborder_status`, `fulfillment_status`, `shipping_carrier`, `tracking_number`, `additional_tracking`, `vendor_order_number`, `shipped_date`, `delivered_date` and `tracking`. Use `suborder_id` as `suborder_reference` when creating a return.
+- `vendor_submissions`: one entry per vendor that receives the order by API (vendors that receive it by file are not listed) with `suborder_id`, `vendor_name`, `po_number`, `state`, `test_mode`, `reason_code`, `message`, `vendor_message`, `can_correct_shipping` and `updated_at`. `state` is one of:
 
-An accepted order cannot be changed through the API: its supplier, shipping address and lines are fixed at acceptance. Contact CIXCI to correct an address.
+  | `state` | Meaning |
+  |:---|:---|
+  | `sending` | CIXCI is sending the order to the vendor |
+  | `sent` | The vendor accepted the order (in test mode: validated it; nothing ships) |
+  | `waiting` | CIXCI is confirming the order with the vendor |
+  | `action_needed` | The vendor refused the order's data. `vendor_message` is the vendor's own reason, e.g. `ship_to.address.postal_code 20176 is in VA, not VT.` Correct the address (below) to send it again |
+  | `issue` | The order could not be sent for a technical reason; CIXCI has been notified and is resolving it. No action is needed from the buyer |
+  | `cancelled` | The order was cancelled with the vendor |
+- `needs_attention`: `true` when any vendor entry is `action_needed` or `issue`.
+- `can_correct_shipping`: `true` when the caller may correct and resend the order now.
+
+The POST `/routing/orders/` answer confirms that CIXCI accepted the order; the vendor's answer arrives afterwards. Read `vendor_submissions`, or subscribe to the `order.vendor_rejected` webhook (section 6), to learn whether every vendor took it.
+
+#### `POST /api/v1/routing/orders/{id}/correct-shipping/`
+Correct the customer shipping address after a vendor refused it (`state` = `action_needed`) and send the order to that vendor again. Allowed for the Buyer Company API key and, in the CIXCI panel, for a Buyer Company admin.
+
+Body: `first_name`, `last_name`, `address1`, `city`, `state`, `zip_code` (required), `address2`, `email`, `country` (optional; the accepted email is kept when none is sent). The same earlier field names as order intake are accepted.
+```json
+{
+  "first_name": "Richard", "last_name": "Houston", "address1": "585 Kalmia Sq", "address2": "",
+  "city": "Leesburg", "state": "VA", "zip_code": "20176"
+}
+```
+Response `200`:
+```json
+{
+  "detail": "Shipping corrected and sent again to 1 vendor order(s).",
+  "order_id": "625f8bc7-d669-4965-a389-861505b44142",
+  "resent_po_numbers": ["CX-0cb37143-075c-427d-a306-740f518314d5"],
+  "vendor_submissions": [{"state": "sending", "...": "..."}]
+}
+```
+Only vendors that refused the order are sent the corrected address; a vendor that already accepted keeps the original one. `400` when no vendor refused the order or the address is invalid; `403` for callers other than the Buyer Company API key, a Buyer Company admin or CIXCI. The accepted address is kept as a record; the correction, who made it and when are recorded separately.
+
+Apart from this correction, an accepted order cannot be changed through the API: its supplier and lines are fixed at acceptance.
 
 The earlier request field names (`customer_first_name`, `customer_last_name`, `shipping_address_line1`, `shipping_address_line2`, `shipping_city`, `shipping_state`, `shipping_postal_code`) are still accepted.
 
@@ -379,6 +415,7 @@ A buyer company can have one HTTPS endpoint that receives order updates, so it d
 |:---|:---|
 | `order.shipment_complete` | Every vendor on the order has shipped |
 | `order.delivery_complete` | Every vendor shipment on the order is delivered |
+| `order.vendor_rejected` | A vendor refused the order's data; `data` carries `order_id`, `cixci_order_id`, `buyer_order_number` and `submission` (one `vendor_submissions` entry with `state` = `action_needed`). Correct it with `correct-shipping` |
 | `webhook.test` | A test is sent from the Buyer Webhooks screen |
 
 ### Request

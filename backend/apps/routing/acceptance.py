@@ -12,6 +12,13 @@ from apps.pricing.models import EffectivePriceSnapshot
 from .models import Order, RoutedSuborder, AcceptedOrderLine
 
 
+# Buyer request keys accepted for each customer shipping field (order intake and corrections).
+SHIPPING_INPUT_ALIASES = {'first_name':['first_name','customer_first_name'], 'last_name':['last_name','customer_last_name'],
+    'email':['email','customer_email'], 'address1':['address1','address_1','shipping_address_line1'],
+    'address2':['address2','address_2','shipping_address_line2'], 'city':['city','shipping_city'],
+    'state':['state','shipping_state'], 'zip_code':['zip_code','zip','shipping_postal_code']}
+
+
 class OrderReplayConflict(APIException):
     status_code = 409
     default_detail = 'This Buyer order number was already accepted with a different request.'
@@ -130,11 +137,7 @@ def accept_order(request, data):
         status='placed', placed_at=purchased_at or timezone.now(),
         pricing_snapshot_references={str(mapping.product_id):str(snapshot.pk) for _,mapping,snapshot,_ in accepted})
     raw = request.data if isinstance(request.data,dict) else {}
-    aliases = {'first_name':['first_name','customer_first_name'], 'last_name':['last_name','customer_last_name'],
-        'email':['email','customer_email'], 'address1':['address1','address_1','shipping_address_line1'],
-        'address2':['address2','address_2','shipping_address_line2'], 'city':['city','shipping_city'],
-        'state':['state','shipping_state'], 'zip_code':['zip_code','zip','shipping_postal_code']}
-    shipping = {name:next((data.get(key) or raw.get(key) for key in keys if data.get(key) or raw.get(key)), '') for name,keys in aliases.items()}
+    shipping = {name:next((data.get(key) or raw.get(key) for key in keys if data.get(key) or raw.get(key)), '') for name,keys in SHIPPING_INPUT_ALIASES.items()}
     shipping['country'] = raw.get('country_code') or raw.get('country') or 'US'
     grouped = {}
     for entry in accepted:
@@ -229,3 +232,31 @@ def customer_shipping_fields(shipping):
         value = shipping.get(legacy) or shipping.get(current) or ''
         result[legacy] = result[current] = value
     return result
+
+
+def current_customer_shipping(suborder):
+    """The address CIXCI uses for a suborder: its latest correction, else the accepted one."""
+    corrections = list(suborder.shipping_corrections.all())
+    if corrections:
+        return dict(max(corrections, key=lambda row: row.created_at).customer_shipping)
+    snapshot = suborder.routing_snapshot if isinstance(suborder.routing_snapshot, dict) else {}
+    return snapshot.get('customer_shipping') or {}
+
+
+def customer_shipping_errors(values):
+    """Field errors for a customer shipping address; the same rules as order intake."""
+    import re
+    errors = {}
+    for name, label in (('first_name', 'Customer first name'), ('last_name', 'Customer last name'),
+                        ('address1', 'Customer shipping address line 1'), ('city', 'Customer shipping city'),
+                        ('state', 'Customer shipping state'), ('zip_code', 'Customer shipping zip code')):
+        if not str(values.get(name) or '').strip():
+            errors[name] = [f'{label} is required and cannot be blank.']
+    zip_code = str(values.get('zip_code') or '').strip()
+    if zip_code and not re.match(r'^\d{5}(-\d{4})?$', zip_code):
+        errors['zip_code'] = [f"Invalid US zip code format: '{zip_code}'."]
+    if not errors.get('state') and not errors.get('zip_code'):
+        # Vendors refuse a ZIP that belongs to another state; refuse it before accepting (TASK-048).
+        from .us_zip import state_zip_errors
+        errors.update(state_zip_errors(values.get('state'), zip_code))
+    return errors
