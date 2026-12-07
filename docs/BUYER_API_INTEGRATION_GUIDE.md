@@ -248,13 +248,26 @@ Submit a customer purchase order from the buyer platform into CIXCI for routing 
 | `OFFER_NOT_ORDERABLE` | The product is inactive, held, missing media or outside the entity's region |
 
 #### `GET /api/v1/routing/orders/`
-List the orders submitted by the buyer entity. Filter with `status`.
+List the orders submitted by the buyer entity. Optional filters, combined with AND:
+
+| Parameter | Meaning |
+|:---|:---|
+| `search` | Words matched against order ID, buyer order number, PO number and customer name or email; every word must match |
+| `status` | One or more order statuses, comma separated (e.g. `placed,shipped`) |
+| `placed_from`, `placed_to` | Placed on/after and on/before: ISO datetime, or `YYYY-MM-DD` for a whole UTC day |
+| `attention` | `vendor_refused` (correct with `correct-shipping`), `vendor_issue` (CIXCI is resolving) or `any` |
+
+An unknown value answers 400. Example: `GET /api/v1/routing/orders/?status=placed&placed_from=2026-12-01&search=Houston`.
+
+#### `GET /api/v1/routing/orders/filter-options/`
+Values for the filters: `statuses` (`value`, `label`) and `attention` (true). `vendors` and `buyers` are always empty for buyers.
 
 #### `GET /api/v1/routing/orders/{id}/`
 Retrieve status, lines and shipping for a specific order.
-- `order_lines`: one entry per accepted line with `line_reference`, `export_mapping_id`, `sku`, `upc`, `product_name`, `vendor_color`, `quantity`, `unit_price_snapshot` (the buyer price frozen at export), `line_total`, `currency`, `vendor_id` and `vendor_name`.
-- `suborder_shipments`: one entry per vendor with `suborder_id`, `vendor_name`, `suborder_status`, `fulfillment_status`, `shipping_carrier`, `tracking_number`, `additional_tracking`, `vendor_order_number`, `shipped_date`, `delivered_date` and `tracking`. Use `suborder_id` as `suborder_reference` when creating a return.
-- `vendor_submissions`: one entry per vendor that receives the order by API (vendors that receive it by file are not listed) with `suborder_id`, `vendor_name`, `po_number`, `state`, `test_mode`, `reason_code`, `message`, `vendor_message`, `can_correct_shipping` and `updated_at`. `state` is one of:
+- `order_lines`: one entry per accepted line with `line_reference`, `export_mapping_id`, `sku`, `upc`, `product_name`, `vendor_color`, `quantity`, `unit_price_snapshot` (the buyer price frozen at export), `line_total`, `currency` and `vendor_id`. Vendor names are never shared with buyers; `vendor_id` matches the line to its shipment.
+- `suborder_shipments`: one entry per vendor (shipment) with `suborder_id`, `vendor_company_reference`, `suborder_status`, `fulfillment_status`, `shipping_carrier`, `tracking_number`, `additional_tracking`, `vendor_order_number`, `shipped_date`, `delivered_date` and `tracking`. Use `suborder_id` as `suborder_reference` when creating a return.
+- `shipment_progress`: `vendor_count`, `shipped_vendor_count` (shipped or delivered) and `delivered_vendor_count`, e.g. 1 of 2 vendors shipped.
+- `vendor_submissions`: one entry per vendor that receives the order by API (vendors that receive it by file are not listed) with `suborder_id`, `vendor_company_id`, `po_number`, `state`, `test_mode`, `reason_code`, `message`, `vendor_message`, `can_correct_shipping` and `updated_at`. `state` is one of:
 
   | `state` | Meaning |
   |:---|:---|
@@ -299,7 +312,13 @@ The earlier request field names (`customer_first_name`, `customer_last_name`, `s
 ## 4. Shipping: CIXCI Sends Shipping Information to Buyer
 
 ### Purpose
-Once an order has been shipped by the vendor, CIXCI provides buyers with tracking and fulfillment details. An order with several vendors has one shipment per vendor.
+Once an order has been shipped by the vendor, CIXCI provides buyers with tracking and fulfillment details. An order with several vendors has one shipment per vendor, and each vendor's shipment is shared as soon as that vendor reports it; CIXCI does not wait for the other vendors.
+
+How to follow a multi-vendor order:
+- **Per vendor, immediately:** `suborder_shipments` on the order (one entry per vendor) and the `order.vendor_shipped` / `order.vendor_delivered` webhooks (section 6).
+- **Progress:** `shipment_progress` on the order: `vendor_count`, `shipped_vendor_count` (shipped or delivered), `delivered_vendor_count`.
+- **Whole order:** `order.shipment_complete` / `order.delivery_complete` when every vendor has shipped / delivered. The order `status` becomes `shipped` / `delivered` only then.
+- The top-level `shipping_carrier`, `shipping_tracking_number`, `shipped_date` and `delivered_date` fields show the first vendor's shipment only; read `suborder_shipments` for every vendor.
 
 ### Data Fields Sent
 - **Order Linkage**: `buyer_order_number`, `buyer_id`, `vendor_order_number` (also returned as `vendor_order`), `routed_suborder_reference`
@@ -413,10 +432,37 @@ A buyer company can have one HTTPS endpoint that receives order updates, so it d
 
 | Event | Sent when |
 |:---|:---|
+| `order.vendor_shipped` | One vendor shipped its part of the order (sent for each vendor, including single-vendor orders). Sent again if that vendor later changes the carrier or tracking number; use the latest |
+| `order.vendor_delivered` | One vendor's shipment was delivered |
 | `order.shipment_complete` | Every vendor on the order has shipped |
 | `order.delivery_complete` | Every vendor shipment on the order is delivered |
 | `order.vendor_rejected` | A vendor refused the order's data; `data` carries `order_id`, `cixci_order_id`, `buyer_order_number` and `submission` (one `vendor_submissions` entry with `state` = `action_needed`). Correct it with `correct-shipping` |
 | `webhook.test` | A test is sent from the Buyer Webhooks screen |
+
+`order.vendor_shipped` / `order.vendor_delivered` body (`data`):
+```json
+{
+  "order_id": "CX-ORD-000123",
+  "cixci_order_id": "8f0c5f8e-2a8d-4c4e-9d55-2f3c3c1f0a11",
+  "buyer_order_number": "MVNO-ORD-2026-90412",
+  "order_status": "placed",
+  "shipment": {
+    "suborder_id": "0b6f0c7e-1b52-4b7e-8a41-6a7a8f1f2c33",
+    "vendor_company_reference": "c1d2e3f4-0000-4000-8000-000000000001",
+    "status": "shipped",
+    "shipping_carrier": "FedEx",
+    "tracking_number": "781234567890",
+    "additional_tracking": [],
+    "vendor_order_number": "SO-1001",
+    "shipped_date": "2026-12-07",
+    "delivered_date": null,
+    "lines": [{"line_reference": "1", "sku": "CASE-IP16-BLK", "upc": "810000000002",
+               "product_name": "iPhone 16 Case", "vendor_color": "Black", "quantity": 2}]
+  },
+  "progress": {"vendor_count": 2, "shipped_vendor_count": 1, "delivered_vendor_count": 0}
+}
+```
+`lines` lists the items that vendor ships. `order_status` stays as is until every vendor has shipped.
 
 ### Request
 ```http
@@ -488,7 +534,8 @@ Answer with any `2xx` status. A network error, `429` or `5xx` is retried up to 5
 | **2. Devices** | `POST` | `/api/v1/devices/portfolio/add/` | Add a device to the buyer portfolio |
 | **2. Devices** | `POST` | `/api/v1/devices/portfolio/remove/` | Remove a device from the buyer portfolio |
 | **3. Orders** | `POST` | `/api/v1/routing/orders/` | Submit customer purchase order to CIXCI |
-| **3. Orders** | `GET` | `/api/v1/routing/orders/` | List buyer orders |
+| **3. Orders** | `GET` | `/api/v1/routing/orders/` | List buyer orders (search, status, date and vendor answer filters) |
+| **3. Orders** | `GET` | `/api/v1/routing/orders/filter-options/` | Values for the order list filters |
 | **3. Orders** | `GET` | `/api/v1/routing/orders/{id}/` | Get order details and current processing status |
 | **4. Shipping** | `GET` | `/api/v1/fulfillment/buyer-shipments/` | List shipments with carrier tracking |
 | **4. Shipping** | `GET` | `/api/v1/fulfillment/buyer-shipments/{id}/` | Get one shipment with its scan history |

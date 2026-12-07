@@ -26,6 +26,8 @@ interface ProductFilterBarProps {
     setFilterBrands: (v: string[]) => void
     filterColors: string[]
     setFilterColors: (v: string[]) => void
+    filterMsrps: string[]
+    setFilterMsrps: (v: string[]) => void
     filterVendor: string
     setFilterVendor: (v: string) => void
     filterMapPrice: string
@@ -55,6 +57,15 @@ interface ProductFilterBarProps {
   viewMode?: 'grid' | 'table'
   onViewModeChange?: (mode: 'grid' | 'table') => void
 }
+
+// MSRP bands understood by the products API (msrp_range); admin catalog only (TASK-053).
+const MSRP_OPTIONS = [
+  { value: '0-25', label: 'Under $25' },
+  { value: '25-50', label: '$25 to $50' },
+  { value: '50-100', label: '$50 to $100' },
+  { value: '100-200', label: '$100 to $200' },
+  { value: '200+', label: 'Over $200' },
+]
 
 // Shared pill styling for the toolbar controls
 const pillButtonSx = { height: 34, px: 1.75, borderRadius: '999px', textTransform: 'none', fontSize: 12, whiteSpace: 'nowrap' }
@@ -308,6 +319,15 @@ export default function ProductFilterBar({
 
         {isCixciAdmin && (
           <>
+            <MultiSelect
+              label="MSRP"
+              placeholder="All Prices"
+              value={filters.filterMsrps}
+              options={MSRP_OPTIONS}
+              onChange={filters.setFilterMsrps}
+              sx={fieldSx}
+            />
+
             <FormControl size="small" sx={{ minWidth: 150, ...fieldSx }}>
               <InputLabel>Vendor</InputLabel>
               <Select

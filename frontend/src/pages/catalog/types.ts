@@ -119,6 +119,8 @@ export interface CatalogFilters {
   setFilterBrands: (v: string[]) => void
   filterColors: string[]
   setFilterColors: (v: string[]) => void
+  filterMsrps: string[]
+  setFilterMsrps: (v: string[]) => void
   filterVendor: string
   setFilterVendor: (v: string) => void
   filterMapPrice: string

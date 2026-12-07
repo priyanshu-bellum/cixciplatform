@@ -45,5 +45,11 @@ maps SupplierOrderDispatch to the buyer-safe vendor_submissions and sends notifi
 through `acceptance.current_customer_shipping(suborder)` (latest ShippingCorrection, else
 the accepted snapshot), never `routing_snapshot["customer_shipping"]` directly.
 Tests: [vendor submission](../../../backend/tests/test_order_vendor_submission.py).
+Order list search/filters (TASK-050) live in `routing/order_filters.py` and run on the
+list action only, after the role scope; vendors search only their own suborders' data.
+Tests: [list filters](../../../backend/tests/test_order_list_filters.py).
+Per-vendor shipping updates (TASK-051, BR-ORD-004): `fulfillment.tracking.sync_order_progress`
+calls `fulfillment/vendor_shipment_events.py`; any new shipment-changing path must go
+through sync_order_progress or the buyer is not told.
 Trace fulfillment/invoice and integration retries before modifying order status or
 delivery confirmation. Do not merge legacy orchestration with dispatch by assumption.

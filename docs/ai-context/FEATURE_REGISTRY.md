@@ -289,8 +289,8 @@ backend_files: ["backend/apps/routing/api.py", "backend/apps/routing/models.py",
 database_entities: ["routing.Order", "routing.AcceptedOrderLine", "routing.RoutedSuborder", "routing.ShippingCorrection"]
 api_endpoints: ["GET /api/v1/routing/orders/", "POST /api/v1/routing/orders/", "POST /api/v1/routing/orders/{pk}/correct-shipping/"]
 dependencies: ["EXP-002", "PRC-001", "TEN-001", "AUD-001", "INT-003"]
-business_rules: ["BR-EXP-001", "BR-PRC-001", "BR-TEN-001", "BR-FUL-002", "BR-ORD-002", "BR-ORD-003"]
-related_tests: ["backend/tests/test_supplier_order_acceptance.py", "backend/tests/test_buyer_b2b_api.py", "backend/tests/test_accepted_order_purchase_lines.py", "backend/tests/test_order_vendor_submission.py", "backend/tests/test_order_zip_state.py"]
+business_rules: ["BR-EXP-001", "BR-PRC-001", "BR-TEN-001", "BR-FUL-002", "BR-ORD-002", "BR-ORD-003", "BR-ORD-004"]
+related_tests: ["backend/tests/test_supplier_order_acceptance.py", "backend/tests/test_buyer_b2b_api.py", "backend/tests/test_accepted_order_purchase_lines.py", "backend/tests/test_order_vendor_submission.py", "backend/tests/test_order_zip_state.py", "backend/tests/test_order_list_filters.py", "backend/tests/test_vendor_shipment_events.py", "backend/tests/test_buyer_never_sees_vendor.py"]
 known_issues: ["ISSUE-012"]
 ```
 

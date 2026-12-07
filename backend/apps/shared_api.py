@@ -1895,13 +1895,10 @@ class BuyerProductImagesViewSet(CheckAccessMixin, viewsets.ViewSet):
         if search:
             from django.db.models import Q
             from apps.tenant.models import Company
-            vendor_ids_matching = Company.objects.filter(
-                name__icontains=search
-            ).values_list("id", flat=True)
+            # Not matched against vendor names: buyers never see them (TASK-052).
             qs = qs.filter(
                 Q(name__icontains=search) | Q(sku__icontains=search) |
-                Q(upc__icontains=search) | Q(brand__icontains=search) |
-                Q(vendor_company_reference__in=list(vendor_ids_matching))
+                Q(upc__icontains=search) | Q(brand__icontains=search)
             )
 
         for param, field in [
@@ -1912,13 +1909,6 @@ class BuyerProductImagesViewSet(CheckAccessMixin, viewsets.ViewSet):
             if val:
                 qs = qs.filter(**{field: val})
 
-        vendor_param = request.query_params.get("vendor", "").strip()
-        if vendor_param:
-            from apps.tenant.models import Company
-            vendor_ids_filtered = Company.objects.filter(
-                name__icontains=vendor_param
-            ).values_list("id", flat=True)
-            qs = qs.filter(vendor_company_reference__in=list(vendor_ids_filtered))
 
         from apps.catalog.api import ProductPagination
         paginator = ProductPagination()
@@ -1947,7 +1937,6 @@ class BuyerProductImagesViewSet(CheckAccessMixin, viewsets.ViewSet):
                 "sku": p.sku,
                 "upc": p.upc or "",
                 "brand": p.brand or "",
-                "vendor_name": vendor_names.get(p.vendor_company_reference, ""),
                 "product_category": p.product_category or "",
                 "selling_status": p.selling_status or "",
                 "status": p.status,

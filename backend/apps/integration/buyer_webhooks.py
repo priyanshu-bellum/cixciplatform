@@ -15,7 +15,8 @@ from datetime import timedelta
 from django.db import models, transaction
 from django.utils import timezone
 
-EVENT_TYPES = ("order.shipment_complete", "order.delivery_complete", "order.vendor_rejected", "webhook.test")
+EVENT_TYPES = ("order.vendor_shipped", "order.vendor_delivered", "order.shipment_complete", "order.delivery_complete",
+               "order.vendor_rejected", "webhook.test")
 MAX_ATTEMPTS = 5
 
 

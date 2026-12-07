@@ -15003,6 +15003,16 @@ paths:
 
         Cross-buyer reads are architecturally impossible via this mixin.
       parameters:
+      - in: query
+        name: attention
+        schema:
+          type: string
+          enum:
+          - any
+          - vendor_issue
+          - vendor_refused
+        description: Buyer accounts only. Orders a vendor refused (correct and resend),
+          that could not be sent (CIXCI is resolving), or either.
       - name: cursor
         required: false
         in: query
@@ -15021,6 +15031,28 @@ paths:
         description: Number of results to return per page.
         schema:
           type: integer
+      - in: query
+        name: placed_from
+        schema:
+          type: string
+        description: 'Placed on or after: ISO datetime, or YYYY-MM-DD (UTC day).'
+      - in: query
+        name: placed_to
+        schema:
+          type: string
+        description: 'Placed on or before: ISO datetime, or YYYY-MM-DD (whole UTC
+          day).'
+      - in: query
+        name: search
+        schema:
+          type: string
+        description: Words matched against order ID, buyer order number, PO number
+          and customer name or email; every word must match.
+      - in: query
+        name: status
+        schema:
+          type: string
+        description: One or more order statuses, comma separated (e.g. placed,shipped).
       tags:
       - v1
       security:
@@ -15355,6 +15387,33 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Order'
+          description: ''
+  /api/v1/routing/orders/filter-options/:
+    get:
+      operationId: v1_routing_orders_filter_options_retrieve
+      description: |-
+        Restricts queryset to the current buyer's scope triad.
+        Use on ViewSets for buyer-scoped entities (Portfolio, Projections, Export Jobs, etc.)
+
+        Enforces:
+          buyer_reference = user.id
+          company_scope_reference = user.entity.company_id
+          buyer_entity_reference = user.entity_id
+
+        Cross-buyer reads are architecturally impossible via this mixin.
+      summary: Choices for the order list filters
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderFilterOptions'
           description: ''
   /api/v1/routing/orders/import-shipping/:
     post:
@@ -22024,6 +22083,16 @@ components:
       - file_type
       - id
       - source_module
+    FilterChoice:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+      required:
+      - id
+      - name
     FulfillmentHandoff:
       type: object
       properties:
@@ -23604,6 +23673,10 @@ components:
         suborder_shipments:
           type: string
           readOnly: true
+        shipment_progress:
+          allOf:
+          - $ref: '#/components/schemas/ShipmentProgress'
+          readOnly: true
         vendor_submissions:
           type: array
           items:
@@ -23640,6 +23713,7 @@ components:
       - placed_at
       - product_name
       - quantity
+      - shipment_progress
       - shipped_date
       - shipping_carrier
       - shipping_info
@@ -23783,6 +23857,31 @@ components:
           items:
             type: object
             additionalProperties: {}
+    OrderFilterOptions:
+      type: object
+      properties:
+        statuses:
+          type: array
+          items:
+            $ref: '#/components/schemas/StatusChoice'
+        attention:
+          type: boolean
+          description: Whether the attention filter is available to the caller.
+        vendors:
+          type: array
+          items:
+            $ref: '#/components/schemas/FilterChoice'
+          description: CIXCI admins only; empty for other callers.
+        buyers:
+          type: array
+          items:
+            $ref: '#/components/schemas/FilterChoice'
+          description: CIXCI admins only; empty for other callers.
+      required:
+      - attention
+      - buyers
+      - statuses
+      - vendors
     OrderRequest:
       type: object
       properties:
@@ -29084,6 +29183,20 @@ components:
         * `not_for_sale` - Not For Sale
         * `for_sale` - For Sale
         * `stop_selling` - Stop Selling
+    ShipmentProgress:
+      type: object
+      properties:
+        vendor_count:
+          type: integer
+        shipped_vendor_count:
+          type: integer
+          description: Vendors whose shipment is shipped or delivered.
+        delivered_vendor_count:
+          type: integer
+      required:
+      - delivered_vendor_count
+      - shipped_vendor_count
+      - vendor_count
     ShippingFeeSnapshot:
       type: object
       properties:
@@ -29259,6 +29372,16 @@ components:
         * `active` - Active
         * `inactive` - Inactive
         * `review_required` - Review Required
+    StatusChoice:
+      type: object
+      properties:
+        value:
+          type: string
+        label:
+          type: string
+      required:
+      - label
+      - value
     TargetSystemEnum:
       enum:
       - quickbooks
@@ -30940,8 +31063,6 @@ components:
         vendor_company_id:
           type: string
           format: uuid
-        vendor_name:
-          type: string
         po_number:
           type: string
         state:
@@ -30974,7 +31095,6 @@ components:
       - updated_at
       - vendor_company_id
       - vendor_message
-      - vendor_name
     WebhookDelivery:
       type: object
       properties:

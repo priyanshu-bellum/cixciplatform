@@ -970,6 +970,15 @@ class BuyerExportJobSerializer(serializers.ModelSerializer):
         return company_cache.get_name(obj.company_scope_reference) or "Unknown Buyer"
 
     def get_products_snapshot(self, obj):
+        # Buyers never see vendor names (TASK-052), including snapshots stored earlier.
+        from apps.routing.buyer_view import hides_vendor_identity, strip_vendor_keys
+        request = self.context.get("request")
+        rows = self._products_snapshot(obj)
+        if request is None or hides_vendor_identity(request.user):
+            rows = strip_vendor_keys([dict(row) for row in rows])
+        return rows
+
+    def _products_snapshot(self, obj):
         snapshot = getattr(obj, "selection_snapshot", None)
         if snapshot and hasattr(snapshot, "exported_products_snapshot") and snapshot.exported_products_snapshot:
             return snapshot.exported_products_snapshot
@@ -1185,8 +1194,9 @@ class ProductFilterSet(django_filters.FilterSet):
 
     def filter_vendor_name(self, queryset, name, value):
         """Filter products whose vendor company name contains the search term."""
-        if not value:
-            return queryset
+        from apps.routing.buyer_view import hides_vendor_identity
+        if not value or hides_vendor_identity(getattr(self.request, "user", None)):
+            return queryset  # buyers cannot probe vendor names (TASK-052)
         from apps.tenant.models import Company
         vendor_ids = Company.objects.filter(
             name__icontains=value, company_type="vendor"
@@ -3889,7 +3899,7 @@ class BuyerExportJobViewSet(BuyerScopedQuerysetMixin, viewsets.GenericViewSet):
 
     @action(detail=False, methods=["get"])
     def list_jobs(self, request):
-        return Response(BuyerExportJobSerializer(self.get_queryset()[:20], many=True).data)
+        return Response(BuyerExportJobSerializer(self.get_queryset()[:20], many=True, context={"request": request}).data)
 
     @action(detail=False, methods=["post"])
     def create_job(self, request):
@@ -4092,7 +4102,7 @@ class BuyerExportJobViewSet(BuyerScopedQuerysetMixin, viewsets.GenericViewSet):
             logger = logging.getLogger("apps.catalog")
             logger.error("Export task failed inline for job %s: %s", job.id, task_exc)
 
-        return Response(BuyerExportJobSerializer(job).data, status=status.HTTP_201_CREATED)
+        return Response(BuyerExportJobSerializer(job, context={"request": request}).data, status=status.HTTP_201_CREATED)
 
     @action(detail=False, methods=["get"])
     def added_products(self, request):

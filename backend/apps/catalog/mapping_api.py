@@ -20,6 +20,11 @@ from .models import (
 
 # ─── Vendor Category Mapping (Category Governance) ───────────────────────────
 
+
+def _not_admin_or_vendor(user):
+    from apps.routing.buyer_view import hides_vendor_identity
+    return hides_vendor_identity(user)
+
 class VendorCategoryMappingSerializer(serializers.ModelSerializer):
     vendor_company_name = serializers.SerializerMethodField()
     created_by_name = serializers.SerializerMethodField()
@@ -140,6 +145,8 @@ class VendorCategoryMappingViewSet(CheckAccessMixin, viewsets.ModelViewSet):
         # Vendors can only see their own mappings
         if hasattr(user, 'company') and user.company and user.company.company_type == 'vendor':
             qs = qs.filter(vendor_company_reference=user.company.id)
+        elif _not_admin_or_vendor(user):
+            return qs.none()  # vendor mappings are not buyer data (TASK-052)
 
         return qs
 
@@ -499,6 +506,8 @@ class VendorColorMappingViewSet(CheckAccessMixin, viewsets.ModelViewSet):
         user = self.request.user
         if hasattr(user, 'company') and user.company and user.company.company_type == 'vendor':
             qs = qs.filter(vendor_company_reference=user.company.id)
+        elif _not_admin_or_vendor(user):
+            return qs.none()  # vendor mappings are not buyer data (TASK-052)
         return qs
 
     @transaction.atomic

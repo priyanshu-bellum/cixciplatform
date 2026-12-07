@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
@@ -48,6 +48,9 @@ import { useConfirmDialog } from '../hooks/useConfirmDialog'
 import { formatCurrency, formatDate, getImageUrl } from '../lib/formatters'
 import { useAuthStore } from '../stores/authStore'
 import { errorText } from '../lib/apiErrors'
+import { useDebouncedValue } from '../hooks/useDebouncedValue'
+import OrderFilterBar from './orders/OrderFilterBar'
+import { EMPTY_ORDER_FILTERS, hasOrderFilters, orderFilterParams, type OrderFilterOptions } from './orders/orderFilters'
 
 // Vendor answer to an accepted order, as returned in vendor_submissions (TASK-047).
 type VendorSubmission = {
@@ -63,6 +66,7 @@ type VendorSubmission = {
 // One vendor's shipment of an order, as returned in suborder_shipments.
 type VendorShipment = {
   suborder_id: string
+  vendor_company_reference?: string
   vendor_name?: string
   shipping_carrier?: string | null
   tracking_number?: string | null
@@ -145,10 +149,22 @@ export default function OrdersPage() {
     country: 'US',
   })
 
+  // Order list search and filters, applied by the server within the caller's scope (TASK-050)
+  const [filters, setFilters] = useState(EMPTY_ORDER_FILTERS)
+  const debouncedSearch = useDebouncedValue(filters.search, 350)
+  const listParams = orderFilterParams({ ...filters, search: debouncedSearch })
+  const filtered = hasOrderFilters(filters)
+  const { data: filterOptions } = useQuery<OrderFilterOptions>({
+    queryKey: ['order-filter-options'],
+    queryFn: () => api.get('/routing/orders/filter-options/').then(r => r.data),
+    staleTime: 5 * 60 * 1000,
+  })
+
   // Fetch orders list
-  const { data, isLoading, refetch: refetchOrders } = useQuery({
-    queryKey: ['orders'],
-    queryFn: () => api.get('/routing/orders/', { params: { paginate: 'false' } }).then(r => r.data),
+  const { data, isLoading, isError: isListError, error: listError, refetch: refetchOrders } = useQuery({
+    queryKey: ['orders', listParams],
+    queryFn: () => api.get('/routing/orders/', { params: { paginate: 'false', ...listParams } }).then(r => r.data),
+    placeholderData: keepPreviousData,
   })
   const orders = data?.results ?? (Array.isArray(data) ? data : [])
 
@@ -166,6 +182,19 @@ export default function OrdersPage() {
     queryFn: () => api.get(`/routing/orders/${selectedOrderId}/`).then(r => r.data),
     enabled: !!selectedOrderId,
   })
+
+  // Buyers never see vendor names (TASK-052): each vendor's part of an order is "Shipment N".
+  const hideVendor = !isVendor && !user?.is_cixci_admin
+  const shipmentNo: Record<string, number> = {}
+  ;((orderDetail?.suborder_shipments || []) as VendorShipment[]).forEach((s, i) => {
+    shipmentNo[s.suborder_id] = i + 1
+    if (s.vendor_company_reference) shipmentNo[s.vendor_company_reference] = i + 1
+  })
+  const partyLabel = (key: string | undefined, name?: string) => {
+    if (!hideVendor) return name || 'Vendor'
+    const n = key ? shipmentNo[key] : undefined
+    return n ? `Shipment ${n}` : 'Shipment'
+  }
 
   // Fetch lines/items for selected order
   const { data: orderLines, isLoading: isLoadingLines } = useQuery({
@@ -476,6 +505,17 @@ export default function OrdersPage() {
         }
       />
 
+      <OrderFilterBar
+        filters={filters}
+        onChange={next => { setFilters(next); setCurrentPage(1) }}
+        options={filterOptions}
+        isVendor={isVendor}
+        total={orders.length}
+      />
+      {isListError && (
+        <Alert severity="error" sx={{ mb: 1.5 }}>{errorText(listError, 'Could not load orders.')}</Alert>
+      )}
+
       {/* ---- Orders Table ---- */}
       <Paper variant="outlined" sx={{ overflow: 'hidden' }}>
         {isLoading ? (
@@ -508,7 +548,10 @@ export default function OrdersPage() {
         ) : orders.length === 0 ? (
           <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', py: 8, color: 'text.disabled', gap: 1 }}>
             <InventoryIcon sx={{ fontSize: 40 }} />
-            <Typography variant="body2">No orders yet</Typography>
+            <Typography variant="body2">{filtered ? 'No orders match these filters' : 'No orders yet'}</Typography>
+            {filtered && (
+              <Button size="small" onClick={() => { setFilters(EMPTY_ORDER_FILTERS); setCurrentPage(1) }}>Clear filters</Button>
+            )}
           </Box>
         ) : (
           <TableContainer>
@@ -544,6 +587,18 @@ export default function OrdersPage() {
                     <TableCell>
                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
                         <StatusChip status={o.status} />
+                        {(() => {
+                          // Some, not all, vendors of a multi-vendor order have shipped (TASK-051).
+                          const p = o.shipment_progress
+                          if (!p || p.vendor_count < 2) return null
+                          const partDelivered = p.delivered_vendor_count > 0 && p.delivered_vendor_count < p.vendor_count
+                          const partShipped = p.shipped_vendor_count > 0 && p.shipped_vendor_count < p.vendor_count
+                          if (!partDelivered && !partShipped) return null
+                          const label = partDelivered
+                            ? `${p.delivered_vendor_count} of ${p.vendor_count} shipments delivered`
+                            : `${p.shipped_vendor_count} of ${p.vendor_count} shipments sent`
+                          return <Chip size="small" variant="outlined" color="info" label={label} sx={{ fontSize: 11, height: 22 }} />
+                        })()}
                         {o.needs_attention && (() => {
                           const refused = (o.vendor_submissions || []).some((v: VendorSubmission) => v.state === 'action_needed')
                           return <Chip size="small" variant="outlined" color={refused ? 'warning' : 'error'}
@@ -1143,7 +1198,7 @@ export default function OrdersPage() {
             <Box sx={{ mb: 3.5 }} data-testid="vendor-submissions">
               <Box sx={{ ...sectionTitleSx, justifyContent: 'space-between' }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-                  <LocalShippingIcon sx={{ fontSize: 14 }} /> Vendor Status
+                  <LocalShippingIcon sx={{ fontSize: 14 }} /> {hideVendor ? 'Order Status with Supplier' : 'Vendor Status'}
                 </Box>
                 {orderDetail?.can_correct_shipping && (
                   <Button size="small" variant="contained" color="warning" startIcon={<EditIcon sx={{ fontSize: 12 }} />}
@@ -1159,7 +1214,7 @@ export default function OrdersPage() {
                 {(orderDetail.vendor_submissions as VendorSubmission[]).map(v => (
                   <Alert key={v.suborder_id} severity={submissionSeverity(v.state)} sx={{ py: 0.25 }}>
                     <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                      {v.vendor_name || 'Vendor'} · {SUBMISSION_LABELS[v.state] || v.state}
+                      {partyLabel(v.suborder_id, v.vendor_name)} · {SUBMISSION_LABELS[v.state] || v.state}
                       {v.test_mode && <Chip size="small" label="Test" sx={{ ml: 1, height: 18, fontSize: 10 }} />}
                     </Typography>
                     <Typography variant="caption" sx={{ display: 'block' }}>{v.message}</Typography>
@@ -1244,7 +1299,7 @@ export default function OrdersPage() {
                   <TableHead>
                     <TableRow>
                       <TableCell>Product / SKU</TableCell>
-                      <TableCell>Vendor</TableCell>
+                      <TableCell>{hideVendor ? 'Details' : 'Vendor'}</TableCell>
                       <TableCell align="right">Qty</TableCell>
                       <TableCell align="right">MSRP</TableCell>
                       <TableCell align="right">Wholesale</TableCell>
@@ -1275,7 +1330,7 @@ export default function OrdersPage() {
                   <TableHead>
                     <TableRow>
                       <TableCell>Product / SKU</TableCell>
-                      <TableCell>Vendor</TableCell>
+                      <TableCell>{hideVendor ? 'Details' : 'Vendor'}</TableCell>
                       <TableCell align="right">Qty</TableCell>
                       <TableCell align="right">MSRP</TableCell>
                       <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>{isVendor ? 'Vendor Price' : 'Wholesale'}</TableCell>
@@ -1338,7 +1393,7 @@ export default function OrdersPage() {
                               </Typography>
                             )}
                             <Typography variant="caption" color="text.disabled" sx={{ ...monoSx, fontSize: 10, display: 'block', mt: 0.25 }}>
-                              Vendor: {line.vendor_name || (line.vendor_id ? line.vendor_id.slice(0, 8) + '...' : '\u2014')}
+                              {hideVendor ? partyLabel(line.vendor_id) : <>Vendor: {line.vendor_name || (line.vendor_id ? line.vendor_id.slice(0, 8) + '...' : '\u2014')}</>}
                             </Typography>
                           </Box>
                         </TableCell>
@@ -1385,7 +1440,7 @@ export default function OrdersPage() {
               <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.25 }}>
                 {vendorShipments.map(item => (
                   <Typography key={item.suborder_id} variant="body2" sx={{ fontSize: 12 }}>
-                    <Box component="span" sx={{ color: 'text.secondary', mr: 0.75 }}>{item.vendor_name || 'Vendor'}:</Box>
+                    <Box component="span" sx={{ color: 'text.secondary', mr: 0.75 }}>{partyLabel(item.suborder_id, item.vendor_name)}:</Box>
                     {value(item) || '\u2014'}
                   </Typography>
                 ))}
@@ -1398,7 +1453,7 @@ export default function OrdersPage() {
             </Typography>
             {multiVendor && (
               <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
-                This order ships from {vendorShipments.length} vendors; each vendor's shipment is listed separately.
+                This order ships in {vendorShipments.length} shipments; each is listed separately.
               </Typography>
             )}
             <Box sx={detailCardSx}>
@@ -1474,7 +1529,7 @@ export default function OrdersPage() {
           {/* Suborders & Per-Vendor Shipping Section */}
           <Box sx={{ mb: 0 }}>
             <Typography sx={sectionTitleSx}>
-              <LocalShippingIcon sx={{ fontSize: 14 }} /> Vendor Shipments
+              <LocalShippingIcon sx={{ fontSize: 14 }} /> {hideVendor ? 'Shipments' : 'Vendor Shipments'}
             </Typography>
             {isLoadingSubs ? (
               <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
@@ -1526,11 +1581,13 @@ export default function OrdersPage() {
                         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', px: 1.5, py: 1, bgcolor: 'action.hover' }}>
                           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                             <Typography sx={{ fontSize: 12, fontWeight: 600 }}>
-                              {item.vendor_name || 'Vendor'}
+                              {partyLabel(item.suborder_id, item.vendor_name)}
                             </Typography>
-                            <Typography sx={{ ...monoSx, fontSize: 10, color: 'text.disabled' }}>
-                              {item.vendor_company_reference}
-                            </Typography>
+                            {!hideVendor && (
+                              <Typography sx={{ ...monoSx, fontSize: 10, color: 'text.disabled' }}>
+                                {item.vendor_company_reference}
+                              </Typography>
+                            )}
                           </Box>
                           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                             <StatusChip status={item.fulfillment_status || item.suborder_status || 'pending'} />

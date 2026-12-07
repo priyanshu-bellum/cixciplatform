@@ -2,6 +2,19 @@
 
 Active task: TASK-019 — in_progress.
 
+TASK-054 (pending): user decisions listed in TASKS (brand/export/shipping-fees vendor
+names, SKU/quantity rules, phone).
+TASK-053 (2026-12-08, completed, pushed): admin catalog MSRP filter restored.
+TASK-052 (2026-12-08, completed, pushed): buyers never see vendor names
+(BR-TEN-003); open decisions: brand = vendor name, export vendor columns, shipping fees tab.
+
+TASK-051 (2026-12-07, completed, pushed): buyer told about each vendor's
+shipment at once (webhook order.vendor_shipped/vendor_delivered, in-app), shipment_progress.
+
+TASK-050 (2026-12-07, completed, pushed): Orders page search and filters
+(status, placed date, vendor answer, vendor, buyer) per role; server-side on the order
+list; filter-options endpoint.
+
 TASK-049 (2026-12-07, completed, pushed): order Shipping Information card lists
 every vendor's shipment on multi-vendor orders (frontend only).
 
@@ -76,7 +89,7 @@ exact-name auto-resolve (BR-INT-004). Not imported rows get a step-by-step dry-r
 import check and import with admin corrections (field_overrides). Needs catalog
 migrations 0048 and 0049 before deploy; both applied on the local clone only.
 
-TASK-027 and TASK-028 (2026-11-29, completed, uncommitted on main): BeQuick
+TASK-027 and TASK-028 (2026-11-29, completed, pushed to main): BeQuick
 feasibility and plan (docs/bequick-integration-development-plan.md, nothing
 implemented); Telco mock storefront page removed (it embedded an API key); PO
 create-time approval needs a real API-key credential; buyer API guide

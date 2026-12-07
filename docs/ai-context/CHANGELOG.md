@@ -4,6 +4,33 @@ Historical implementation changes belong in Git history and existing release gui
 they are not reconstructed as newly verified facts here. Add meaningful entries
 chronologically with task, reason, files/features/contracts, verification and risk.
 
+## 2026-12-08 — TASK-053 — Admin MSRP filter
+
+- Reason: user asked for the removed price filter back, as "MSRP", in the admin catalog;
+  it now sends the band keys the API understands.
+
+## 2026-12-08 — TASK-052 — Buyers never see vendor names
+
+- Reason: user decision BR-TEN-003. Vendor names (and vendor prices in order lines)
+  removed from every buyer read, webhook and notice found; vendor mappings closed to
+  buyers.
+- Verification: 11 new tests, 538 related backend tests, frontend checks, prod clone.
+
+## 2026-12-07 — TASK-051 — Per-vendor shipping updates to the buyer
+
+- Reason: the buyer webhook fired only after every vendor shipped. Each vendor's
+  shipment now sends order.vendor_shipped / order.vendor_delivered and an in-app notice;
+  orders expose shipment_progress; buyer guide explains multi-vendor shipping.
+- Verification: 4 new tests, 169 related backend tests, tsc, eslint, build.
+
+## 2026-12-07 — TASK-050 — Orders search and filters
+
+- Reason: the Orders page had no search or filters. GET /routing/orders/ takes search,
+  status, placed_from/to, attention, vendor_company and buyer_company within the
+  caller's scope; filter-options lists the choices per role; Orders page filter bar.
+- Verification: 13 targeted backend tests, tsc, eslint, build, prod-clone API check;
+  full suite not run (killed for low memory).
+
 ## 2026-12-07 — TASK-049 — Multi-vendor Shipping Information card
 
 - Reason: the order card showed only the first vendor's shipment. It now lists each

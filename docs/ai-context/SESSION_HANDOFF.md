@@ -2,6 +2,23 @@
 
 Active task: TASK-019 — in_progress.
 
+TASK-052/053 (2026-12-08, pushed to main): routing/buyer_view.py (new) and its uses in
+routing/api.py, order_filters.py, integration/order_submission.py, fulfillment/
+{api,vendor_shipment_events}.py, catalog/{api,mapping_api}.py, shared_api.py,
+tenant/serializers.py; tests/test_buyer_never_sees_vendor.py; frontend OrdersPage,
+catalog ExportJobDetailDialog and MSRP filter (ProductFilterBar, AllProductsTab,
+useCatalogFilters, types). Pushed with TASK-050/051. Next: user decisions in TASK-054; frontend+backend rebuild on test (no migration).
+
+TASK-051 (2026-12-07, pushed to main): fulfillment/vendor_shipment_events.py (new),
+fulfillment/tracking.py, integration/buyer_webhooks.py, routing/api.py, schema.yml,
+tests/test_vendor_shipment_events.py, OrdersPage.tsx, BuyerWebhooksPanel.tsx, buyer guide.
+No migration. Next: full backend suite, commit/push on request.
+
+TASK-050 (2026-12-07, pushed to main): backend routing/order_filters.py (new),
+routing/api.py, config/urls.py, schema.yml, tests/test_order_list_filters.py; frontend
+pages/OrdersPage.tsx, pages/orders/{OrderFilterBar.tsx,orderFilters.ts}; docs. No
+migration. Next: run full backend suite, user review, commit/push on request.
+
 TASK-049 (2026-12-07, pushed to main): frontend/src/pages/OrdersPage.tsx only
 (multi-vendor Shipping Information card). Next: frontend rebuild on test/live.
 
@@ -25,7 +42,7 @@ StubPages, apiClient); integration 0010 dependency pinned to tenant 0014. Local 
 both migrations applied, maintenance left OFF. Next:
 deploy = pull, rebuild backend/celery/frontend, migrate, recreate celery-beat.
 
-TASK-029 (2026-12-02, uncommitted on main): backend catalog/{api,compatibility_values,
+TASK-029 (2026-12-02, pushed to main): backend catalog/{api,compatibility_values,
 mapping_api,missing_devices,models,normalization,vendor_audit}.py, migration 0048, new
 command fix_device_spelling, devices/views.py, integration/catalog_import.py, tests
 test_vendor_audit_followups.py (new) and test_media.py; frontend VendorAuditTab,
@@ -34,7 +51,7 @@ Next: user review/commit; deploy with `migrate`, then 100% Sync, answer Charging
 Interface for the new Speakers/Headphones Drafts and activate; fix_device_spelling dry
 run; Missing Devices "Resolve them"; report 3 wholesale = MSRP SKUs to Balaji.
 
-TASK-027/TASK-028 (2026-11-29, uncommitted on main): changed frontend/src/App.tsx;
+TASK-027/TASK-028 (2026-11-29, pushed to main): changed frontend/src/App.tsx;
 deleted the Telco mock storefront page; backend/apps/shared_api.py (PurchaseOrderViewSet.create),
 config/urls.py (BuyerSchemaView), tests/test_po_orchestration.py; deleted
 backend/update_telco_key.py; docs/BUYER_API_INTEGRATION_GUIDE.md rewritten; new

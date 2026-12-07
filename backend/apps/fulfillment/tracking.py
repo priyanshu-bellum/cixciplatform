@@ -111,6 +111,9 @@ def sync_order_progress(handoff):
         signal.expected_vendor_count, signal.confirmed_vendor_count, signal.all_vendors_confirmed = total, confirmed, complete
         signal.status = BuyerSignalStatus.ELIGIBLE if complete else BuyerSignalStatus.HELD
         signal.save()
+    # The complete events above wait for every vendor; this one tells the buyer now (TASK-051).
+    from .vendor_shipment_events import announce_vendor_shipment
+    announce_vendor_shipment(handoff, sub)
 
 
 def record_events(handoff_id, source, events):

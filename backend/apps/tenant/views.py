@@ -634,7 +634,7 @@ class CompanyRelationshipViewSet(CheckAccessMixin, viewsets.ModelViewSet):
         from apps.audit.models import AuditRecord
         from .regional_visibility import invalidate_regional_projections
         with transaction.atomic():
-            before = CompanyRelationshipSerializer(serializer.instance).data if serializer.instance else None
+            before = CompanyRelationshipSerializer(serializer.instance, context={"request": self.request}).data if serializer.instance else None
             record = serializer.save()
             AuditRecord.objects.create(event_code="tenant.relationship.configured", event_description=json.dumps({"before": before, "after": serializer.data}, default=str),
                 status="success", actor_reference=self.request.user.id, company_scope_reference=record.buyer_company_id,
@@ -668,7 +668,7 @@ class CompanyRelationshipViewSet(CheckAccessMixin, viewsets.ModelViewSet):
                 status="success", actor_reference=request.user.id, company_scope_reference=rel.buyer_company_id,
                 source_module="tenant", source_record_type="CompanyRelationship", source_record_id=rel.id)
             invalidate_regional_projections(company_id=rel.buyer_company_id)
-        return Response(CompanyRelationshipSerializer(rel).data)
+        return Response(CompanyRelationshipSerializer(rel, context={"request": request}).data)
 
 
 from .models import ChildOnboardingRequest

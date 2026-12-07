@@ -149,7 +149,7 @@ export default function ExportJobDetailDialog({
                 >
                   <thead>
                     <tr>
-                      {['Image', 'Product Name', 'SKU', 'UPC', 'Vendor'].map((header) => (
+                      {['Image', 'Product Name', 'SKU', 'UPC'].map((header) => (
                         <th
                           key={header}
                           style={{
@@ -236,14 +236,6 @@ export default function ExportJobDetailDialog({
                           }}
                         >
                           {item.upc || '\u2014'}
-                        </td>
-                        <td
-                          style={{
-                            padding: '6px 12px',
-                            borderBottom: '1px solid var(--border, #e0e0e0)',
-                          }}
-                        >
-                          {item.vendor_name || '\u2014'}
                         </td>
                       </tr>
                     ))}

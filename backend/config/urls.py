@@ -624,6 +624,10 @@ class BuyerSchemaView(APIView):
                 "methods": {"post"},
                 "tag": "3. Orders (Customer Purchases)",
             },
+            "/api/v1/routing/orders/filter-options/": {
+                "methods": {"get"},
+                "tag": "3. Orders (Customer Purchases)",
+            },
 
             # ── 4. Procurement: Buyer Purchase Orders to CIXCI ──
             "/api/v1/procurement/purchase-orders/": {
@@ -767,7 +771,7 @@ class BuyerSchemaView(APIView):
             },
             {
                 "name": "3. Orders (Customer Purchases)",
-                "description": "Submit customer purchase orders to CIXCI and monitor processing status. The ZIP must belong to the shipping state. After acceptance, `vendor_submissions` shows each vendor's answer; when a vendor refuses the order's data (`state` = `action_needed`) correct the address with `correct-shipping` and it is sent again."
+                "description": "Submit customer purchase orders to CIXCI and monitor processing status. The ZIP must belong to the shipping state. After acceptance, `vendor_submissions` shows each vendor's answer; when a vendor refuses the order's data (`state` = `action_needed`) correct the address with `correct-shipping` and it is sent again. The order list takes `search`, `status`, `placed_from`/`placed_to`, and `attention` filters; `filter-options` lists the values."
             },
             {
                 "name": "4. Procurement (Purchase Orders)",

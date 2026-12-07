@@ -1785,6 +1785,15 @@ class ReturnRequestViewSet(CheckAccessMixin, viewsets.ModelViewSet):
 
 class BuyerShipmentSerializer(serializers.ModelSerializer):
     """Optimized read-only serializer for buyer shipment tracking."""
+
+    def to_representation(self, instance):
+        ret = super().to_representation(instance)
+        request = self.context.get("request")
+        from apps.routing.buyer_view import hides_vendor_identity
+        if request is None or hides_vendor_identity(request.user):
+            ret.pop("vendor_name", None)  # buyers never see vendor names (TASK-052)
+        return ret
+
     order_id = serializers.SerializerMethodField()
     buyer_order_number = serializers.SerializerMethodField()
     vendor_name = serializers.SerializerMethodField()

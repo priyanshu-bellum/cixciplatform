@@ -20,7 +20,8 @@ from .models import (
     VendorOrderExportLog, VendorOrderReexportAttempt,
 )
 import re
-from drf_spectacular.utils import extend_schema, extend_schema_field
+from .buyer_view import hides_vendor_identity, strip_vendor_keys
+from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_field
 
 def _backfill_order_id(instance):
     """Assign a sequential order_id to pre-migration orders. Uses DB aggregate
@@ -108,7 +109,6 @@ class VendorSubmissionSerializer(serializers.Serializer):
     """One API vendor's answer to an accepted order (TASK-047)."""
     suborder_id = serializers.UUIDField()
     vendor_company_id = serializers.UUIDField()
-    vendor_name = serializers.CharField()
     po_number = serializers.CharField()
     state = serializers.ChoiceField(choices=["sending", "sent", "waiting", "cancelled", "action_needed", "issue"])
     test_mode = serializers.BooleanField()
@@ -117,6 +117,39 @@ class VendorSubmissionSerializer(serializers.Serializer):
     vendor_message = serializers.CharField(help_text="The vendor's own reason, only for action_needed")
     can_correct_shipping = serializers.BooleanField()
     updated_at = serializers.DateTimeField(allow_null=True)
+
+
+ORDER_LIST_PARAMETERS = [
+    OpenApiParameter("search", str, description="Words matched against order ID, buyer order number, PO number and customer name or email; every word must match."),
+    OpenApiParameter("status", str, description="One or more order statuses, comma separated (e.g. placed,shipped)."),
+    OpenApiParameter("placed_from", str, description="Placed on or after: ISO datetime, or YYYY-MM-DD (UTC day)."),
+    OpenApiParameter("placed_to", str, description="Placed on or before: ISO datetime, or YYYY-MM-DD (whole UTC day)."),
+    OpenApiParameter("attention", str, enum=["vendor_refused", "vendor_issue", "any"],
+                     description="Buyer accounts only. Orders a vendor refused (correct and resend), that could not be sent (CIXCI is resolving), or either."),
+]
+
+
+class ShipmentProgressSerializer(serializers.Serializer):
+    vendor_count = serializers.IntegerField()
+    shipped_vendor_count = serializers.IntegerField(help_text="Vendors whose shipment is shipped or delivered.")
+    delivered_vendor_count = serializers.IntegerField()
+
+
+class FilterChoiceSerializer(serializers.Serializer):
+    id = serializers.CharField()
+    name = serializers.CharField()
+
+
+class StatusChoiceSerializer(serializers.Serializer):
+    value = serializers.CharField()
+    label = serializers.CharField()
+
+
+class OrderFilterOptionsSerializer(serializers.Serializer):
+    statuses = StatusChoiceSerializer(many=True)
+    attention = serializers.BooleanField(help_text="Whether the attention filter is available to the caller.")
+    vendors = FilterChoiceSerializer(many=True, help_text="CIXCI admins only; empty for other callers.")
+    buyers = FilterChoiceSerializer(many=True, help_text="CIXCI admins only; empty for other callers.")
 
 
 class CorrectShippingSerializer(serializers.Serializer):
@@ -171,6 +204,8 @@ class OrderSerializer(serializers.ModelSerializer):
     delivered_date = serializers.SerializerMethodField()
     shipping_info = serializers.SerializerMethodField()
     suborder_shipments = serializers.SerializerMethodField()
+    # How many of the order's vendors have shipped / delivered so far (TASK-051)
+    shipment_progress = serializers.SerializerMethodField()
     # Vendor answer to the order and whether the caller may correct and resend it (TASK-047)
     vendor_submissions = serializers.SerializerMethodField()
     needs_attention = serializers.SerializerMethodField()
@@ -192,7 +227,7 @@ class OrderSerializer(serializers.ModelSerializer):
             # Shipping Information Data Specification fields
             "vendor_order", "shipping_carrier", "shipping_tracking_number",
             "shipped_date", "delivered_date", "shipping_info",
-            "suborder_shipments",
+            "suborder_shipments", "shipment_progress",
             "vendor_submissions", "needs_attention", "can_correct_shipping",
         ]
         read_only_fields = ["id", "created_at", "placed_at"]
@@ -221,6 +256,10 @@ class OrderSerializer(serializers.ModelSerializer):
                 hasattr(user, "company") and user.company
                 and user.company.company_type == "vendor"
             )
+            if hides_vendor_identity(user):
+                # Buyers never see vendor names or vendor prices (TASK-052).
+                for key in ("order_lines", "suborder_shipments", "vendor_submissions"):
+                    strip_vendor_keys(ret.get(key))
             if is_vendor:
                 ret.pop("email", None)
 
@@ -546,6 +585,18 @@ class OrderSerializer(serializers.ModelSerializer):
         from apps.fulfillment.tracking import tracking_summary
         return tracking_summary(handoff)
 
+    @extend_schema_field(ShipmentProgressSerializer)
+    def get_shipment_progress(self, obj):
+        subs = list(obj.routed_suborders.all())
+        vendor = _vendor_company_of(getattr(self.context.get('request'), 'user', None))
+        if vendor:
+            subs = [s for s in subs if s.vendor_company_reference == vendor.pk]
+        return {
+            "vendor_count": len(subs),
+            "shipped_vendor_count": sum(1 for s in subs if s.status in ("shipped", "delivered")),
+            "delivered_vendor_count": sum(1 for s in subs if s.status == "delivered"),
+        }
+
     def get_suborder_shipments(self, obj):
         """Per-suborder shipping breakdown for multi-vendor orders."""
         from apps.fulfillment.models import FulfillmentHandoff
@@ -818,6 +869,18 @@ class VendorOrderExportLogSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("trigger_type must be USER or SYSTEM")
         return value
 
+    def to_representation(self, instance):
+        ret = super().to_representation(instance)
+        request = self.context.get("request")
+        if request is not None and hides_vendor_identity(request.user):
+            # Buyers never see the vendor's name, its mailbox or the file named after it (TASK-052).
+            for key in ("vendor_name", "recipients", "filename", "csv_backup", "triggered_by_company_name_snapshot"):
+                ret.pop(key, None)
+            for attempt in ret.get("reexport_attempts") or []:
+                for key in ("triggered_by_company_name_snapshot", "delivery_destination_snapshot"):
+                    attempt.pop(key, None)
+        return ret
+
     def get_vendor_name(self, obj):
         from apps.tenant.models import Company
         company = Company.objects.filter(id=obj.vendor_company_reference).first()
@@ -863,9 +926,9 @@ class OrderViewSet(BuyerScopedQuerysetMixin, viewsets.ModelViewSet):
         "manual_export": "routing.export.manage",
         "update_shipping": "routing.order.update",
         "correct_shipping": "routing.order.update",
+        "filter_options": "routing.order.list",
     }
     filter_backends = [DjangoFilterBackend, filters.OrderingFilter]
-    filterset_fields = ["status"]
     ordering = ["-placed_at"]
 
     def get_queryset(self):
@@ -887,9 +950,23 @@ class OrderViewSet(BuyerScopedQuerysetMixin, viewsets.ModelViewSet):
             ).distinct()
         return qs.filter(company_scope_reference=company.id, buyer_entity_reference=user.entity_id).distinct()
 
+    def filter_queryset(self, queryset):
+        queryset = super().filter_queryset(queryset)
+        if self.action == "list":
+            from .order_filters import apply_order_filters
+            queryset = apply_order_filters(queryset, self.request)
+        return queryset
+
+    @extend_schema(parameters=ORDER_LIST_PARAMETERS)
     def list(self, request, *args, **kwargs):
         response = super().list(request, *args, **kwargs)
         return response
+
+    @extend_schema(responses={200: OrderFilterOptionsSerializer}, summary="Choices for the order list filters")
+    @action(detail=False, methods=["get"], url_path="filter-options")
+    def filter_options(self, request):
+        from .order_filters import filter_options
+        return Response(filter_options(request, self.get_queryset()))
 
     def get_serializer_context(self):
         ctx = super().get_serializer_context()
@@ -909,7 +986,14 @@ class OrderViewSet(BuyerScopedQuerysetMixin, viewsets.ModelViewSet):
         if vendor:
             # Another vendor's lines, prices and shipping in the same order are not this vendor's data.
             subs = subs.filter(vendor_company_reference=vendor.pk)
-        return Response(RoutedSuborderSerializer(subs, many=True).data)
+        data = RoutedSuborderSerializer(subs, many=True).data
+        if hides_vendor_identity(request.user):
+            # The snapshot's lines carry the vendor name and vendor price (TASK-052).
+            for row in data:
+                snapshot = dict(row.get("routing_snapshot") or {})
+                snapshot["order_lines"] = strip_vendor_keys([dict(line) for line in snapshot.get("order_lines") or []])
+                row["routing_snapshot"] = snapshot
+        return Response(data)
 
     @action(detail=True, methods=["get"])
     def lines(self, request, pk=None):
@@ -999,7 +1083,12 @@ class OrderViewSet(BuyerScopedQuerysetMixin, viewsets.ModelViewSet):
                 "msrp_snapshot": msrp_val,
                 "line_total": float(line.line_total),
             })
-            
+
+        if hides_vendor_identity(user):
+            # Buyers never see vendor names or vendor wholesale prices (TASK-052).
+            for row in data:
+                row.pop("vendor_name", None)
+                row.pop("vendor_wholesale_price", None)
         return Response(data)
 
     @action(detail=True, methods=["patch"], url_path="update-shipping")
@@ -2049,7 +2138,7 @@ class VendorOrderExportLogViewSet(CheckAccessMixin, viewsets.ReadOnlyModelViewSe
         log.reexport_count = log.reexport_attempts.count()
         log.save(update_fields=["reexport_count"])
 
-        return Response(VendorOrderExportLogSerializer(log).data, status=201)
+        return Response(VendorOrderExportLogSerializer(log, context={"request": request}).data, status=201)
 
     @action(detail=True, methods=["post"])
     def reexport(self, request, pk=None):
@@ -2316,7 +2405,7 @@ class VendorOrderExportLogViewSet(CheckAccessMixin, viewsets.ReadOnlyModelViewSe
                 correlation_id=reexport_attempt.correlation_id
             )
         
-        return Response(VendorOrderExportLogSerializer(log).data, status=201)
+        return Response(VendorOrderExportLogSerializer(log, context={"request": request}).data, status=201)
 
 
 # ─── URLs ─────────────────────────────────────────────────────────────────────

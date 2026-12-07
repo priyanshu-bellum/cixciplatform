@@ -25,6 +25,7 @@ Serializer: `none` at framework/dynamic (inspect handler).
 | GET | `/api/v1/routing/orders/` | `list` |
 | POST | `/api/v1/routing/orders/` | `create` |
 | POST | `/api/v1/routing/orders/import-shipping/` | `import_shipping` |
+| GET | `/api/v1/routing/orders/filter-options/` | `filter_options` |
 | POST | `/api/v1/routing/orders/manual-export/` | `manual_export` |
 | GET | `/api/v1/routing/orders/{pk}/` | `retrieve` |
 | PUT | `/api/v1/routing/orders/{pk}/` | `update` |

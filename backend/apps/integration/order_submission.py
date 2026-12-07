@@ -65,8 +65,10 @@ def submission(dispatch, vendor_name=''):
         state, message = 'cancelled', 'This order was cancelled with the vendor.'
     elif shipping_correctable(dispatch):
         state = 'action_needed'
-        vendor_message = str((dispatch.response_summary or {}).get('provider_error') or '')[:500]
-        message = (f'{vendor_name or "The vendor"} refused this order'
+        # Buyer-facing text: never the vendor's name (TASK-052), even inside its own message.
+        from apps.routing.buyer_view import scrub_vendor_name
+        vendor_message = scrub_vendor_name(str((dispatch.response_summary or {}).get('provider_error') or '')[:500], vendor_name)
+        message = ('The vendor refused this order'
                    + (f': {vendor_message}' if vendor_message else '.')
                    + ' Correct the shipping address to send it again.')
     else:
@@ -147,7 +149,8 @@ def _notify(dispatch_id):
             from .buyer_webhooks import queue_buyer_event
             queue_buyer_event(order.company_scope_reference, 'order.vendor_rejected', {
                 'order_id': str(order.order_id or order.pk), 'cixci_order_id': str(order.pk),
-                'buyer_order_number': order.buyer_order_number_reference, 'submission': view},
+                'buyer_order_number': order.buyer_order_number_reference,
+                'submission': {key: value for key, value in view.items() if key != 'vendor_name'}},
                 source_id=f'{dispatch.pk}:{dispatch.attempt_count}')
         else:
             admins = User.objects.filter(is_cixci_admin=True, is_active=True).values_list('pk', flat=True)

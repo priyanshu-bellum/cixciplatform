@@ -72,7 +72,8 @@ export default function BuyerWebhooksPanel({ isAdmin }: { isAdmin: boolean }) {
 
   return <Stack spacing={2}>
     <Alert severity="info">
-      A buyer with a webhook receives <b>order.shipment_complete</b> and <b>order.delivery_complete</b> as a signed HTTPS POST when every
+      A buyer with a webhook receives <b>order.vendor_shipped</b> and <b>order.vendor_delivered</b> as soon as each vendor of an order
+      ships or delivers its part, <b>order.shipment_complete</b> and <b>order.delivery_complete</b> as a signed HTTPS POST when every
       vendor of an order has confirmed, instead of polling the API, and <b>order.vendor_rejected</b> when a vendor refuses the
       order's data (the buyer can correct the address with POST /routing/orders/&lt;id&gt;/correct-shipping/). Each request carries
       {' '}<code>CIXCI-Signature: t=&lt;unix time&gt;,v1=&lt;hex&gt;</code>, an HMAC-SHA256 of <code>&lt;t&gt;.&lt;raw body&gt;</code> with the signing secret.

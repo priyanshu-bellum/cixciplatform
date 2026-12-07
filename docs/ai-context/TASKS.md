@@ -1,8 +1,123 @@
 # Persistent tasks
 
-Latest completion: TASK-049 (multi-vendor Shipping Information card); TASK-048 (ZIP/state check at intake; buyer API schema); TASK-047 (buyers see vendor refusals, correct address and resend); TASK-046 (activity tabs scroll; unsent orders logged); TASK-045 (vendor that is its own brand: filter and registry); TASK-044 (client videos: price format, MSRP filter, returns, handoffs); TASK-043 (Vendor Activity log and order trace); TASK-042 (keep supplier error message and request id); TASK-041 (commerce config editor, generic webhook registration); TASK-040 (Balaji commerce profile per Balaji API doc); TASK-039 (commerce profile connection list and webhook URL); TASK-038 (client video: search, counts, device categories, dropdown order, template export); TASK-037 (vendor side of API orders, no placeholder addresses); TASK-036 (API orders: lines, vendor CSV, export); TASK-035 (maintenance mode); TASK-034 (API Activity: admin page of API-key requests); TASK-033 (category rule changes refresh Vendor Audit); TASK-032 (Universal type chips show names, not IDs); TASK-031 (watch bands: series mapping, watch size mapping); TASK-030 (client video fixes: colors, labels, eligible types, supported categories); TASK-029 (Balaji products held by required answers; Vendor Audit/Missing Devices client follow-ups); TASK-028 (BeQuick plan); TASK-027 (Telco key removal).
-Open follow-up: ISSUE-018 (revoke the exposed Telco key on every environment); TASK-014 (provider mappings/images and remote test diagnostics).
+Latest completion: TASK-053 (admin MSRP filter back); TASK-052 (buyers never see vendor names); TASK-051 (per-vendor shipping updates to the buyer); TASK-050 (Orders page search and filters per role); TASK-049 (multi-vendor Shipping Information card); TASK-048 (ZIP/state check at intake; buyer API schema); TASK-047 (buyers see vendor refusals, correct address and resend); TASK-046 (activity tabs scroll; unsent orders logged); TASK-045 (vendor that is its own brand: filter and registry); TASK-044 (client videos: price format, MSRP filter, returns, handoffs); TASK-043 (Vendor Activity log and order trace); TASK-042 (keep supplier error message and request id); TASK-041 (commerce config editor, generic webhook registration); TASK-040 (Balaji commerce profile per Balaji API doc); TASK-039 (commerce profile connection list and webhook URL); TASK-038 (client video: search, counts, device categories, dropdown order, template export); TASK-037 (vendor side of API orders, no placeholder addresses); TASK-036 (API orders: lines, vendor CSV, export); TASK-035 (maintenance mode); TASK-034 (API Activity: admin page of API-key requests); TASK-033 (category rule changes refresh Vendor Audit); TASK-032 (Universal type chips show names, not IDs); TASK-031 (watch bands: series mapping, watch size mapping); TASK-030 (client video fixes: colors, labels, eligible types, supported categories); TASK-029 (Balaji products held by required answers; Vendor Audit/Missing Devices client follow-ups); TASK-028 (BeQuick plan); TASK-027 (Telco key removal).
+Open follow-up: TASK-054 (pending user decisions: vendor name in brand/export/shipping fees, SKU/quantity rules, phone); ISSUE-018 (revoke the exposed Telco key on every environment); TASK-014 (provider mappings/images and remote test diagnostics).
 TASK-002–008 record earlier discoveries. IDs are permanent.
+
+## TASK-054 — Pending user decisions (vendor names, orders)
+
+- Status: pending
+- Date: 2026-12-08. Waiting for user answers; do not implement until decided.
+- Vendor name still reachable by buyers (BR-TEN-003, TASK-052):
+  1. Product `brand` equals the vendor name for vendors that are their own brand
+     (e.g. SaharaCase): hide, replace or keep?
+  2. Buyer catalog export file has required "vendor" and "vendor_name" columns (buyer
+     integrations may depend on the format): remove, send empty, or keep?
+  3. Buyer "Vendor Shipping Fees" tab (/tenant/operating-regions/vendors/) lists vendor
+     names: anonymous labels (Vendor 1, 2), or remove the tab?
+- Orders (TASK-048): SKU/quantity rules: stock check at intake; what a buyer may change
+  after a vendor refusal (remove line, lower/raise quantity, swap SKU); price of a changed
+  line (export-frozen or current).
+- Orders: optional customer phone at intake, sent with email to Balaji.
+
+## TASK-053 — Admin catalog MSRP filter back (MSRP only)
+
+- Status: completed
+- Date: 2026-12-08.
+- User request: bring back the price filter removed in TASK-044 (bd71eb3), in the admin
+  Product Catalog, labelled "MSRP" instead of "MSRP (Wholesale)".
+- Root cause found: the old filter sent the option labels ("Under $25") as msrp_range,
+  which the API ignores, so it never filtered. Now sends the band keys (0-25, 25-50,
+  50-100, 100-200, 200+) the backend expects; admin-only (inside the isCixciAdmin block),
+  All Products tab, URL key all_msrp.
+- Checks: tsc clean; eslint per file = HEAD except useCatalogFilters 16 vs 14 (same
+  per-setter memoization pattern; 16 before TASK-044 too); build passes;
+  test_catalog_pagination msrp tests 2 passed; prod clone: five bands sum to all 2,259
+  products. Not browser-checked.
+
+## TASK-052 — Buyers could see vendor names
+
+- Status: completed
+- Date: 2026-12-08.
+- User decision: a vendor's name must never be shown to a buyer (BR-TEN-003).
+- `routing/buyer_view.py` (hides_vendor_identity, strip_vendor_keys, scrub_vendor_name).
+  Hidden for buyers: order lines/suborder_shipments/vendor_submissions (OrderSerializer),
+  /orders/{id}/lines/ (also vendor_wholesale_price), /orders/{id}/suborders/ snapshot lines
+  (also vendor_unit_price_snapshot), vendor answer message/vendor_message, order.vendor_rejected
+  webhook, order.vendor_shipped/delivered webhook and in-app text, buyer order filters
+  (vendor_company and filter-options vendors are admin-only now), export log
+  (name, recipients, filename, csv_backup, company-name snapshots; context now passed on
+  reexport/audit responses), /fulfillment/buyer-shipments/, export job products_snapshot,
+  /media/buyer-product-images/ (field and vendor-name search/filter), product vendor_name
+  filter ignored for buyers, /tenant/relationships/ vendor_company_name, vendor
+  category/color mappings return nothing to buyers (were cross-tenant).
+- Also found and fixed: buyers received vendor wholesale prices in order lines.
+- UI: OrdersPage labels a buyer's vendors "Shipment N"; Export job dialog Vendor column
+  removed.
+- Open (needs user decision): product `brand` equals the vendor name for own-brand vendors
+  (e.g. SaharaCase); the buyer export file has required "vendor"/"vendor_name" columns;
+  buyer Vendor Shipping Fees tab (regional_api vendors) lists vendor names.
+- Checks: full backend suite 1,180 passed; tests/test_buyer_never_sees_vendor.py 11 passed; 538 related backend tests
+  passed; tsc, eslint (= HEAD), build. Prod clone: buyer order, lines, suborders, list,
+  buyer-shipments, product images, export jobs, mappings carry no vendor name (only brand).
+
+## TASK-051 — Buyer heard about shipping only when every vendor had shipped
+
+- Status: completed
+- Full backend suite (2026-12-08, with TASK-052/053): 1,180 passed.
+- Date: 2026-12-07.
+- User decision (2026-12-07, after the client question): every vendor's shipping update
+  must reach the buyer at once, per vendor, and the buyer API doc must explain it.
+- `fulfillment/vendor_shipment_events.py`: `announce_vendor_shipment(handoff, suborder)`
+  called at the end of `tracking.sync_order_progress` (the one path for vendor API, CSV
+  import, carrier tracking and manual edits). Queues buyer webhook `order.vendor_shipped`
+  or `order.vendor_delivered` (data: order ids, order_status, shipment with that vendor's
+  carrier/tracking/dates and its lines without prices, progress counts) and an in-app
+  notice to the buyer entity's users (`fulfillment.order.vendor_*`, "1 of 2 vendors
+  shipped", link to the order). Dedup key: shipment + kind + carrier + tracking, so a
+  tracking correction is sent again. Runs in a savepoint and never fails the shipment.
+- Complete events, BuyerUpdateReadySignal and order status are unchanged.
+- OrderSerializer `shipment_progress`; Orders list chip "N of M vendors shipped/delivered";
+  Buyer Webhooks panel text; buyer guide sections 3/4/6; schema.yml regenerated.
+- Checks: tests/test_vendor_shipment_events.py 4 passed; 19 order/shipping/webhook test
+  files 169 passed; tsc clean; eslint unchanged (OrdersPage 14); build passes. Not
+  browser-checked; not checked on the prod clone (no shipment there to replay).
+- Note: a handoff going straight to delivered sends only order.vendor_delivered.
+
+## TASK-050 — Orders page had no search or filters
+
+- Status: completed
+- Full backend suite (2026-12-08, with TASK-052/053): 1,180 passed.
+- Date: 2026-12-07.
+- User request: search bar and filters on the Orders page by status and date, designed
+  per role (admin, vendor, buyer).
+- Server-side filters on GET /routing/orders/ (`routing/order_filters.py`), applied on
+  list only, inside the existing scope: `search` (every word must match order ID, buyer
+  order number, PO number, customer first/last name or email, including the corrected
+  address; vendors match only their own suborders; a full order UUID also matches),
+  `status` (comma list, unknown → 400), `placed_from`/`placed_to` (ISO datetime or
+  YYYY-MM-DD whole UTC day; inclusive), `attention` (vendor_refused / vendor_issue / any,
+  same rule as vendor_submissions), `vendor_company`, `buyer_company`. The old
+  DjangoFilter `status` field was replaced (single value still works).
+- Role access: admin all filters; buyer user all except buyer_company; vendor only search,
+  status and dates (attention/vendor_company/buyer_company → 400, since vendors do not see
+  refusal states and have no other vendors in scope).
+- New GET /routing/orders/filter-options/: statuses, whether attention applies, vendors
+  (admin/buyer, from orders in scope) and buyers (admin only).
+- UI: `pages/orders/OrderFilterBar.tsx` + `orderFilters.ts`: search (debounced), status
+  multi-select, Placed presets (today, 7/30/90 days, custom range in the viewer's local
+  days), Vendor answer (admin/buyer), Vendor (when more than one), Buyer (admin, when more
+  than one), count and Clear filters; empty state says no match.
+- Buyer API: schema params + filter-options in BuyerSchemaView, schema.yml regenerated
+  (+109 lines, additions only), buyer guide updated.
+- Checks: tests/test_order_list_filters.py 7 passed, test_order_vendor_submission.py 6
+  passed; tsc clean; OrdersPage eslint 14 = HEAD, new files 0; npm run build passes.
+  Prod-clone (Postgres) local stack: admin/buyer search, status, date, attention, vendor
+  and buyer filters, filter-options and 400 for buyer_company as buyer all correct; no
+  vendor user in the clone owns an order (vendor role covered by tests only). Full backend
+  suite was started and killed by the system for low memory: not run. Not browser-checked.
+- Assumption: date-only values use UTC days (server TIME_ZONE); the UI sends local-day
+  datetimes instead.
 
 ## TASK-049 — Shipping Information card showed only the first vendor of a multi-vendor order
 

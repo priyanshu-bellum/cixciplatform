@@ -62,7 +62,7 @@ export default function AllProductsTab({
   // Reset page on filter changes
   useEffect(() => { setServerPage(1) }, [
     debouncedSearch, filters.filterCategories, filters.filterBrands,
-    filters.filterColors, filters.filterDeviceId,
+    filters.filterColors, filters.filterDeviceId, filters.filterMsrps,
     filters.filterVendor, filters.filterMapPrice, filters.filterWholesalePrice,
   ])
 
@@ -72,15 +72,16 @@ export default function AllProductsTab({
     product_category: filters.filterCategories.length ? filters.filterCategories.join(',') : undefined,
     brand: filters.filterBrands.length ? filters.filterBrands.join(',') : undefined,
     color: filters.filterColors.length ? filters.filterColors.join(',') : undefined,
+    msrp_range: filters.filterMsrps.length ? filters.filterMsrps.join(',') : undefined,
     vendor_company_reference: filters.filterVendor || undefined,
     has_map_price: filters.filterMapPrice === 'has' ? 'true' : filters.filterMapPrice === 'missing' ? 'false' : undefined,
     has_wholesale_price: filters.filterWholesalePrice === 'has' ? 'true' : filters.filterWholesalePrice === 'missing' ? 'false' : undefined,
   }), [debouncedSearch, filters.filterDeviceId, filters.filterCategories, filters.filterBrands,
-    filters.filterColors, filters.filterVendor, filters.filterMapPrice, filters.filterWholesalePrice])
+    filters.filterColors, filters.filterMsrps, filters.filterVendor, filters.filterMapPrice, filters.filterWholesalePrice])
 
   const { data: productsPage, isLoading, isFetching, refetch: refreshProducts } = useQuery<ProductsPageResponse>({
     queryKey: ['products', 'all', debouncedSearch, filters.filterDeviceId,
-      filters.filterCategories, filters.filterBrands, filters.filterColors,
+      filters.filterCategories, filters.filterBrands, filters.filterColors, filters.filterMsrps,
       serverPage, filters.filterVendor, filters.filterMapPrice, filters.filterWholesalePrice],
     queryFn: () => api.get('/catalog/products/', {
       params: { ...productsFilterParams, page: serverPage, page_size: SERVER_PAGE_SIZE },
