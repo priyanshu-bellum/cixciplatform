@@ -60,6 +60,17 @@ type VendorSubmission = {
   can_correct_shipping: boolean
 }
 
+// One vendor's shipment of an order, as returned in suborder_shipments.
+type VendorShipment = {
+  suborder_id: string
+  vendor_name?: string
+  shipping_carrier?: string | null
+  tracking_number?: string | null
+  vendor_order_number?: string | null
+  shipped_date?: string | null
+  delivered_date?: string | null
+}
+
 const SUBMISSION_LABELS: Record<VendorSubmission['state'], string> = {
   sending: 'Sending to vendor', sent: 'Sent to vendor', waiting: 'Waiting for confirmation',
   cancelled: 'Cancelled', action_needed: 'Vendor refused: action needed', issue: 'Not sent yet',
@@ -1366,10 +1377,30 @@ export default function OrdersPage() {
           </Box>
 
           {/* Shipping Information Section (8-Field Buyer Shipping Specification) */}
-          <Box sx={{ mb: 3.5 }}>
+          {(() => {
+            // A multi-vendor order has one shipment per vendor: list each instead of the first vendor's.
+            const vendorShipments: VendorShipment[] = orderDetail?.suborder_shipments || []
+            const multiVendor = vendorShipments.length > 1
+            const perVendor = (value: (item: VendorShipment) => React.ReactNode, fallback: React.ReactNode) => !multiVendor ? fallback : (
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.25 }}>
+                {vendorShipments.map(item => (
+                  <Typography key={item.suborder_id} variant="body2" sx={{ fontSize: 12 }}>
+                    <Box component="span" sx={{ color: 'text.secondary', mr: 0.75 }}>{item.vendor_name || 'Vendor'}:</Box>
+                    {value(item) || '\u2014'}
+                  </Typography>
+                ))}
+              </Box>
+            )
+            return (
+          <Box sx={{ mb: 3.5 }} data-testid="shipping-information">
             <Typography sx={sectionTitleSx}>
               <LocalShippingIcon sx={{ fontSize: 14 }} /> Shipping Information
             </Typography>
+            {multiVendor && (
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
+                This order ships from {vendorShipments.length} vendors; each vendor's shipment is listed separately.
+              </Typography>
+            )}
             <Box sx={detailCardSx}>
               <Box>
                 <Typography sx={detailLabelSx}>1. Buyer Order Number</Typography>
@@ -1385,21 +1416,22 @@ export default function OrdersPage() {
               </Box>
               <Box>
                 <Typography sx={detailLabelSx}>3. Vendor Order</Typography>
-                <Typography sx={{ ...detailValueSx, ...monoSx }}>
+                {perVendor(item => item.vendor_order_number, <Typography sx={{ ...detailValueSx, ...monoSx }}>
                   {orderDetail?.vendor_order || '\u2014'}
-                </Typography>
+                </Typography>)}
               </Box>
               <Box>
                 <Typography sx={detailLabelSx}>4. Shipping Carrier</Typography>
-                <Typography sx={{ ...detailValueSx, fontWeight: 550, color: 'primary.main' }}>
+                {perVendor(item => item.shipping_carrier, <Typography sx={{ ...detailValueSx, fontWeight: 550, color: 'primary.main' }}>
                   {orderDetail?.shipping_carrier || (suborders && suborders[0]?.shipping_carrier) || '\u2014'}
-                </Typography>
+                </Typography>)}
               </Box>
               <Box sx={{ gridColumn: '1 / -1' }}>
                 <Typography sx={detailLabelSx}>5. Shipping Tracking Number</Typography>
-                <Typography sx={{ ...detailValueSx, ...monoSx, fontSize: 13, letterSpacing: '0.5px' }}>
+                {perVendor(item => item.tracking_number && <Box component="span" sx={monoSx}>{item.tracking_number}</Box>,
+                  <Typography sx={{ ...detailValueSx, ...monoSx, fontSize: 13, letterSpacing: '0.5px' }}>
                   {orderDetail?.shipping_tracking_number || (suborders && suborders[0]?.tracking_number) || '\u2014'}
-                </Typography>
+                </Typography>)}
               </Box>
               <Box>
                 <Typography sx={detailLabelSx}>6. Order Status</Typography>
@@ -1409,21 +1441,21 @@ export default function OrdersPage() {
               </Box>
               <Box>
                 <Typography sx={detailLabelSx}>7. Shipped Date</Typography>
-                <Typography sx={detailValueSx}>
+                {perVendor(item => item.shipped_date && formatDate(item.shipped_date), <Typography sx={detailValueSx}>
                   {(orderDetail?.shipped_date || (suborders && suborders[0]?.shipped_date))
                     ? formatDate(orderDetail?.shipped_date || suborders[0]?.shipped_date)
                     : '\u2014'}
-                </Typography>
+                </Typography>)}
               </Box>
               <Box>
                 <Typography sx={detailLabelSx}>8. Delivered Date</Typography>
-                <Typography sx={detailValueSx}>
+                {perVendor(item => item.delivered_date && formatDate(item.delivered_date), <Typography sx={detailValueSx}>
                   {(orderDetail?.delivered_date || (suborders && suborders[0]?.delivered_date))
                     ? formatDate(orderDetail?.delivered_date || suborders[0]?.delivered_date)
                     : '\u2014'}
-                </Typography>
+                </Typography>)}
               </Box>
-              {orderDetail?.shipping_info?.tracking_source && (
+              {!multiVendor && orderDetail?.shipping_info?.tracking_source && (
                 <Box>
                   <Typography sx={detailLabelSx}>Tracking Source</Typography>
                   <Typography sx={{ ...detailValueSx, fontSize: 12, color: 'text.secondary' }}>
@@ -1436,6 +1468,8 @@ export default function OrdersPage() {
               )}
             </Box>
           </Box>
+            )
+          })()}
 
           {/* Suborders & Per-Vendor Shipping Section */}
           <Box sx={{ mb: 0 }}>

@@ -2,6 +2,9 @@
 
 Active task: TASK-019 — in_progress.
 
+TASK-049 (2026-12-07, completed, pushed): order Shipping Information card lists
+every vendor's shipment on multi-vendor orders (frontend only).
+
 TASK-048 (2026-12-06, completed, pushed): ZIP must match the state at order intake
 and correction; buyer API schema updated. SKU/quantity correction awaits user rules.
 

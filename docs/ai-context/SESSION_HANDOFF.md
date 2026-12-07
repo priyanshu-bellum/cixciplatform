@@ -2,6 +2,9 @@
 
 Active task: TASK-019 — in_progress.
 
+TASK-049 (2026-12-07, pushed to main): frontend/src/pages/OrdersPage.tsx only
+(multi-vendor Shipping Information card). Next: frontend rebuild on test/live.
+
 TASK-047/TASK-048 (2026-12-06, pushed to main): backend routing/{accepted_models,models,
 acceptance,api,tasks,shipping_correction}.py, migration routing 0015, integration/
 {order_submission (new),order_dispatch,buyer_webhooks,vendor_activity}.py,

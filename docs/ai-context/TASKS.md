@@ -1,8 +1,26 @@
 # Persistent tasks
 
-Latest completion: TASK-048 (ZIP/state check at intake; buyer API schema); TASK-047 (buyers see vendor refusals, correct address and resend); TASK-046 (activity tabs scroll; unsent orders logged); TASK-045 (vendor that is its own brand: filter and registry); TASK-044 (client videos: price format, MSRP filter, returns, handoffs); TASK-043 (Vendor Activity log and order trace); TASK-042 (keep supplier error message and request id); TASK-041 (commerce config editor, generic webhook registration); TASK-040 (Balaji commerce profile per Balaji API doc); TASK-039 (commerce profile connection list and webhook URL); TASK-038 (client video: search, counts, device categories, dropdown order, template export); TASK-037 (vendor side of API orders, no placeholder addresses); TASK-036 (API orders: lines, vendor CSV, export); TASK-035 (maintenance mode); TASK-034 (API Activity: admin page of API-key requests); TASK-033 (category rule changes refresh Vendor Audit); TASK-032 (Universal type chips show names, not IDs); TASK-031 (watch bands: series mapping, watch size mapping); TASK-030 (client video fixes: colors, labels, eligible types, supported categories); TASK-029 (Balaji products held by required answers; Vendor Audit/Missing Devices client follow-ups); TASK-028 (BeQuick plan); TASK-027 (Telco key removal).
+Latest completion: TASK-049 (multi-vendor Shipping Information card); TASK-048 (ZIP/state check at intake; buyer API schema); TASK-047 (buyers see vendor refusals, correct address and resend); TASK-046 (activity tabs scroll; unsent orders logged); TASK-045 (vendor that is its own brand: filter and registry); TASK-044 (client videos: price format, MSRP filter, returns, handoffs); TASK-043 (Vendor Activity log and order trace); TASK-042 (keep supplier error message and request id); TASK-041 (commerce config editor, generic webhook registration); TASK-040 (Balaji commerce profile per Balaji API doc); TASK-039 (commerce profile connection list and webhook URL); TASK-038 (client video: search, counts, device categories, dropdown order, template export); TASK-037 (vendor side of API orders, no placeholder addresses); TASK-036 (API orders: lines, vendor CSV, export); TASK-035 (maintenance mode); TASK-034 (API Activity: admin page of API-key requests); TASK-033 (category rule changes refresh Vendor Audit); TASK-032 (Universal type chips show names, not IDs); TASK-031 (watch bands: series mapping, watch size mapping); TASK-030 (client video fixes: colors, labels, eligible types, supported categories); TASK-029 (Balaji products held by required answers; Vendor Audit/Missing Devices client follow-ups); TASK-028 (BeQuick plan); TASK-027 (Telco key removal).
 Open follow-up: ISSUE-018 (revoke the exposed Telco key on every environment); TASK-014 (provider mappings/images and remote test diagnostics).
 TASK-002–008 record earlier discoveries. IDs are permanent.
+
+## TASK-049 — Shipping Information card showed only the first vendor of a multi-vendor order
+
+- Status: completed
+- Date: 2026-12-07.
+- Client question: how Shipping Information shows multi-vendor orders. The order detail
+  card (8-field buyer shipping spec) read the first suborder's handoff only, so a
+  multi-vendor order looked like it had one tracking number. User decision: fix the card.
+- OrdersPage: with more than one vendor, Vendor Order, Carrier, Tracking, Shipped and
+  Delivered list each vendor (from suborder_shipments) with its name, plus a note; the
+  per-suborder Tracking Source is hidden there. Single-vendor orders are unchanged. API
+  top-level shipping fields are unchanged (still the first vendor) so buyer integrations
+  keep working; suborder_shipments carries every vendor.
+- Facts given to the client: API/panel show each vendor's shipment as soon as it arrives;
+  the order.shipment_complete / delivery_complete webhooks wait for all vendors.
+  A per-vendor webhook (e.g. order.shipment_partial) is a business decision, not built.
+- Checks: tsc clean; OrdersPage eslint 14 = HEAD; npm run build passes. Not checked in a
+  browser (no multi-vendor order with shipments in the local clone).
 
 ## TASK-048 — ZIP from another state accepted at intake; buyer API schema behind
 

@@ -4,6 +4,12 @@ Historical implementation changes belong in Git history and existing release gui
 they are not reconstructed as newly verified facts here. Add meaningful entries
 chronologically with task, reason, files/features/contracts, verification and risk.
 
+## 2026-12-07 — TASK-049 — Multi-vendor Shipping Information card
+
+- Reason: the order card showed only the first vendor's shipment. It now lists each
+  vendor's order number, carrier, tracking and dates; API fields unchanged.
+- Verification: tsc clean, eslint unchanged, production build passes; no browser check.
+
 ## 2026-12-06 — TASK-048 — ZIP/state check at intake; buyer API schema
 
 - Reason: Balaji refused an accepted order (ZIP 20176 is in VA, not VT). Intake and
