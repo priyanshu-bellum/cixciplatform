@@ -1,8 +1,241 @@
 # Persistent tasks
 
 Latest completion: TASK-053 (admin MSRP filter back); TASK-052 (buyers never see vendor names); TASK-051 (per-vendor shipping updates to the buyer); TASK-050 (Orders page search and filters per role); TASK-049 (multi-vendor Shipping Information card); TASK-048 (ZIP/state check at intake; buyer API schema); TASK-047 (buyers see vendor refusals, correct address and resend); TASK-046 (activity tabs scroll; unsent orders logged); TASK-045 (vendor that is its own brand: filter and registry); TASK-044 (client videos: price format, MSRP filter, returns, handoffs); TASK-043 (Vendor Activity log and order trace); TASK-042 (keep supplier error message and request id); TASK-041 (commerce config editor, generic webhook registration); TASK-040 (Balaji commerce profile per Balaji API doc); TASK-039 (commerce profile connection list and webhook URL); TASK-038 (client video: search, counts, device categories, dropdown order, template export); TASK-037 (vendor side of API orders, no placeholder addresses); TASK-036 (API orders: lines, vendor CSV, export); TASK-035 (maintenance mode); TASK-034 (API Activity: admin page of API-key requests); TASK-033 (category rule changes refresh Vendor Audit); TASK-032 (Universal type chips show names, not IDs); TASK-031 (watch bands: series mapping, watch size mapping); TASK-030 (client video fixes: colors, labels, eligible types, supported categories); TASK-029 (Balaji products held by required answers; Vendor Audit/Missing Devices client follow-ups); TASK-028 (BeQuick plan); TASK-027 (Telco key removal).
-Open follow-up: TASK-054 (pending user decisions: vendor name in brand/export/shipping fees, SKU/quantity rules, phone); ISSUE-018 (revoke the exposed Telco key on every environment); TASK-014 (provider mappings/images and remote test diagnostics).
+Latest: TASK-062 (finance hardening: price audit, null prices, approvals, vendor+SKU, PO facts, issued-only visibility, finance sync); TASK-061 (vendor finance statements API); TASK-060 (invoices and vendor statements from delivered orders); TASK-059 (one price calculation, catalog price by buyer mode); TASK-058 (client reply recorded; invoice lines at Buyer Wholesale; six follow-up questions open); TASK-057 (every vendor image kept; hourly top-up; migration media 0003). Open follow-up: TASK-058 (nine follow-up questions with the CIXCI admin; TASK-056 to TASK-062 pushed to main 2026-12-09); TASK-055 (pricing/invoicing/vendor finance comparison with the client documents: gaps listed, nothing built); TASK-054 (pending user decisions: vendor name in brand/export/shipping fees, SKU/quantity rules, phone); ISSUE-018 (revoke the exposed Telco key on every environment); TASK-014 (provider mappings/images and remote test diagnostics).
 TASK-002–008 record earlier discoveries. IDs are permanent.
+
+## TASK-062 — Finance hardening that needs no client answer
+
+- Status: completed
+- Date: 2026-12-09. User instruction: do whatever other work can be done while the follow-up questions are with the admin.
+  Only defects and gaps found in TASK-055 whose correct behaviour is already stated by the client documents or by existing
+  rules; nothing that waits for an answer.
+- Done:
+  1. Price changes are audited on every path: `Product.save` adds Vendor Wholesale, MSRP, MAP and Sale Price changes to
+     `catalog.product.updated` (old and new value, actor, source). Before, a manual or CSV price edit wrote no audit record.
+  2. A vendor feed row that sends null for a price no longer clears the stored price of an existing product
+     (`catalog_import.py`, `_PRICE_FIELDS`); other fields of the row still apply.
+  3. Approval stays with CIXCI admins: a non-admin cannot create or set a commission agreement or MAP exception as approved,
+     cannot write another vendor's record, and cannot edit or delete an approved one; `approved_at`/`approved_by` are written
+     only by the approve action.
+  4. Vendor + SKU, not SKU alone: MAP exceptions apply to their own vendor's SKU in the buyer visibility filter, export gate
+     and projection service; the return price lookup and the order line MSRP backfill look the SKU up within the vendor.
+  5. Purchase orders: a non-admin cannot change total, pricing snapshot, currency, vendor or PO number after creation, and
+     cannot approve by PATCH without the approval capability; a user with no company (or another company type) sees none.
+  6. Invoicing: buyers and vendors see a document only once issued (not draft/ready/validation states); a reconciliation job
+     belongs to the statement's vendor whoever starts it and only vendor documents accept one; resolving an exception is
+     audited; a user with no company sees no invoice runs.
+  7. Balaji finance sync: each run starts from the last finished run's watermark (it re-read everything every hour); uses
+     the provider's `next_updated_since` when sent; a run stopped by the 20-page limit is `incomplete` with its cursor kept
+     and the next run resumes there (it was reported completed); a lost run is failed as STALE_RUN after its lease (15 min
+     running, 1 h queued) instead of blocking that kind forever; an amount that is not whole cents skips that record and is
+     counted, not truncated or fatal; a list-shaped `data` is read.
+- Not changed, reported: finance sync still runs for any Balaji profile with orders enabled (no own switch); missing currency
+  still defaults to USD; finance records are still overwritten (no version history); a webhook whose handler failed is not
+  reprocessed on redelivery; company API keys are stored unhashed and have no scopes; the "active product price lock" never
+  applies to a vendor editing its own product; buyer Pricing page "My prices" has no data source. Real Balaji finance
+  responses remain unverified (key requested by the client).
+- Checks: tests/test_finance_hardening.py 17 passed; test_map_enforcement.py 6 passed (1 new); two earlier tests updated for
+  the issued-only rule; backend `pytest tests apps` 1,234 passed; makemigrations --check clean (no migration in this task).
+
+## TASK-061 — Vendor Financial API: statements, lines, confirm/dispute
+
+- Status: completed
+- Scope: the read side and responses; the evidence side is not started.
+- Date: 2026-12-09. Client reply Q13: build the routes with the proposed names.
+- Built: `/api/v1/vendor-finance/statements/` list and detail (period, totals, vendor commission, latest response),
+  `{id}/lines/` (suborder, buyer order number, SKU, UPC, quantity, Vendor Wholesale unit price, total, delivered date),
+  `POST {id}/responses/` (confirmed | disputed, note required for a dispute, up to 50 references). Vendor user or vendor
+  company API key, own statements only, only once issued; CIXCI admins read all and cannot answer for a vendor; buyers get
+  403. A response is append-only (`VendorStatementResponse`, migration invoicing 0003), audited, and never changes the
+  statement. New vendor default capability `invoicing.statement.respond`.
+- Choices made here and reported to the user: amounts are decimal text with 4 places plus currency (the client keeps 4
+  decimal places; the document asks for integer minor units for vendor evidence); a statement is visible from status
+  issued onward; read uses the existing invoicing.invoice.list/read capabilities; no separate API key scopes exist.
+- Not built (needs the payload contract approved, the document itself calls it a proposal to be returned by the developer):
+  POST reconciliation-submissions, POST credit-memos, GET reconciliation-submissions/{id}, GET reconciliations/{id},
+  GET reconciliations/{id}/exceptions; the matching engine; CSV parity; Balaji evidence normalization; webhooks. The routes
+  are not listed in the vendor API docs page (schema.yml not regenerated).
+- Checks: tests/test_vendor_finance_api.py 6 passed.
+
+## TASK-060 — Buyer invoices and vendor statements from delivered orders
+
+- Status: completed
+- Date: 2026-12-09. User instruction: build what does not wait for the client follow-ups. Rule BR-INV-003.
+- Before: `create-from-orders` billed every non-cancelled purchase order created in the period (before delivery), one line
+  per product, and a second run duplicated the invoice. No vendor statement generator existed.
+- Now (`invoicing/generation.py`): billable = accepted order lines of suborders whose handoff is delivered/closed with a
+  delivered date inside the period, not already on a non-void document of the same side. Buyer invoice at the line's Buyer
+  Wholesale snapshot; vendor statement at its Vendor Wholesale snapshot, `commission_total` = vendor commission of the
+  snapshots, grand total = subtotal - commission. One invoice line per order line with order, suborder, buyer order number,
+  SKU, UPC, delivered date, real pricing snapshot id and handoff id (migration invoicing 0002). One generation at a time
+  per company (row lock). Mixed currencies or a currency different from the lines are refused. Generation is audited.
+- Orders placed before accepted line evidence (no `mapping_contract_version`) are listed as `eligibility_failed` exceptions
+  and not billed; purchase orders are no longer an invoice source (clone: one such order, status shipped).
+- UI: the generate dialog previews delivered orders for Buyer Invoice or Vendor Statement; invoice lines show order number
+  and delivered date.
+- Limits to tell the client: "Delivered" is the platform's shipment state, which a vendor CSV or vendor API can set without
+  carrier confirmation (the client document says a vendor-asserted delivery alone is not enough: needs the client's rule);
+  fulfillment has no per-line delivered quantity, so a delivered suborder bills all its lines; returns, shipping fees,
+  invoice numbers, payment terms, CSV export, monthly schedule and Eastern cutoff are not built; delivered_date is the
+  calendar date recorded on the shipment.
+- Checks: tests/test_invoice_auto_generation.py 10 passed (rewritten; the purchase-order tests no longer apply); migration
+  dry-run on the PostgreSQL clone inside a rolled-back transaction: media 0003, invoicing 0002/0003 applied cleanly.
+
+## TASK-059 — One Buyer Wholesale calculation; catalog price follows the buyer's Pricing Mode
+
+- Status: completed
+- Date: 2026-12-09. Rule BR-PRC-004.
+- Before: `Decimal("0.14")` / `14.00` in catalog models, catalog API (CSV validation, MAP visibility, export gate), catalog
+  services, pricing services and tenant onboarding; the catalog showed every buyer VWP + 14% of MSRP while exports and orders
+  used the buyer's mode (Kaseory, No Buyer Commission, saw a price it was not charged).
+- Now: `pricing/services.py` holds the rate once and the functions every caller uses; `Product.price_for_buyer(company)`;
+  the catalog serializer gives a buyer its own mode's price (list and detail; JWT and API key); order lines return the
+  order's snapshot price as `buyer_wholesale_price` instead of today's catalog price.
+- Unchanged on purpose: product-level validations and the buyer MAP visibility filter still use the Standard rate (MAP rule
+  is with the client); Custom mode reads the percentage saved on the company (no agreement record yet); the rate is a code
+  constant, not an effective-dated setting an admin can change; onboarding still turns a requested percentage other than
+  the standard into Custom without an approval step.
+- Checks: tests/test_buyer_pricing_modes.py 11 passed; backend `pytest tests apps` 1,216 passed; frontend tsc clean,
+  InvoicingPage eslint 6 = HEAD.
+
+## TASK-058 — Client reply to the 14 questions; invoice lines at Buyer Wholesale
+
+- Status: in_progress
+- Date: 2026-12-08. Source: docs/CIXCI_Client_Questions_Pricing_Invoicing_Vendor_Finance_reply.docx
+  (user file; its one picture is the current Create Shipping Fee dialog).
+- Decided (BR-PRC-003, BR-INV-002): Q1 the three buyers are Standard 14%; Q2 new buyers
+  default to Standard 14%; Q3 keep 4 decimal places; Q5 the client approves agreements,
+  60-day expiry notice to buyer and client; Q6 bulk PO deferred; Q7 invoice shows Buyer
+  Wholesale; Q8 numbers start at 1000, one invoice per child company; Q10 vendor paid once
+  the buyer pays; Q11 QuickBooks after Integration Management; Q12 client will request a
+  Balaji finance:read key; Q13 build the vendor-finance routes with the proposed names;
+  Q14 client will ask Balaji for video links.
+- Done now: Q7. `invoices/create-from-orders` and `preview-from-orders` bill at the order
+  line's Buyer Wholesale snapshot; total = price x quantity; one line per product and
+  price; a line with no Buyer Wholesale price is a missing_pricing_evidence exception
+  (it was billed at MSRP before). Purchase order screens still total at MSRP x quantity
+  (`shared_api.py`, `routing/api.py`, OrdersPage): not asked, not changed.
+- Follow-up questions to send (answers that do not settle the rule):
+  1. Q4 "MAP should be equal to Vendor MSRP": is a product with MAP different from MSRP
+     rejected, or is MSRP used as MAP only when MAP is empty? Clone: 1,462 products
+     MAP = MSRP, 797 without MAP; Balaji feed 1,791 equal, 3 lower.
+  2. Q5: at expiry with no renewal, is ordering blocked or does it continue (at which
+     rate)? Who receives the notice on the CIXCI side (all CIXCI admins or named people)?
+  3. Q3/Q7: is the invoice total rounded to cents, and how (half up)?
+  4. Q8: one number series for all invoice types or separate for vendor statements; is
+     the number given when the invoice is created or when it is issued?
+  5. Q9: do refunded units reduce the buyer's invoice (not billed) or is the buyer billed
+     for them? Is "refund not lower than CIXCI Wholesale" a minimum per unit, and how does
+     the restocking fee fit? May buyers still upload the outcome file / enter refunds?
+  6. Q10: shipping price by product: per product or per category; how is a multi-item or
+     multi-quantity order charged; does it replace or add to the region fee; is the full
+     fee passed to the vendor?
+- Checks: tests/test_invoice_auto_generation.py 9 passed (3 new);
+  test_finance_access_fixes.py 11 passed; backend `pytest tests apps` result recorded in
+  the session report.
+
+## TASK-057 — Keep every vendor image; add the ones that are missing
+
+- Status: completed
+- Date: 2026-12-08. User decision: keep all the vendor's images (BR-INT-007).
+- Root causes (clone: 1,204 listed products, 6,825 feed image URLs, 5,068 stored
+  references): only the first 6 URLs were tried; a product with a primary image was
+  never visited again, so a download that failed or an image added later was lost.
+- Fix: `image_candidates` returns every URL once; `MediaAsset.source_urls` (migration
+  media 0003, additive) records the feed URLs a stored file came from;
+  `urls_to_fetch` gives only the URLs not stored yet; `process_vendor_product_images`
+  adds the missing images without moving the primary image, removing anything, or
+  putting back an image an admin removed. A sync page still downloads only for products
+  without a primary image; the hourly `retry_missing_vendor_images` (200 products per
+  run, 6 h backoff per product) now also tops up products that have one.
+- After deploy: images stored before this change have no recorded URL, so each product
+  is downloaded once more to learn it (about 6,800 downloads from www.balajiwireless.com
+  spread over roughly 6 hourly runs); files already stored are matched by content hash
+  and not duplicated.
+- Not done: no video (the Balaji API sends none; question 14 to the client); images the
+  vendor removes from the feed stay on the product; buyer export snapshots are not
+  refreshed when a product gains images (same as before for first images).
+- Checks: tests/test_vendor_catalog_media.py 18 passed (4 new, 2 rewritten for the new
+  rule); backend `pytest tests apps` 1,195 passed; makemigrations --check clean. Not run
+  against the clone or Balaji: migration media 0003 is not applied anywhere.
+- Client questions (14) written for the user: Claude doc
+  https://claude.ai/artifact/2xJWv8KpMxxziUfjf33TtQ and
+  docs/CIXCI_Client_Questions_Pricing_Invoicing_Vendor_Finance.docx.
+
+## TASK-056 — Finance access fixes found in TASK-055
+
+- Status: completed
+- Date: 2026-12-08. User request: build everything from the three client documents,
+  carefully, without assumptions. This task holds only the fixes that need no business
+  decision; the rest waits for the answers listed in TASK-055.
+- Reproduced first (9 of the 11 new tests fail on 55c146f), then fixed:
+  1. Returns gave buyers the vendor wholesale price: list/detail, returns CSV, the
+     refund-limit message and the return import mismatch message; a buyer could also
+     send or PATCH `vendor_wholesale_price`. Now hidden/ignored for buyer-side callers
+     (`hides_vendor_identity`); the CSV keeps its columns with that cell empty; the
+     panel hides the column for buyers. Vendors and admins unchanged.
+  2. `POST /invoicing/match-results/` accepted any upload job and invoice line. A
+     company now writes only into its own job; the line must belong to the reconciled
+     invoice (admins too).
+  3. Invoices: after draft only `status` can change (state machine); delete only as
+     draft; issuing through `transition` needs `invoicing.invoice.issue` and sets
+     `issued_at`; PATCH cannot issue. Update, delete, issue and status change write
+     audit records (`invoicing.invoice.*`).
+- Files: fulfillment/api.py, invoicing/api.py, tests/test_finance_access_fixes.py,
+  frontend FulfillmentPage.tsx. No migration, no dependency.
+- Checks: tests/test_finance_access_fixes.py 11 passed; backend `pytest tests apps`
+  1,191 passed (bare `pytest` stops at collection on the stray script
+  backend/test_fuzzy_matching.py, which reads the database at import); frontend
+  `tsc -p tsconfig.app.json` clean; FulfillmentPage eslint 82 = HEAD. Not browser-checked;
+  no return exists in the clone to view.
+- Not changed (needs a decision, reported to the user): buyers hold
+  `fulfillment.return.update` by default, so a buyer can import vendor return outcomes
+  and set refund amounts; the refund limit is vendor wholesale x quantity for every role.
+- Clone facts (read-only, 2026-12-08): no invoices, returns, price snapshots, accepted
+  order lines, finance records or commerce profiles in the clone; buyer and vendor users
+  hold no `invoicing.*`/`pricing.*` capability beyond `pricing.buyer_price.list`
+  (seed_capabilities was not applied to them); buyers: Kaseory no_commission 0.00,
+  Telco Cellular / New Retailer / WFA standard with percentage 0.00, Local QA Buyer
+  standard 14.00.
+- Balaji media facts (clone, 1,794 feed rows): no video URL or video field in any row;
+  `image_urls` holds up to 12 JPG/PNG URLs on www.balajiwireless.com; 620 rows have
+  more than 6. Stored images are fewer than the feed for many products (e.g. 7 in the
+  feed, 2 stored). Causes in code: first 6 URLs only; a product with a primary image is
+  never revisited; a slow download (one test URL stalled past 30 s) is dropped. Image
+  numbering has gaps (…-6, …-8; …-7 answers 404), which may be where the site shows a
+  video (not confirmed).
+
+## TASK-055 — Comparison with the client's Pricing, Invoicing and Vendor Invoice API documents
+
+- Status: pending
+- Date: 2026-12-08. Read-only review; no code changed, nothing executed, no Balaji call.
+- Sources (user's untracked files in docs/): CIXCI_Buyer_Vendor_Invoicing_Structure,
+  CIXCI_Pricing_Module_Developer_Review_and_Approved_Decisions_Revised,
+  CIXCI_Vendor_Invoice_API_and_Balaji_Reconciliation.
+- Result (from source code; database configuration and capability grants not checked):
+  - Pricing: `pricing/services.py` calculate_prices_and_commissions is mode-aware and
+    order acceptance snapshots it, but 14% is a literal there and in catalog
+    (`Product.buyer_wholesale_price`, MAP/export checks), so catalog prices ignore the
+    buyer's mode; missing configuration becomes 14%; no buyer agreement, effective
+    dates or versions; no price-change event to buyers; shipping fee snapshot and bulk
+    PO channel are not wired.
+  - Invoicing: only `invoices/create-from-orders` (buyer, from purchase orders by
+    created date, unit price MSRP with total at buyer price, re-run duplicates). No
+    delivery/return eligibility, vendor payable, numbering, terms, export, QuickBooks,
+    audit records.
+  - Vendor finance: Balaji invoices/credit-memos/payments/returns lists are stored as
+    header rows (`integration/finance_sync.py`), never incremental, capped at 20 pages,
+    no invoice detail/PDF/statement; no vendor-facing finance API; no CSV
+    reconciliation or matching engine.
+  - Security findings to fix first: buyers receive vendor wholesale on returns
+    (`fulfillment/api.py` ReturnRequestSerializer `__all__`); vendors can POST
+    `/invoicing/match-results/` for any upload job; issued invoices editable by PATCH.
+- Balaji media: the API doc lists only `image_url`; the feed also sends `image_urls`.
+  `integration/catalog_media.py` accepts JPEG/PNG/WebP only, tries the first 6 URLs and
+  skips products that already have a primary image. No video import exists. What Balaji
+  sends for a product with a video is unverified (Docker was not running).
+- Next: user chooses the order of work; a stored payload of one video SKU is needed.
 
 ## TASK-054 — Pending user decisions (vendor names, orders)
 

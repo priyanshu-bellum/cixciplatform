@@ -267,7 +267,23 @@ class ReturnRequestSerializer(serializers.ModelSerializer):
             pass
         return ""
 
+    def _buyer_side(self):
+        """Buyers never see or set the vendor's wholesale price (TASK-056)."""
+        request = self.context.get("request")
+        from apps.routing.buyer_view import hides_vendor_identity
+        return request is None or hides_vendor_identity(request.user)
+
+    def to_representation(self, instance):
+        ret = super().to_representation(instance)
+        if self._buyer_side():
+            ret.pop("vendor_wholesale_price", None)
+        return ret
+
     def validate(self, attrs):
+        buyer_side = self._buyer_side()
+        if buyer_side:
+            # The price comes from the order (perform_create), never from the buyer.
+            attrs.pop("vendor_wholesale_price", None)
         if self.instance is not None:
             if "ran" in attrs and attrs["ran"] != self.instance.ran:
                 raise serializers.ValidationError({"ran": "Return Authorization Number (RAN) is immutable."})
@@ -278,6 +294,8 @@ class ReturnRequestSerializer(serializers.ModelSerializer):
                 if new_refund is not None:
                     allowed = self.instance.allowed_refund_amount
                     if allowed is not None and new_refund > allowed:
+                        if buyer_side:
+                            raise serializers.ValidationError({"return_refunded_amount": "Refund amount exceeds the maximum allowed for this return."})
                         raise serializers.ValidationError({"return_refunded_amount": f"Refund amount {new_refund} exceeds maximum allowed {allowed} (vendor wholesale × quantity)."})
                     elif allowed is None:
                         raise serializers.ValidationError({"return_refunded_amount": "Cannot apply refund without an approved allowed refund amount threshold."})
@@ -1193,6 +1211,10 @@ class ReturnRequestViewSet(CheckAccessMixin, viewsets.ModelViewSet):
         response = HttpResponse(content_type='text/csv')
         response['Content-Disposition'] = 'attachment; filename="export_returns.csv"'
 
+        # Same columns for every role; a buyer's file leaves the vendor price empty.
+        from apps.routing.buyer_view import hides_vendor_identity
+        hide_vendor_price = hides_vendor_identity(user)
+
         writer = csv.writer(response)
         writer.writerow([
             "Buyer", "suborder", "RAN", "Reason", "Return Initiation Date",
@@ -1208,7 +1230,9 @@ class ReturnRequestViewSet(CheckAccessMixin, viewsets.ModelViewSet):
             received_date = req.return_received_date.strftime("%Y-%m-%d") if req.return_received_date else ""
             
             price_ref = ""
-            if req.vendor_wholesale_price is not None:
+            if hide_vendor_price:
+                pass
+            elif req.vendor_wholesale_price is not None:
                 price_ref = str(req.vendor_wholesale_price)
             elif req.pricing_snapshot_reference is not None:
                 price_ref = str(req.pricing_snapshot_reference)
@@ -1268,7 +1292,8 @@ class ReturnRequestViewSet(CheckAccessMixin, viewsets.ModelViewSet):
             from apps.catalog.models import Product
             target_sku = serializer.validated_data.get("sku")
             line_item = None
-            prod = Product.objects.filter(sku=target_sku).first() if target_sku else None
+            # The returned SKU is looked up among the suborder's own vendor's products.
+            prod = Product.objects.filter(sku=target_sku, vendor_company_reference=suborder.vendor_company_reference).first() if target_sku else None
             if suborder.order.mapping_contract_version:
                 # Accepted orders keep the vendor's own price; the purchase order line holds the buyer price.
                 accepted = suborder.accepted_lines.all()
@@ -1545,9 +1570,14 @@ class ReturnRequestViewSet(CheckAccessMixin, viewsets.ModelViewSet):
                             if has_price
                             else (str(return_req.pricing_snapshot_reference) if has_snapshot else "(none)")
                         )
-                        row_errors.append(
-                            f"mismatch: Price Reference '{price_ref_val}' does not match original '{expected}'"
-                        )
+                        from apps.routing.buyer_view import hides_vendor_identity
+                        if hides_vendor_identity(request.user):
+                            # Never echo the vendor's wholesale price to a buyer.
+                            row_errors.append(f"mismatch: Price Reference '{price_ref_val}' does not match the original")
+                        else:
+                            row_errors.append(
+                                f"mismatch: Price Reference '{price_ref_val}' does not match original '{expected}'"
+                            )
                         row_status = "rejected"
 
                 sku_val = get_val(row, "sku")

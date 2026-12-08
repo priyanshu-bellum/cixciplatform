@@ -16,6 +16,40 @@ FINANCE_ENDPOINTS = {
 }
 
 MAX_PAGES = 20
+# A run that has not finished within this time is taken to be lost (worker stopped,
+# task never published) and no longer blocks the next sync of its kind.
+RUNNING_LEASE = timedelta(minutes=15)
+QUEUED_LEASE = timedelta(hours=1)
+ACTIVE = ['queued', 'running', 'retrying']
+
+
+def _release_stale_run(profile, run_kind):
+    """Fail an active run that can no longer be making progress."""
+    now = timezone.now()
+    for run in VendorCommercePollRun.objects.filter(profile=profile, kind=run_kind, status__in=ACTIVE):
+        if run.status == 'running':
+            stale = run.lease_expires_at is None or run.lease_expires_at < now
+        elif run.status == 'retrying':
+            stale = run.next_retry_at is not None and run.next_retry_at + QUEUED_LEASE < now
+        else:
+            stale = run.created_at + QUEUED_LEASE < now
+        if stale:
+            run.status, run.error_code, run.completed_at = 'failed', 'STALE_RUN', now
+            run.save(update_fields=['status', 'error_code', 'completed_at'])
+
+
+def _resume_point(profile, run_kind):
+    """(watermark, cursor) the next run starts from.
+
+    The watermark is the one the last finished run ended with, so a sync asks only for
+    what changed since. A run stopped by the page limit left its watermark untouched
+    and its cursor saved; the next run continues from that cursor.
+    """
+    last = (VendorCommercePollRun.objects.filter(profile=profile, kind=run_kind, status__in=['completed', 'incomplete'])
+            .order_by('-completed_at').first())
+    if last is None:
+        return '', None
+    return last.watermark or '', (last.cursor if last.status == 'incomplete' else None)
 
 
 def request_finance_sync(profile_id, *, kind='invoice', actor=None):
@@ -26,13 +60,17 @@ def request_finance_sync(profile_id, *, kind='invoice', actor=None):
         return None
     if kind not in FINANCE_ENDPOINTS:
         return None
+    _release_stale_run(profile, f'finance_{kind}')
+    watermark, cursor = _resume_point(profile, f'finance_{kind}')
     run, created = VendorCommercePollRun.objects.get_or_create(
         profile=profile, kind=f'finance_{kind}',
-        status__in=['queued', 'running', 'retrying'],
+        status__in=ACTIVE,
         defaults={
             'config_version': profile.config_version,
             'config_snapshot': profile.config,
             'status': 'queued',
+            'watermark': watermark,
+            'cursor': cursor,
         },
     )
     if created:
@@ -62,7 +100,8 @@ def process_finance_poll(run_id):
 
     run.status = 'running'
     run.attempt_count += 1
-    run.save(update_fields=['status', 'attempt_count'])
+    run.lease_expires_at = timezone.now() + RUNNING_LEASE
+    run.save(update_fields=['status', 'attempt_count', 'lease_expires_at'])
 
     try:
         _reserve_request(profile.connection, catalog_rows=False)
@@ -72,10 +111,13 @@ def process_finance_poll(run_id):
             params['updated_since'] = run.watermark
 
         total_processed = 0
+        unreadable = 0
         pages = 0
         latest_updated = run.watermark or ''
+        provider_watermark = ''
+        more_pages = False
 
-        while pages < MAX_PAGES:
+        while True:
             if run.cursor:
                 params['cursor'] = run.cursor.get('next', '')
             from .vendor_activity import vendor_activity
@@ -86,37 +128,56 @@ def process_finance_poll(run_id):
             if not isinstance(response, dict):
                 break
 
-            items = response.get('data', {}).get(f'{kind}s', response.get('data', []))
+            data = response.get('data')
+            items = data.get(f'{kind}s', []) if isinstance(data, dict) else data
             if not isinstance(items, list):
                 items = []
 
             for item in items:
                 if not isinstance(item, dict):
                     continue
-                if kind == 'return':
-                    _upsert_return(item, profile)
-                else:
-                    _upsert_finance(item, kind, profile)
+                try:
+                    if kind == 'return':
+                        _upsert_return(item, profile)
+                    else:
+                        _upsert_finance(item, kind, profile)
+                except (ValueError, TypeError):
+                    # One record with an amount we cannot read does not stop the others.
+                    unreadable += 1
+                    continue
                 total_processed += 1
                 item_updated = str(item.get('updated_at', ''))
                 if item_updated > latest_updated:
                     latest_updated = item_updated
 
-            next_cursor = response.get('data', {}).get('next_cursor', '')
+            pages += 1
+            if isinstance(data, dict) and data.get('next_updated_since'):
+                provider_watermark = str(data['next_updated_since'])
+            next_cursor = data.get('next_cursor', '') if isinstance(data, dict) else ''
             if not next_cursor:
                 break
             run.cursor = {'next': next_cursor}
             params['cursor'] = next_cursor
-            pages += 1
+            if pages >= MAX_PAGES:
+                more_pages = True
+                break
 
-        run.status = 'completed'
         run.processed_count = total_processed
-        run.watermark = latest_updated
+        run.review_count = unreadable
         run.completed_at = timezone.now()
-        run.cursor = None
+        if more_pages:
+            # Not everything was read: keep the cursor and the old watermark so the next
+            # run continues here instead of reporting a complete sync.
+            run.status = 'incomplete'
+            run.error_code = 'PAGE_LIMIT_REACHED'
+        else:
+            run.status = 'completed'
+            # The provider's own next watermark when it sends one, else the newest record seen.
+            run.watermark = (provider_watermark or latest_updated)[:100]
+            run.cursor = None
         run.save()
-        audit(f'finance_sync_{kind}_done', profile.connection, profile.updated_by,
-              profile_id=str(profile.pk), processed=total_processed)
+        audit(f'finance_sync_{kind}_done' if not more_pages else f'finance_sync_{kind}_incomplete', profile.connection,
+              profile.updated_by, profile_id=str(profile.pk), processed=total_processed, unreadable=unreadable)
 
     except CatalogTransportError as exc:
         temporary = exc.status == 429 or (exc.status and exc.status >= 500)
@@ -142,6 +203,22 @@ def process_finance_poll(run_id):
         run.save()
 
 
+def whole_cents(value):
+    """An amount in whole cents. Raises ValueError for anything that is not a whole number."""
+    from decimal import Decimal, InvalidOperation
+    if value in (None, ''):
+        return 0
+    if isinstance(value, bool):
+        raise ValueError('amount is not a number')
+    try:
+        amount = Decimal(str(value))
+    except InvalidOperation:
+        raise ValueError('amount is not a number') from None
+    if not amount.is_finite() or amount != amount.to_integral_value():
+        raise ValueError('amount is not whole cents')
+    return int(amount)
+
+
 def _upsert_finance(item, kind, profile):
     external_id = str(item.get('id', ''))
     if not external_id:
@@ -150,8 +227,8 @@ def _upsert_finance(item, kind, profile):
         'vendor_company': profile.vendor_company,
         'external_number': str(item.get('invoice_number') or item.get('number', ''))[:200],
         'status': str(item.get('status', ''))[:50],
-        'total_cents': int(item.get('total_cents', 0) or 0),
-        'amount_due_cents': int(item.get('amount_due_cents') or item.get('amount_remaining_cents') or 0),
+        'total_cents': whole_cents(item.get('total_cents')),
+        'amount_due_cents': whole_cents(item.get('amount_due_cents') or item.get('amount_remaining_cents')),
         'currency': str(item.get('currency', 'USD'))[:3],
         'po_number': str(item.get('po_number', ''))[:150],
         'pdf_url': str(item.get('pdf_url', ''))[:1000],
@@ -190,7 +267,7 @@ def _upsert_return(item, profile):
         'status': str(item.get('status', ''))[:50],
         'source_order_number': str(source_order.get('order_number', ''))[:200],
         'po_number': str(source_order.get('po_number', '') or item.get('po_number', ''))[:150],
-        'total_cents': int(item.get('total_cents', 0) or 0),
+        'total_cents': whole_cents(item.get('total_cents')),
         'currency': str(item.get('currency', 'USD'))[:3],
         'credit_memo_id': str(credit_memo.get('id', ''))[:200],
         'raw_data': item,

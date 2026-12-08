@@ -4,6 +4,66 @@ Historical implementation changes belong in Git history and existing release gui
 they are not reconstructed as newly verified facts here. Add meaningful entries
 chronologically with task, reason, files/features/contracts, verification and risk.
 
+## 2026-12-09 — TASK-062 — Finance hardening
+
+- Reason: defects from the TASK-055 review that need no client decision. Contract changes: buyers/vendors no longer receive
+  invoices in draft, ready or validation states; non-admin PATCH of purchase order facts is refused; a non-admin cannot set
+  agreement/MAP exception status; `POST invoices/{id}/reconciliation/` is refused for buyer invoices; finance poll runs can
+  end `incomplete`. Files: catalog/{models,api,services}.py, integration/{catalog_import,finance_sync}.py, pricing/api.py,
+  shared_api.py, invoicing/api.py, fulfillment/api.py, routing/api.py, tests/test_finance_hardening.py,
+  tests/test_map_enforcement.py. No migration.
+
+## 2026-12-09 — TASK-061 — Vendor Financial API: statements and responses
+
+- Reason: client approved the proposed route names (reply Q13). New `/api/v1/vendor-finance/statements/` (list, detail,
+  lines, responses) for vendor users and vendor company API keys; `VendorStatementResponse` (migration invoicing 0003);
+  vendor default capability `invoicing.statement.respond`. Evidence submission, credit memos and reconciliation routes are
+  not built. Files: invoicing/vendor_finance.py (new), models.py, config/urls.py, tenant/services.py,
+  tests/test_vendor_finance_api.py.
+
+## 2026-12-09 — TASK-060 — Invoices and vendor statements from delivered orders
+
+- Reason: BR-INV-003. `create-from-orders` billed purchase orders by creation date (before delivery) and duplicated on a
+  re-run. Now delivered accepted order lines, once per side; also generates vendor statements. Contract change:
+  `create-from-orders`/`preview-from-orders` are CIXCI-admin only, accept invoice_type buyer_invoice or vendor_statement,
+  and no longer read purchase orders. Files: invoicing/generation.py (new), api.py, models.py, migration invoicing 0002
+  (InvoiceLine order/suborder/SKU/delivered date), frontend InvoicingPage.tsx, tests/test_invoice_auto_generation.py.
+
+## 2026-12-09 — TASK-059 — One Buyer Wholesale calculation; catalog price by buyer mode
+
+- Reason: BR-PRC-004. The 14% rate was written in nine places and the catalog ignored the buyer's Pricing Mode. Contract
+  change: a buyer's catalog `buyer_wholesale_price` is its own mode's price; order lines' `buyer_wholesale_price` is the
+  order snapshot. Files: pricing/services.py, catalog/{models,api,services}.py, tenant/views.py, routing/api.py,
+  tests/test_buyer_pricing_modes.py. No migration.
+
+## 2026-12-08 — TASK-058 — Client reply; invoice lines at Buyer Wholesale
+
+- Reason: client answers to the 14 questions (BR-PRC-003, BR-INV-002). Invoice lines from
+  orders showed MSRP as unit price; now Buyer Wholesale, total = price x quantity.
+- Files: invoicing/api.py (create-from-orders, preview-from-orders),
+  tests/test_invoice_auto_generation.py. Feature INV-001. No migration.
+- Verification: see TASK-058.
+
+## 2026-12-08 — TASK-057 — Keep every vendor image
+
+- Reason: user decision BR-INT-007 after the clone showed products holding fewer images
+  than their Balaji feed row (first six only, no revisit once a primary image existed).
+- Files: integration/catalog_media.py, catalog_sync.py, media/models.py, migration
+  media 0003 (additive `source_urls`), tests/test_vendor_catalog_media.py. Feature INT-001.
+- Verification and deploy notes: see TASK-057.
+
+## 2026-12-08 — TASK-056 — Finance access fixes
+
+- Reason: review against the client's pricing/invoicing documents (TASK-055) found
+  buyers receiving the vendor wholesale price on returns, match results writable into
+  another company's reconciliation job, and issued invoices editable.
+- Files: fulfillment/api.py, invoicing/api.py, tests/test_finance_access_fixes.py,
+  frontend FulfillmentPage.tsx. Features FUL-001/INV-001; BR-TEN-003, BR-INV-001.
+- Contract: buyer responses of `/fulfillment/return-requests/` no longer contain
+  `vendor_wholesale_price`; invoice PATCH after draft accepts only `status`; issuing by
+  `transition` requires `invoicing.invoice.issue`.
+- Verification and risk: see TASK-056.
+
 ## 2026-12-08 — TASK-053 — Admin MSRP filter
 
 - Reason: user asked for the removed price filter back, as "MSRP", in the admin catalog;

@@ -360,12 +360,12 @@ feature_name: Invoice generation, transitions and reconciliation records
 status: implemented
 description: Runs/periods, manual/from-order invoices, adjustments, exceptions and match records; no claim of complete payment settlement.
 frontend_files: ["frontend/src/pages/InvoicingPage.tsx"]
-backend_files: ["backend/apps/invoicing/api.py", "backend/apps/invoicing/models.py"]
+backend_files: ["backend/apps/invoicing/api.py", "backend/apps/invoicing/models.py", "backend/apps/invoicing/generation.py", "backend/apps/invoicing/vendor_finance.py"]
 database_entities: ["invoicing.InvoiceRun", "invoicing.InvoicePeriod", "invoicing.Invoice", "invoicing.InvoiceLine", "invoicing.InvoiceAdjustment", "invoicing.VendorReconciliationMatchResult"]
-api_endpoints: ["GET /api/v1/invoicing/invoices/", "POST /api/v1/invoicing/invoices/create-from-orders/"]
+api_endpoints: ["GET /api/v1/invoicing/invoices/", "POST /api/v1/invoicing/invoices/create-from-orders/", "GET /api/v1/vendor-finance/statements/"]
 dependencies: ["PRO-001", "FUL-001", "RET-001", "PRC-001", "AUD-001"]
-business_rules: ["BR-INV-001", "BR-PRC-001"]
-related_tests: ["backend/tests/test_invoice_auto_generation.py", "backend/tests/test_models_immutable.py"]
+business_rules: ["BR-INV-001", "BR-INV-002", "BR-INV-003", "BR-PRC-001"]
+related_tests: ["backend/tests/test_invoice_auto_generation.py", "backend/tests/test_vendor_finance_api.py", "backend/tests/test_finance_access_fixes.py", "backend/tests/test_models_immutable.py"]
 known_issues: []
 ```
 

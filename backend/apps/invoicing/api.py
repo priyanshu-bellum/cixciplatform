@@ -61,6 +61,10 @@ INVOICE_TRANSITIONS: dict[str, set[str]] = {
 }
 
 
+NOT_ISSUED_STATUSES = ("draft", "pending_validation", "validation_failed", "ready")
+VENDOR_DOCUMENT_TYPES = ("vendor_statement", "vendor_payable_package")
+
+
 # ─── Serializers ──────────────────────────────────────────────────────────────
 
 class InvoiceRunSerializer(serializers.ModelSerializer):
@@ -152,6 +156,8 @@ class InvoiceLineSerializer(serializers.ModelSerializer):
             "id", "invoice", "idempotency_key",
             "source_module", "source_order_line_reference",
             "source_product_reference", "source_pricing_snapshot_reference",
+            "source_fulfillment_evidence_reference", "source_order_reference", "source_suborder_reference",
+            "buyer_order_number", "sku", "upc", "delivered_date",
             "unit_price_snapshot", "quantity", "line_total", "currency",
             "line_description", "created_at",
         ]
@@ -211,8 +217,47 @@ class ReconciliationMatchResultSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ["id", "created_at"]
 
+    def validate(self, attrs):
+        job = attrs.get("upload_job") or getattr(self.instance, "upload_job", None)
+        line = attrs.get("invoice_line") if "invoice_line" in attrs else getattr(self.instance, "invoice_line", None)
+        request = self.context.get("request")
+        if job is not None and not _is_cixci_admin(getattr(request, "user", None)):
+            # A company writes only into its own reconciliation job.
+            if _user_company_id(getattr(request, "user", None)) != job.vendor_company_reference:
+                raise serializers.ValidationError({"upload_job": "Reconciliation job not found."})
+        if job is not None and line is not None and line.invoice_id != job.invoice_id:
+            raise serializers.ValidationError({"invoice_line": "This line does not belong to the invoice being reconciled."})
+        return super().validate(attrs)
+
 
 # ─── Helpers ─────────────────────────────────────────────────────────────────
+
+def _is_cixci_admin(user) -> bool:
+    return bool(user is not None and (getattr(user, "is_cixci_admin", False) or (
+        getattr(user, "company", None) and user.company.company_type == "cixci_internal"
+    )))
+
+
+def _user_company_id(user):
+    entity = getattr(user, "entity", None)
+    return getattr(entity, "company_id", None)
+
+
+def _audit_invoice(request, invoice, event_code, description):
+    """Logs & Audit record for an invoice action (who, what, which tenant)."""
+    from apps.audit.models import AuditRecord
+    AuditRecord.objects.create(
+        event_code=event_code,
+        event_description=description,
+        status="success",
+        actor_reference=request.user.id,
+        company_scope_reference=invoice.company_scope_reference,
+        source_module="invoicing",
+        source_record_type="Invoice",
+        source_record_id=invoice.id,
+    )
+
+
 
 def _validate_status_transition(current: str, new: str, transitions: dict) -> str | None:
     """Return error message if transition is invalid, else None."""
@@ -250,7 +295,7 @@ class InvoiceRunViewSet(CheckAccessMixin, viewsets.ModelViewSet):
             return qs
         if hasattr(user, "entity") and user.entity and user.entity.company:
             return qs.filter(company_scope_reference=user.entity.company.id)
-        return qs
+        return qs.none()
 
     def perform_update(self, serializer):
         """Enforce state machine transitions for InvoiceRun status changes."""
@@ -322,6 +367,8 @@ class InvoiceViewSet(CheckAccessMixin, viewsets.ModelViewSet):
                 "commission_report",
                 "adjustment_report",
             ]
+            # A counterparty sees a document once CIXCI has issued it, not while it is prepared.
+            qs = qs.exclude(status__in=NOT_ISSUED_STATUSES)
             if company.company_type == "vendor":
                 return qs.filter(
                     Q(counterparty_reference=cid)
@@ -338,15 +385,47 @@ class InvoiceViewSet(CheckAccessMixin, viewsets.ModelViewSet):
         return InvoiceDetailSerializer if self.action == "retrieve" else InvoiceListSerializer
 
     def perform_update(self, serializer):
-        """Enforce state machine transitions for Invoice status changes."""
+        """Enforce state machine transitions for Invoice status changes.
+
+        Only a draft can be edited. After that the invoice is financial evidence:
+        the status may move through the state machine, nothing else changes
+        (corrections are adjustments).
+        """
+        from rest_framework.exceptions import ValidationError
         instance = self.get_object()
+        if instance.status != InvoiceStatus.DRAFT:
+            changed = sorted(
+                field for field, value in serializer.validated_data.items()
+                if field != "status" and getattr(instance, field) != value
+            )
+            if changed:
+                raise ValidationError({
+                    field: "This invoice is no longer a draft and cannot be edited. Create an adjustment instead."
+                    for field in changed
+                })
         new_status = serializer.validated_data.get("status")
         if new_status and new_status != instance.status:
             error = _validate_status_transition(instance.status, new_status, INVOICE_TRANSITIONS)
             if error:
-                from rest_framework.exceptions import ValidationError
                 raise ValidationError({"status": error})
-        serializer.save()
+            if new_status == InvoiceStatus.ISSUED:
+                # Issuing has its own capability and timestamp; see the issue action.
+                raise ValidationError({"status": "Use the issue action to issue an invoice."})
+        old_status = instance.status
+        invoice = serializer.save()
+        _audit_invoice(
+            self.request, invoice, "invoicing.invoice.updated",
+            f"Invoice {invoice.id} updated; fields: {', '.join(sorted(serializer.validated_data)) or 'none'}; "
+            f"status {old_status} -> {invoice.status}.",
+        )
+
+    def perform_destroy(self, instance):
+        from rest_framework.exceptions import ValidationError
+        if instance.status != InvoiceStatus.DRAFT:
+            raise ValidationError({"detail": "Only a draft invoice can be deleted. Void it instead."})
+        with transaction.atomic():
+            _audit_invoice(self.request, instance, "invoicing.invoice.deleted", f"Draft invoice {instance.id} deleted.")
+            instance.delete()
 
     @action(detail=True, methods=["get"])
     def lines(self, request, pk=None):
@@ -386,21 +465,13 @@ class InvoiceViewSet(CheckAccessMixin, viewsets.ModelViewSet):
         if not result.granted:
             return Response({"error": result.reason}, status=403)
 
-        company_id = None
-        if hasattr(request.user, "entity") and request.user.entity:
-            company_id = getattr(request.user.entity, "company_id", None)
-        if not company_id:
-            logger.warning(
-                "reconciliation upload: user %s has no company association", request.user.id
-            )
-            return Response(
-                {"error": "Your account is not associated with a company. Cannot create reconciliation job."},
-                status=400,
-            )
-
+        if invoice.invoice_type not in VENDOR_DOCUMENT_TYPES:
+            return Response({"error": "Reconciliation applies to vendor statements and payable packages."}, status=400)
+        # The job belongs to the vendor the document is for, whoever starts it (the
+        # vendor itself or a CIXCI admin), so that vendor can read its results.
         job = VendorReconciliationUploadJob.objects.create(
             invoice=invoice,
-            vendor_company_reference=company_id,
+            vendor_company_reference=invoice.counterparty_reference,
             uploaded_by=request.user.id,
         )
         return Response(ReconciliationUploadJobSerializer(job).data, status=201)
@@ -419,6 +490,7 @@ class InvoiceViewSet(CheckAccessMixin, viewsets.ModelViewSet):
         invoice.status = "issued"
         invoice.issued_at = timezone.now()
         invoice.save(update_fields=["status", "issued_at", "updated_at"])
+        _audit_invoice(request, invoice, "invoicing.invoice.issued", f"Invoice {invoice.id} issued.")
         return Response(InvoiceDetailSerializer(invoice).data)
 
     @action(detail=True, methods=["post"], url_path="transition")
@@ -434,8 +506,22 @@ class InvoiceViewSet(CheckAccessMixin, viewsets.ModelViewSet):
         error = _validate_status_transition(invoice.status, new_status, INVOICE_TRANSITIONS)
         if error:
             return Response({"error": error}, status=400)
+        update_fields = ["status", "updated_at"]
+        if new_status == InvoiceStatus.ISSUED:
+            # Same rule as the issue action: its own capability and the issue time.
+            result = check_access(request.user, "invoicing.invoice.issue")
+            if not result.granted:
+                return Response({"error": result.reason}, status=403)
+            from django.utils import timezone
+            invoice.issued_at = timezone.now()
+            update_fields.append("issued_at")
+        old_status = invoice.status
         invoice.status = new_status
-        invoice.save(update_fields=["status", "updated_at"])
+        invoice.save(update_fields=update_fields)
+        _audit_invoice(
+            request, invoice, "invoicing.invoice.status_changed",
+            f"Invoice {invoice.id} status {old_status} -> {new_status}.",
+        )
         return Response(InvoiceDetailSerializer(invoice).data)
 
     @action(detail=False, methods=["post"], url_path="create-manual")
@@ -572,275 +658,114 @@ class InvoiceViewSet(CheckAccessMixin, viewsets.ModelViewSet):
             logger.exception("Manual invoice creation failed: %s", exc)
             return Response({"error": str(exc)}, status=400)
 
-    @action(detail=False, methods=["post"], url_path="create-from-orders")
-    def create_from_orders(self, request):
-        """
-        Auto-generate invoice from PurchaseOrders in a date range for a buyer.
-        CIXCI Admin only.
-        Payload: { invoice_type, counterparty_reference, period_start, period_end, currency }
-        Lines are aggregated by product. Zero-price lines create exception records.
-        """
-        result = check_access(request.user, "invoicing.invoice.create")
-        if not result.granted:
-            return Response({"error": result.reason}, status=403)
+    @staticmethod
+    def _order_document_request(data, counterparty_key):
+        """Validated (side, counterparty id, period start, period end) or an error Response."""
+        from datetime import date
+        from . import generation
 
-        data = request.data
         errors = {}
-        for field in ("invoice_type", "counterparty_reference", "period_start", "period_end"):
+        for field in ("invoice_type", counterparty_key, "period_start", "period_end"):
             if not data.get(field):
                 errors[field] = "This field is required."
         if errors:
-            return Response({"errors": errors}, status=400)
-
-        from datetime import datetime, date
-        from apps.procurement.models import PurchaseOrder, PurchaseOrderLine, POStatus
-        from apps.catalog.models import Product
-
-        buyer_id = data["counterparty_reference"]
+            return None, Response({"errors": errors}, status=400)
+        side = {"buyer_invoice": generation.BUYER, "vendor_statement": generation.VENDOR}.get(str(data["invoice_type"]))
+        if side is None:
+            return None, Response({"errors": {"invoice_type":
+                "Only a Buyer Invoice or a Vendor Statement can be generated from delivered orders."}}, status=400)
+        try:
+            counterparty = uuid.UUID(str(data[counterparty_key]))
+        except ValueError:
+            return None, Response({"errors": {counterparty_key: "Invalid company id."}}, status=400)
         try:
             period_start = date.fromisoformat(str(data["period_start"]))
             period_end = date.fromisoformat(str(data["period_end"]))
         except ValueError:
-            return Response({"errors": {"period": "Invalid date format. Use YYYY-MM-DD."}}, status=400)
-
+            return None, Response({"errors": {"period": "Invalid date format. Use YYYY-MM-DD."}}, status=400)
         if period_end < period_start:
-            return Response({"errors": {"period": "Period end must be on or after period start."}}, status=400)
+            return None, Response({"errors": {"period": "Period end must be on or after period start."}}, status=400)
+        return (side, counterparty, period_start, period_end), None
 
-        currency = data.get("currency", "USD")
-
-        EXCLUDED_STATUSES = [POStatus.DRAFT, POStatus.CANCELLED, POStatus.REJECTED]
-
-        pos = PurchaseOrder.objects.filter(
-            company_scope_reference=buyer_id,
-            created_at__date__gte=period_start,
-            created_at__date__lte=period_end,
-        ).exclude(status__in=EXCLUDED_STATUSES).order_by("created_at")
-
-        if not pos.exists():
-            return Response(
-                {"error": "No billable orders found for this buyer in the specified period."},
-                status=400,
-            )
-
-        # Aggregate lines by product
-        product_agg = {}
-        exceptions = []
-
-        for po in pos:
-            po_lines = PurchaseOrderLine.objects.filter(purchase_order=po)
-            for pol in po_lines:
-                # Zero-price: both wholesale and MSRP are zero/missing
-                _prod_for_zero = Product.objects.filter(id=pol.product_reference).first()
-                _effective_msrp = pol.msrp_snapshot if pol.msrp_snapshot else (_prod_for_zero.msrp if _prod_for_zero and _prod_for_zero.msrp else None)
-                if (pol.unit_price_snapshot == 0 or pol.unit_price_snapshot is None) and (_effective_msrp is None or _effective_msrp == 0):
-                    exceptions.append({
-                        "source_line_id": str(pol.id),
-                        "reason": "missing_pricing_evidence",
-                        "description": (
-                            f"Order line {pol.id} for product {pol.product_reference} "
-                            f"has zero unit price — no pricing snapshot evidence."
-                        ),
-                    })
-                    continue
-
-                prod_ref = str(pol.product_reference)
-                prod = Product.objects.filter(id=pol.product_reference).first()
-                desc = f"{prod.name} ({prod.sku})" if prod else f"Product {prod_ref}"
-
-                # Invoice pricing = MSRP (client rule), fallback to wholesale snapshot
-                invoice_unit_price = pol.msrp_snapshot if pol.msrp_snapshot else pol.unit_price_snapshot
-
-                if prod_ref not in product_agg:
-                    product_agg[prod_ref] = {
-                        "description": desc,
-                        "quantity": 0,
-                        "unit_price": invoice_unit_price,
-                        "line_total": Decimal("0"),
-                        "product_reference": pol.product_reference,
-                        "first_line_id": pol.id,
-                        "snapshot_ref": po.pricing_snapshot_reference,
-                    }
-                product_agg[prod_ref]["quantity"] += pol.quantity
-                product_agg[prod_ref]["line_total"] += pol.line_total
-
-        if not product_agg:
-            return Response(
-                {
-                    "error": "No billable lines found. All order lines have zero pricing.",
-                    "exceptions": exceptions,
-                },
-                status=400,
-            )
-
-        user_id = request.user.id
-
-        try:
-            with transaction.atomic():
-                run = InvoiceRun.objects.create(
-                    status="draft",
-                    company_scope_reference=buyer_id,
-                    run_label=data.get(
-                        "run_label",
-                        f"Auto — {period_start.isoformat()} to {period_end.isoformat()}",
-                    ),
-                    idempotency_key=f"auto-{uuid.uuid4()}",
-                    created_by=user_id,
-                )
-                period = InvoicePeriod.objects.create(
-                    run=run,
-                    company_scope_reference=buyer_id,
-                    period_start=data["period_start"],
-                    period_end=data["period_end"],
-                )
-
-                subtotal = Decimal("0")
-                for agg in product_agg.values():
-                    subtotal += agg["line_total"]
-
-                invoice = Invoice.objects.create(
-                    run=run,
-                    period=period,
-                    company_scope_reference=buyer_id,
-                    invoice_type=data["invoice_type"],
-                    status="draft",
-                    counterparty_role="buyer",
-                    counterparty_reference=buyer_id,
-                    subtotal=subtotal,
-                    commission_total=Decimal("0"),
-                    adjustment_total=Decimal("0"),
-                    grand_total=subtotal,
-                    currency=currency,
-                )
-
-                for i, (prod_ref, agg) in enumerate(product_agg.items()):
-                    InvoiceLine.objects.create(
-                        invoice=invoice,
-                        idempotency_key=f"{period.id}-{buyer_id}-auto-{prod_ref}-{i}",
-                        source_module="procurement",
-                        source_order_line_reference=agg["first_line_id"],
-                        source_product_reference=agg["product_reference"],
-                        source_pricing_snapshot_reference=agg["snapshot_ref"] or uuid.uuid4(),
-                        unit_price_snapshot=agg["unit_price"],
-                        quantity=agg["quantity"],
-                        line_total=agg["line_total"],
-                        currency=currency,
-                        line_description=agg["description"],
-                    )
-
-                for exc in exceptions:
-                    InvoiceExceptionRecord.objects.create(
-                        run=run,
-                        invoice=invoice,
-                        exception_kind=exc["reason"],
-                        description=exc["description"],
-                        source_reference=uuid.UUID(exc["source_line_id"]),
-                        is_blocking=False,
-                    )
-
-                run.status = "complete"
-                run.save(update_fields=["status"])
-
-            resp = InvoiceDetailSerializer(invoice).data
-            resp["exceptions"] = exceptions
-            return Response(resp, status=201)
-        except Exception as exc:
-            logger.exception("Auto invoice creation failed: %s", exc)
-            return Response({"error": str(exc)}, status=400)
-
-    @action(detail=False, methods=["get"], url_path="preview-from-orders")
-    def preview_from_orders(self, request):
+    @action(detail=False, methods=["post"], url_path="create-from-orders")
+    def create_from_orders(self, request):
         """
-        Preview eligible orders for auto-invoice generation.
-        GET params: buyer_id, period_start, period_end
-        Returns summary of matching POs and their lines.
+        Generate a draft Buyer Invoice or Vendor Statement from delivered order lines.
+        CIXCI Admin only.
+        Payload: { invoice_type, counterparty_reference, period_start, period_end, currency }
+
+        A line is billed when its shipment was delivered inside the period and it is not
+        already on a live document of the same type, so running a period again never
+        bills a line twice. One invoice line per order line, at the order's own price
+        snapshot (Buyer Wholesale for the buyer, Vendor Wholesale for the vendor).
         """
         result = check_access(request.user, "invoicing.invoice.create")
         if not result.granted:
             return Response({"error": result.reason}, status=403)
+        if not _is_cixci_admin(request.user):
+            return Response({"error": "Only CIXCI admins can generate invoices."}, status=403)
 
-        buyer_id = request.query_params.get("buyer_id")
-        period_start_str = request.query_params.get("period_start")
-        period_end_str = request.query_params.get("period_end")
-
-        errors = {}
-        if not buyer_id:
-            errors["buyer_id"] = "This field is required."
-        if not period_start_str:
-            errors["period_start"] = "This field is required."
-        if not period_end_str:
-            errors["period_end"] = "This field is required."
-        if errors:
-            return Response({"errors": errors}, status=400)
-
-        from datetime import date
-        from apps.procurement.models import PurchaseOrder, PurchaseOrderLine, POStatus
-        from apps.catalog.models import Product
-
+        from . import generation
+        parsed, error = self._order_document_request(request.data, "counterparty_reference")
+        if error is not None:
+            return error
+        side, counterparty, period_start, period_end = parsed
         try:
-            period_start = date.fromisoformat(str(period_start_str))
-            period_end = date.fromisoformat(str(period_end_str))
-        except ValueError:
-            return Response({"errors": {"period": "Invalid date format. Use YYYY-MM-DD."}}, status=400)
+            invoice, exceptions = generation.generate(
+                side, counterparty, period_start, period_end, actor_id=request.user.id,
+                currency=request.data.get("currency") or None, run_label=request.data.get("run_label") or "")
+        except generation.GenerationError as exc:
+            return Response({"error": exc.detail, "exceptions": exc.exceptions}, status=400)
+        except Exception as exc:
+            logger.exception("Auto invoice creation failed: %s", exc)
+            return Response({"error": str(exc)}, status=400)
 
-        EXCLUDED_STATUSES = [POStatus.DRAFT, POStatus.CANCELLED, POStatus.REJECTED]
+        _audit_invoice(
+            request, invoice, "invoicing.invoice.generated",
+            f"{invoice.invoice_type} {invoice.id} generated from delivered orders, "
+            f"{period_start.isoformat()} to {period_end.isoformat()}: {invoice.lines.count()} lines, total {invoice.grand_total} {invoice.currency}.",
+        )
+        resp = InvoiceDetailSerializer(invoice).data
+        resp["exceptions"] = exceptions
+        return Response(resp, status=201)
 
-        pos = PurchaseOrder.objects.filter(
-            company_scope_reference=buyer_id,
-            created_at__date__gte=period_start,
-            created_at__date__lte=period_end,
-        ).exclude(status__in=EXCLUDED_STATUSES).order_by("created_at")
+    @action(detail=False, methods=["get"], url_path="preview-from-orders")
+    def preview_from_orders(self, request):
+        """
+        Preview the delivered order lines create-from-orders would bill.
+        GET params: buyer_id (or counterparty_reference), period_start, period_end,
+        invoice_type (buyer_invoice by default, or vendor_statement).
+        """
+        result = check_access(request.user, "invoicing.invoice.create")
+        if not result.granted:
+            return Response({"error": result.reason}, status=403)
+        if not _is_cixci_admin(request.user):
+            return Response({"error": "Only CIXCI admins can generate invoices."}, status=403)
 
-        orders_summary = []
-        total_amount = 0
-        total_lines = 0
-        zero_price_lines = 0
-
-        for po in pos:
-            po_lines = PurchaseOrderLine.objects.filter(purchase_order=po)
-            lines_data = []
-            for pol in po_lines:
-                prod = Product.objects.filter(id=pol.product_reference).first()
-                # Zero-price: both wholesale and MSRP are zero/missing
-                effective_msrp = pol.msrp_snapshot if pol.msrp_snapshot else (prod.msrp if prod and prod.msrp else None)
-                is_zero = (pol.unit_price_snapshot == 0 or pol.unit_price_snapshot is None) and (effective_msrp is None or effective_msrp == 0)
-                if is_zero:
-                    zero_price_lines += 1
-                lines_data.append({
-                    "line_id": str(pol.id),
-                    "product_name": prod.name if prod else "Unknown",
-                    "sku": prod.sku if prod else "",
-                    "quantity": pol.quantity,
-                    "unit_price": float(pol.unit_price_snapshot),
-                    "msrp": float(effective_msrp) if effective_msrp else None,
-                    "line_total": float(pol.line_total),
-                    "is_zero_price": is_zero,
-                })
-                total_lines += 1
-                if not is_zero:
-                    total_amount += float(pol.line_total)
-
-            orders_summary.append({
-                "po_id": str(po.id),
-                "po_number": po.po_number,
-                "status": po.status,
-                "created_at": po.created_at.isoformat() if po.created_at else None,
-                "total_amount": float(po.total_amount) if po.total_amount else 0,
-                "line_count": len(lines_data),
-                "lines": lines_data,
-            })
-
+        from . import generation
         from apps.tenant.models import Company
-        buyer = Company.objects.filter(id=buyer_id).first()
+        params = request.query_params
+        data = {
+            "invoice_type": params.get("invoice_type") or "buyer_invoice",
+            "buyer_id": params.get("counterparty_reference") or params.get("buyer_id"),
+            "period_start": params.get("period_start"), "period_end": params.get("period_end"),
+        }
+        parsed, error = self._order_document_request(data, "buyer_id")
+        if error is not None:
+            return error
+        side, counterparty, period_start, period_end = parsed
+        company = Company.objects.filter(id=counterparty).first()
+        expected_type = "buyer" if side == generation.BUYER else "vendor"
+        if company is None or company.company_type != expected_type:
+            return Response({"errors": {"buyer_id": f"Choose a {expected_type} company."}}, status=400)
 
+        summary = generation.preview(side, counterparty, period_start, period_end)
         return Response({
-            "buyer": {"id": str(buyer.id), "name": buyer.name} if buyer else None,
-            "period_start": period_start_str,
-            "period_end": period_end_str,
-            "orders_count": len(orders_summary),
-            "total_lines": total_lines,
-            "zero_price_lines": zero_price_lines,
-            "estimated_total": round(total_amount, 2),
-            "orders": orders_summary,
+            "buyer": {"id": str(company.id), "name": company.name},
+            "invoice_type": data["invoice_type"],
+            "period_start": data["period_start"],
+            "period_end": data["period_end"],
+            **summary,
         })
 
 
@@ -883,6 +808,12 @@ class InvoiceExceptionRecordViewSet(CheckAccessMixin, viewsets.ModelViewSet):
         exc.resolved = True
         exc.resolved_at = timezone.now()
         exc.save(update_fields=["resolved", "resolved_at"])
+        from apps.audit.models import AuditRecord
+        AuditRecord.objects.create(
+            event_code="invoicing.exception.resolved",
+            event_description=f"Invoice exception {exc.id} ({exc.exception_kind}) marked resolved.",
+            status="success", actor_reference=request.user.id, company_scope_reference=exc.run.company_scope_reference,
+            source_module="invoicing", source_record_type="InvoiceExceptionRecord", source_record_id=exc.id)
         return Response(InvoiceExceptionRecordSerializer(exc).data)
 
 

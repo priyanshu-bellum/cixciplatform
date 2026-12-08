@@ -166,6 +166,8 @@ def check_access(user, capability_code: str, company_id=None, entity_id=None, re
                 "invoicing.run.read",
                 "invoicing.reconciliation.read",
                 "invoicing.reconciliation.upload",
+                # Confirm or dispute the vendor's own statement (Vendor Financial API).
+                "invoicing.statement.respond",
             }
             if (company.company_type or "").lower() == "vendor" and capability_code in vendor_safe_caps:
                 if company_id and str(user.entity.company_id) != str(company_id):

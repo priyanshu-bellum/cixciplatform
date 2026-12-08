@@ -310,12 +310,13 @@ class Product(models.Model):
 
     @property
     def buyer_wholesale_price(self):
-        if self.vendor_wholesale_price_amount is not None and self.msrp is not None:
-            from decimal import Decimal
-            wholesale = Decimal(str(self.vendor_wholesale_price_amount))
-            msrp_val = Decimal(str(self.msrp))
-            return wholesale + msrp_val * Decimal("0.14")
-        return self.vendor_wholesale_price_amount
+        """Buyer Wholesale at the Standard Buyer Commission (a buyer's own price: price_for_buyer)."""
+        return self.price_for_buyer(None)
+
+    def price_for_buyer(self, buyer_company):
+        """Buyer Wholesale Price for a buyer company, from the Pricing service."""
+        from apps.pricing.services import buyer_wholesale_price
+        return buyer_wholesale_price(self.vendor_wholesale_price_amount, self.msrp, buyer_company)
 
     def clean(self):
         super().clean()
@@ -449,7 +450,8 @@ class Product(models.Model):
                 from decimal import Decimal
                 wholesale = Decimal(str(self.vendor_wholesale_price_amount))
                 msrp_val = Decimal(str(self.msrp))
-                buyer_wholesale_price = wholesale + msrp_val * Decimal("0.14")
+                from apps.pricing.services import buyer_commission_amount
+                buyer_wholesale_price = wholesale + buyer_commission_amount(msrp_val)
                 from apps.pricing.services import check_pricing_exception_exists
                 has_exception = check_pricing_exception_exists(self.vendor_company_reference, self.sku)
                 if buyer_wholesale_price >= self.map_price and not has_exception:
@@ -475,7 +477,8 @@ class Product(models.Model):
             from decimal import Decimal
             wholesale = Decimal(str(self.vendor_wholesale_price_amount))
             msrp_val = Decimal(str(self.msrp))
-            buyer_wholesale_price = wholesale + msrp_val * Decimal("0.14")
+            from apps.pricing.services import buyer_commission_amount
+            buyer_wholesale_price = wholesale + buyer_commission_amount(msrp_val)
             
             from apps.pricing.services import check_pricing_exception_exists
             has_exception = check_pricing_exception_exists(self.vendor_company_reference, self.sku)
@@ -738,6 +741,12 @@ class Product(models.Model):
                     changes.append(f"Product Status changed from {old_status} to {self.status}")
             if old_eol != self.eol_date:
                 changes.append(f"EOL Date changed from {old_eol} to {self.eol_date}")
+            # A price change is audited on every path (manual edit, CSV import, vendor sync).
+            if _original:
+                for label, field in (("Vendor Wholesale Price", "vendor_wholesale_price_amount"), ("MSRP", "msrp"),
+                                     ("MAP Price", "map_price"), ("Sale Price", "sale_price")):
+                    if getattr(_original, field) != getattr(self, field):
+                        changes.append(f"{label} changed from {getattr(_original, field)} to {getattr(self, field)}")
                 
         if changes or is_new:
             import json

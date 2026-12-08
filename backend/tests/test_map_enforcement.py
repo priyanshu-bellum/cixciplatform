@@ -165,6 +165,24 @@ class TestMapPricingEnforcement:
         # NOMAP-001 still excluded
         assert "NOMAP-001" not in product_skus
 
+    def test_another_vendors_exception_for_the_same_sku_does_not_apply(self, buyer_client, setup_data):
+        """A MAP exception belongs to one vendor's SKU; the same SKU of another vendor is not exempt."""
+        import uuid
+        from datetime import date
+        MapException.objects.create(
+            vendor_company_reference=uuid.uuid4(),
+            buyer_company_reference=setup_data["buyer_company"].id,
+            sku="VIOL-002",
+            approved_minimum_price=Decimal("30.00"),
+            start_date=date(2026, 1, 1),
+            end_date=date(2026, 12, 31),
+            status="approved"
+        )
+        resp = buyer_client.get("/api/v1/catalog/products/")
+        assert resp.status_code == 200
+        product_skus = [p["sku"] for p in resp.data["results"]]
+        assert "COMP-003" in product_skus and "VIOL-002" not in product_skus
+
     def test_export_job_validation_gate(self, buyer_client, setup_data):
         """Creating an export job with a MAP-violating product should fail."""
         resp = buyer_client.post("/api/v1/catalog/export-jobs/create_job/", {

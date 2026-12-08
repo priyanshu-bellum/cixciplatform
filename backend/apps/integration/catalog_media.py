@@ -66,8 +66,35 @@ DOWNLOAD_WORKERS = 8
 
 
 def image_candidates(image_urls):
-    """The URLs process_vendor_product_images will try, in order."""
-    return [url.strip() for url in (image_urls or [])[:6] if isinstance(url, str) and url.strip()]
+    """Every image URL the vendor lists for a product, in feed order, each once."""
+    urls = [url.strip() for url in (image_urls or []) if isinstance(url, str) and url.strip()]
+    return list(dict.fromkeys(urls))
+
+
+def stored_source_urls(product_ids):
+    """{product id: feed URLs already stored as that product's images}."""
+    from apps.media.models import MediaAsset
+
+    stored = {}
+    rows = MediaAsset.objects.filter(owner_record_id__in=list(product_ids)).values_list("owner_record_id", "source_urls")
+    for product_id, urls in rows:
+        stored.setdefault(product_id, set()).update(url for url in (urls or []) if isinstance(url, str))
+    return stored
+
+
+def urls_to_fetch(product, image_urls, stored=None):
+    """The feed URLs still to download for this product.
+
+    A product without a primary image (or whose primary file is lost) is tried in
+    full; otherwise only the URLs not stored yet, so a later sync adds the images
+    the feed gained or that failed to download before.
+    """
+    urls = image_candidates(image_urls)
+    if not product.primary_image_reference or primary_file_missing(product):
+        return urls
+    if stored is None:
+        stored = stored_source_urls([product.id]).get(product.id, set())
+    return [url for url in urls if url not in stored]
 
 
 def prefetch_vendor_images(urls, workers=DOWNLOAD_WORKERS):
@@ -157,6 +184,9 @@ def create_vendor_media_asset(product_id, image_url, vendor_company_id, actor_id
                 return None
             if stored_key != existing.storage_key:
                 MediaAsset.objects.filter(pk=existing.pk).update(storage_key=stored_key)
+        if image_url not in (existing.source_urls or []):
+            # The same file under another feed URL: remember it, so it is not downloaded again.
+            MediaAsset.objects.filter(pk=existing.pk).update(source_urls=[*(existing.source_urls or []), image_url])
         return existing.id
 
     asset_id = uuid.uuid4()
@@ -187,6 +217,7 @@ def create_vendor_media_asset(product_id, image_url, vendor_company_id, actor_id
         mime_type=mime_type,
         file_size_bytes=len(data),
         content_hash=content_hash,
+        source_urls=[image_url],
         width=width,
         height=height,
         has_transparency=False,
@@ -211,43 +242,51 @@ def primary_file_missing(product):
 
 
 def process_vendor_product_images(product, image_urls, vendor_company_id, actor_id, fetched=None):
-    """Process image URLs for a vendor-sourced product.
+    """Store every image the vendor lists for a vendor-sourced product.
 
-    Downloads the first valid image, creates a MediaAsset, and sets
-    primary_image_reference on the product.  Returns True if an image
-    was successfully linked.
+    The first stored image becomes the primary image of a product that has none
+    (or whose primary file is lost). A product that already has its primary image
+    only gains the feed images not stored yet; nothing is removed or reordered.
+    Returns True when the product has a primary image afterwards.
     """
+    from apps.media.models import MediaAsset
     from apps.media.utils import media_short_url
 
     if not image_urls or not isinstance(image_urls, list):
         return False
 
-    if product.primary_image_reference and not primary_file_missing(product):
-        return True
+    needs_primary = not product.primary_image_reference or primary_file_missing(product)
+    urls = urls_to_fetch(product, image_urls)
+    if not urls:
+        return bool(product.primary_image_reference)
 
-    media_refs = []
-    primary_id = None
+    # An image the product already owned keeps its place (or its removal by an admin).
+    owned_before = set(MediaAsset.objects.filter(owner_record_id=product.id).values_list("id", flat=True))
+    references = list(product.media_references) if isinstance(product.media_references, list) else []
+    first_id = None
 
-    for url in image_candidates(image_urls):
+    for url in urls:
         extra = {"fetched": fetched} if fetched else {}
         asset_id = create_vendor_media_asset(
             product.id, url, vendor_company_id, actor_id, **extra,
         )
-        if asset_id:
-            media_refs.append(media_short_url(asset_id))
-            if primary_id is None:
-                primary_id = asset_id
+        if not asset_id:
+            continue
+        if first_id is None:
+            first_id = asset_id
+        reference = media_short_url(asset_id)
+        if (needs_primary or asset_id not in owned_before) and reference not in references:
+            references.append(reference)
 
-    if primary_id:
+    primary_id = first_id if needs_primary else product.primary_image_reference
+    if not primary_id:
+        return False
+    if primary_id != product.primary_image_reference or references != (product.media_references or []):
         product.primary_image_reference = primary_id
-        if media_refs:
-            existing = product.media_references or []
-            product.media_references = existing + media_refs
+        product.media_references = references
         from apps.catalog.models import Product
         Product.objects.filter(pk=product.pk).update(
             primary_image_reference=primary_id,
-            media_references=product.media_references,
+            media_references=references,
         )
-        return True
-
-    return False
+    return True

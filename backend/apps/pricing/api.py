@@ -18,6 +18,30 @@ from .models import (
 
 # ─── Serializers ──────────────────────────────────────────────────────────────
 
+def _vendor_owned_changes_only(serializer, attrs, initial_status):
+    """Rules for a non-admin caller writing an agreement or a MAP exception.
+
+    Approval is a CIXCI admin decision: a vendor may create or edit its own record
+    while it is not approved, and can never set or change the status itself.
+    """
+    user = getattr(serializer.context.get("request"), "user", None)
+    if getattr(user, "is_cixci_admin", False):
+        return attrs
+    company = getattr(getattr(user, "entity", None), "company", None)
+    if company is None or company.company_type != "vendor":
+        raise serializers.ValidationError("Only the vendor or a CIXCI admin can change this record.")
+    instance = serializer.instance
+    if instance is not None and instance.status == "approved":
+        raise serializers.ValidationError("An approved record can only be changed by a CIXCI admin.")
+    current = instance.status if instance is not None else initial_status
+    if attrs.get("status", current) != current:
+        raise serializers.ValidationError({"status": "Only a CIXCI admin can change the status."})
+    vendor = attrs.get("vendor_company_reference", getattr(instance, "vendor_company_reference", None))
+    if vendor != company.id:
+        raise serializers.ValidationError({"vendor_company_reference": "Use your own company."})
+    return attrs
+
+
 class MapExceptionSerializer(serializers.ModelSerializer):
     class Meta:
         model = MapException
@@ -27,6 +51,9 @@ class MapExceptionSerializer(serializers.ModelSerializer):
             "end_date", "status", "approval_notes", "created_at", "updated_at",
         ]
         read_only_fields = ["id", "created_at", "updated_at"]
+
+    def validate(self, attrs):
+        return _vendor_owned_changes_only(self, super().validate(attrs), "pending")
 
 class PricingProfileSerializer(serializers.ModelSerializer):
     class Meta:
@@ -110,7 +137,11 @@ class VendorCommissionAgreementSerializer(serializers.ModelSerializer):
             "id", "vendor_company_reference", "commission_percentage",
             "status", "approved_at", "approved_by", "created_at", "updated_at"
         ]
-        read_only_fields = ["id", "created_at", "updated_at"]
+        # Approval time and approver are written by the approve action only.
+        read_only_fields = ["id", "approved_at", "approved_by", "created_at", "updated_at"]
+
+    def validate(self, attrs):
+        return _vendor_owned_changes_only(self, super().validate(attrs), "draft")
 
 
 # ─── ViewSets ─────────────────────────────────────────────────────────────────
@@ -273,7 +304,17 @@ class BuyerFacingPriceViewSet(CheckAccessMixin, viewsets.ReadOnlyModelViewSet):
         return Response(serializer.data[0])
 
 
-class VendorCommissionAgreementViewSet(CheckAccessMixin, viewsets.ModelViewSet):
+class ApprovedRecordAdminDeleteMixin:
+    """An approved agreement or MAP exception is removed by a CIXCI admin only."""
+
+    def perform_destroy(self, instance):
+        if instance.status == "approved" and not getattr(self.request.user, "is_cixci_admin", False):
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied("An approved record can only be removed by a CIXCI admin.")
+        super().perform_destroy(instance)
+
+
+class VendorCommissionAgreementViewSet(ApprovedRecordAdminDeleteMixin, CheckAccessMixin, viewsets.ModelViewSet):
     queryset = VendorCommissionAgreement.objects.all()
     serializer_class = VendorCommissionAgreementSerializer
     action_capability_map = {
@@ -320,7 +361,7 @@ class VendorCommissionAgreementViewSet(CheckAccessMixin, viewsets.ModelViewSet):
         return Response(VendorCommissionAgreementSerializer(agreement).data)
 
 
-class MapExceptionViewSet(CheckAccessMixin, viewsets.ModelViewSet):
+class MapExceptionViewSet(ApprovedRecordAdminDeleteMixin, CheckAccessMixin, viewsets.ModelViewSet):
     queryset = MapException.objects.all()
     serializer_class = MapExceptionSerializer
     action_capability_map = {

@@ -125,9 +125,14 @@ class TestProcessVendorProductImages:
         assert vendor_product.primary_image_reference == asset_id
 
     @patch("apps.integration.catalog_media.create_vendor_media_asset")
-    def test_skips_if_already_has_image(self, mock_create, vendor_product, vendor_company):
+    def test_skips_if_every_feed_image_is_already_stored(self, mock_create, vendor_product, vendor_company, settings, tmp_path):
         from apps.integration.catalog_media import process_vendor_product_images
-        vendor_product.primary_image_reference = uuid.uuid4()
+        settings.MEDIA_ROOT = str(tmp_path)
+        (tmp_path / "img.jpg").write_bytes(FAKE_JPEG)
+        asset = MediaAsset.objects.create(asset_type=AssetType.PRODUCT_IMAGE, status=AssetStatus.READY, owner_module="catalog",
+            owner_record_id=vendor_product.id, company_scope_reference=vendor_company.id, original_filename="img.jpg",
+            file_extension=".jpg", mime_type="image/jpeg", storage_key="img.jpg", source_urls=["https://example.com/img.jpg"])
+        vendor_product.primary_image_reference = asset.id
         vendor_product.save()
 
         result = process_vendor_product_images(
@@ -143,14 +148,107 @@ class TestProcessVendorProductImages:
         assert process_vendor_product_images(vendor_product, None, vendor_company.id, None) is False
 
     @patch("apps.integration.catalog_media.create_vendor_media_asset")
-    def test_processes_at_most_six_images(self, mock_create, vendor_product, vendor_company):
+    def test_processes_every_feed_image(self, mock_create, vendor_product, vendor_company):
         from apps.integration.catalog_media import process_vendor_product_images
-        mock_create.return_value = uuid.uuid4()
+        mock_create.side_effect = lambda *args, **kwargs: uuid.uuid4()
 
-        # Up to six vendor images are kept per product (raised from three in 6ea8fd1).
-        urls = [f"https://example.com/img{i}.jpg" for i in range(9)]
+        # User decision 2026-12-08: keep all the vendor's images (was the first six); a repeated URL counts once.
+        urls = [f"https://example.com/img{i}.jpg" for i in range(12)] + ["https://example.com/img0.jpg"]
         process_vendor_product_images(vendor_product, urls, vendor_company.id, None)
-        assert mock_create.call_count == 6
+        assert mock_create.call_count == 12
+        vendor_product.refresh_from_db()
+        assert len(vendor_product.media_references) == 12
+
+
+def _image_bytes(number):
+    return b"\xff\xd8\xff\xe0" + bytes([number]) * 300
+
+
+@pytest.mark.django_db
+class TestAllVendorImagesAreKept:
+    """TASK-057: a product keeps every feed image; missing ones are added later, stored ones are not downloaded again."""
+
+    URLS = [f"https://cdn.example.test/p-{number}.jpg?v={number}" for number in range(1, 8)]
+
+    def _fetched(self, urls, failing=()):
+        return {url: (OSError("timeout") if url in failing else (_image_bytes(self.URLS.index(url)), "p.jpg", "image/jpeg")) for url in urls}
+
+    def test_failed_and_new_images_are_added_on_a_later_run(self, vendor_product, vendor_company, settings, tmp_path):
+        from apps.integration import catalog_media
+        settings.MEDIA_ROOT = str(tmp_path)
+        first, later = self.URLS[:5], self.URLS
+        # First run: two of five downloads time out.
+        assert catalog_media.process_vendor_product_images(vendor_product, first, vendor_company.id, None,
+            fetched=self._fetched(first, failing=first[1:3]))
+        vendor_product.refresh_from_db()
+        primary = vendor_product.primary_image_reference
+        assert len(vendor_product.media_references) == 3 and primary is not None
+        # Later run: the feed now lists seven; only the four not stored are fetched.
+        assert catalog_media.urls_to_fetch(vendor_product, later) == [later[1], later[2], later[5], later[6]]
+        with patch("apps.integration.catalog_media.download_vendor_image", side_effect=AssertionError("stored image downloaded again")):
+            assert catalog_media.process_vendor_product_images(vendor_product, later, vendor_company.id, None,
+                fetched=self._fetched([later[1], later[2], later[5], later[6]]))
+        vendor_product.refresh_from_db()
+        assert vendor_product.primary_image_reference == primary  # the primary image does not move
+        assert len(vendor_product.media_references) == 7 == len(set(vendor_product.media_references))
+        assert MediaAsset.objects.filter(owner_record_id=vendor_product.id).count() == 7
+        assert catalog_media.urls_to_fetch(vendor_product, later) == []
+
+    def test_the_same_file_under_two_urls_is_stored_once_and_not_fetched_again(self, vendor_product, vendor_company, settings, tmp_path):
+        from apps.integration import catalog_media
+        settings.MEDIA_ROOT = str(tmp_path)
+        urls = self.URLS[:2]
+        same = (_image_bytes(1), "p.jpg", "image/jpeg")
+        assert catalog_media.process_vendor_product_images(vendor_product, urls, vendor_company.id, None, fetched={urls[0]: same, urls[1]: same})
+        vendor_product.refresh_from_db()
+        asset = MediaAsset.objects.get(owner_record_id=vendor_product.id)
+        assert asset.source_urls == urls and len(vendor_product.media_references) == 1
+        assert catalog_media.urls_to_fetch(vendor_product, urls) == []
+
+    def test_an_image_removed_from_the_product_is_not_put_back(self, vendor_product, vendor_company, settings, tmp_path):
+        # Images stored before source URLs were recorded are downloaded once more to learn their URL.
+        from apps.integration import catalog_media
+        settings.MEDIA_ROOT = str(tmp_path)
+        urls = self.URLS[:3]
+        assert catalog_media.process_vendor_product_images(vendor_product, urls, vendor_company.id, None, fetched=self._fetched(urls))
+        vendor_product.refresh_from_db()
+        kept = vendor_product.media_references[:2]  # an admin removed the third image from the product
+        Product.objects.filter(pk=vendor_product.pk).update(media_references=kept)
+        MediaAsset.objects.filter(owner_record_id=vendor_product.id).update(source_urls=[])
+        vendor_product.refresh_from_db()
+        assert catalog_media.process_vendor_product_images(vendor_product, urls, vendor_company.id, None, fetched=self._fetched(urls))
+        vendor_product.refresh_from_db()
+        assert vendor_product.media_references == kept
+        assert MediaAsset.objects.filter(owner_record_id=vendor_product.id).count() == 3
+        assert catalog_media.urls_to_fetch(vendor_product, urls) == []
+
+    def test_hourly_retry_tops_up_a_product_that_already_has_its_primary_image(self, vendor_product, vendor_company, admin_user, settings, tmp_path):
+        from django.core.cache import cache
+        from apps.integration import catalog_media, catalog_sync
+        from apps.integration.catalog_config import default_catalog_config
+        from apps.integration.models import VendorCatalogConnection, VendorCatalogItem
+        settings.MEDIA_ROOT = str(tmp_path)
+        settings.CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache", "LOCATION": "image-top-up"}}
+        cache.clear()
+        urls = self.URLS
+        connection = VendorCatalogConnection.objects.create(vendor_company=vendor_company, label="Images",
+            config=default_catalog_config(), updated_by=admin_user)
+        VendorCatalogItem.objects.create(connection=connection, external_id="img-7", product=vendor_product,
+            payload={"id": "img-7", "images": urls}, source_hash="h")
+        assert catalog_media.process_vendor_product_images(vendor_product, urls[:2], vendor_company.id, None, fetched=self._fetched(urls[:2]))
+        downloads = []
+
+        def download(url):
+            downloads.append(url)
+            return (_image_bytes(self.URLS.index(url)), "p.jpg", "image/jpeg")
+
+        with patch("apps.integration.catalog_media.download_vendor_image", side_effect=download):
+            assert catalog_sync.retry_missing_vendor_images() == {"checked": 1, "attempted": 1, "linked": 1}
+            assert sorted(downloads) == sorted(urls[2:])
+            cache.clear()
+            assert catalog_sync.retry_missing_vendor_images() == {"checked": 0, "attempted": 0, "linked": 0}
+        vendor_product.refresh_from_db()
+        assert len(vendor_product.media_references) == 7
 
 
 @pytest.mark.django_db

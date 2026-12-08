@@ -34,7 +34,32 @@ Model immutability is not a database trigger; follow service/transition paths.
 No dedicated new runtime issue was verified here; PO source defects and undefined
 currency/rounding policy remain downstream risks.
 
-Tests: [auto generation](../../../backend/tests/test_invoice_auto_generation.py),
+TASK-062: buyers and vendors see an invoice or statement only from status issued onward; a reconciliation job is created
+only on vendor documents and always carries the document's vendor; exception resolve is audited.
+
+TASK-060/061 (BR-INV-003): [generation](../../../backend/apps/invoicing/generation.py) builds a draft buyer invoice or
+vendor statement from delivered accepted order lines (one invoice line per order line, with order, suborder, SKU,
+delivered date, price snapshot and handoff references); `create-from-orders` and its preview call it and are admin-only.
+Orders without accepted lines are reported as `eligibility_failed` exceptions, not billed. Purchase orders are no longer
+an invoice source. [vendor_finance](../../../backend/apps/invoicing/vendor_finance.py) serves
+`/api/v1/vendor-finance/statements/` to the owning vendor (issued statements only) and records confirm/dispute answers
+in append-only `VendorStatementResponse`. Tests:
+[vendor finance](../../../backend/tests/test_vendor_finance_api.py).
+
+TASK-058 (BR-INV-002): create-from-orders and its preview bill each order line at its
+Buyer Wholesale snapshot (`unit_price_snapshot`), total = price x quantity, one invoice
+line per product and price; a line without that price becomes a
+missing_pricing_evidence exception. The purchase order line's MSRP-based `line_total`
+is no longer read by invoicing.
+
+TASK-056: an invoice is editable and deletable only as a draft (afterwards only the
+status moves); issuing by any path needs `invoicing.invoice.issue`; update, delete,
+issue and status change write audit records; a match result must target the caller's
+own reconciliation job and a line of the reconciled invoice. Gaps against the client
+documents are listed in TASK-055.
+
+Tests: [access fixes](../../../backend/tests/test_finance_access_fixes.py),
+[auto generation](../../../backend/tests/test_invoice_auto_generation.py),
 [immutability](../../../backend/tests/test_models_immutable.py),
 [buyer data specification](../../../backend/tests/test_buyer_data_integration_spec.py).
 Before financial changes, trace displayed totals, PO MSRP fallback, price snapshots,

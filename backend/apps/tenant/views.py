@@ -740,7 +740,9 @@ class ChildOnboardingRequestViewSet(CheckAccessMixin, viewsets.ModelViewSet):
 
         # Create child company in pending_setup
         from apps.tenant.models import BuyerPricingMode
-        pricing_mode = BuyerPricingMode.CUSTOM if req.commission_percentage != 14.00 else BuyerPricingMode.STANDARD
+        from apps.pricing.services import standard_buyer_commission_percentage
+        pricing_mode = (BuyerPricingMode.CUSTOM if req.commission_percentage != standard_buyer_commission_percentage()
+            else BuyerPricingMode.STANDARD)
         child_company = Company.objects.create(
             name=req.company_name,
             company_type=CompanyType.BUYER if req.parent_company.company_type == CompanyType.BUYER else CompanyType.VENDOR,

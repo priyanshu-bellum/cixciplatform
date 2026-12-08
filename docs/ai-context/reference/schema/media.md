@@ -32,6 +32,7 @@ Table: `media_asset`. Source: [backend/apps/media/models.py](../../../../backend
 | `storage_key` / `storage_key` | `CharField` | `NOT NULL; blank allowed; length=1000; default="<not set>"` | `—` |
 | `storage_provider` / `storage_provider` | `CharField` | `NOT NULL; length=50; default="s3"` | `—` |
 | `content_hash` / `content_hash` | `CharField` | `NOT NULL; blank allowed; length=512; default="<not set>"` | `—` |
+| `source_urls` / `source_urls` | `JSONField` | `NOT NULL; blank allowed; default="builtins.list (callable; not evaluated)"` | `—` |
 | `is_public` / `is_public` | `BooleanField` | `NOT NULL; default=false` | `—` |
 | `access_policy` / `access_policy` | `JSONField` | `NOT NULL; default="builtins.dict (callable; not evaluated)"` | `—` |
 | `uploaded_by` / `uploaded_by` | `UUIDField` | `NULL; blank allowed; length=32; default="<not set>"` | `—` |
@@ -127,3 +128,4 @@ Unique together: `[]`. Ordering: `[]`.
 
 - [backend/apps/media/migrations/0001_initial.py](../../../../backend/apps/media/migrations/0001_initial.py)
 - [backend/apps/media/migrations/0002_mediaasset_alt_text_mediaasset_display_order_and_more.py](../../../../backend/apps/media/migrations/0002_mediaasset_alt_text_mediaasset_display_order_and_more.py)
+- [backend/apps/media/migrations/0003_mediaasset_source_urls.py](../../../../backend/apps/media/migrations/0003_mediaasset_source_urls.py)

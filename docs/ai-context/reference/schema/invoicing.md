@@ -99,6 +99,12 @@ Table: `invoice_line`. Source: [backend/apps/invoicing/models.py](../../../../ba
 | `source_product_reference` / `source_product_reference` | `UUIDField` | `NULL; blank allowed; length=32; default="<not set>"` | `—` |
 | `source_pricing_snapshot_reference` / `source_pricing_snapshot_reference` | `UUIDField` | `NOT NULL; length=32; default="<not set>"` | `—` |
 | `source_fulfillment_evidence_reference` / `source_fulfillment_evidence_reference` | `UUIDField` | `NULL; blank allowed; length=32; default="<not set>"` | `—` |
+| `source_order_reference` / `source_order_reference` | `UUIDField` | `indexed; NULL; blank allowed; length=32; default="<not set>"` | `—` |
+| `source_suborder_reference` / `source_suborder_reference` | `UUIDField` | `indexed; NULL; blank allowed; length=32; default="<not set>"` | `—` |
+| `buyer_order_number` / `buyer_order_number` | `CharField` | `NOT NULL; blank allowed; length=200; default="<not set>"` | `—` |
+| `sku` / `sku` | `CharField` | `NOT NULL; blank allowed; length=255; default="<not set>"` | `—` |
+| `upc` / `upc` | `CharField` | `NOT NULL; blank allowed; length=255; default="<not set>"` | `—` |
+| `delivered_date` / `delivered_date` | `DateField` | `NULL; blank allowed; default="<not set>"` | `—` |
 | `unit_price_snapshot` / `unit_price_snapshot` | `DecimalField` | `NOT NULL; precision=12, scale=4; default="<not set>"` | `—` |
 | `quantity` / `quantity` | `PositiveIntegerField` | `NOT NULL; default="<not set>"` | `—` |
 | `line_total` / `line_total` | `DecimalField` | `NOT NULL; precision=12, scale=4; default="<not set>"` | `—` |
@@ -240,6 +246,35 @@ Constraints: `[]`.
 
 Unique together: `[]`. Ordering: `[]`.
 
+## invoicing.VendorStatementResponse
+
+Table: `invoice_vendor_statement_response`. Source: [backend/apps/invoicing/models.py](../../../../backend/apps/invoicing/models.py).
+
+| Field / column | Django type | Constraints / defaults | Relationship |
+|---|---|---|---|
+| `id` / `id` | `UUIDField` | `PK; unique; NOT NULL; length=32; default="uuid.uuid4 (callable; not evaluated)"` | `—` |
+| `statement` / `statement_id` | `ForeignKey` | `indexed; NOT NULL; default="<not set>"` | `invoicing.Invoice; PROTECT; reverse=vendor_responses` |
+| `vendor_company_reference` / `vendor_company_reference` | `UUIDField` | `indexed; NOT NULL; length=32; default="<not set>"` | `—` |
+| `response` / `response` | `CharField` | `NOT NULL; length=20; default="<not set>"` | `—` |
+| `note` / `note` | `TextField` | `NOT NULL; blank allowed; default="<not set>"` | `—` |
+| `references` / `references` | `JSONField` | `NOT NULL; blank allowed; default="builtins.list (callable; not evaluated)"` | `—` |
+| `statement_status` / `statement_status` | `CharField` | `NOT NULL; length=30; default="<not set>"` | `—` |
+| `statement_grand_total` / `statement_grand_total` | `DecimalField` | `NOT NULL; precision=14, scale=4; default="<not set>"` | `—` |
+| `responded_by` / `responded_by` | `UUIDField` | `NOT NULL; length=32; default="<not set>"` | `—` |
+| `created_at` / `created_at` | `DateTimeField` | `NOT NULL; default="django.utils.timezone.now (callable; not evaluated)"` | `—` |
+
+Choices (stored value → display label):
+
+- `response`: `[["confirmed","Confirmed"],["disputed","Disputed"]]`
+
+Indexes: `[["django.db.models.Index",[],{"name":"invoice_ven_stateme_ab9701_idx","fields":["statement","created_at"]}]]`.
+
+Constraints: `[]`.
+
+Unique together: `[]`. Ordering: `[]`.
+
 ## Migrations
 
 - [backend/apps/invoicing/migrations/0001_initial.py](../../../../backend/apps/invoicing/migrations/0001_initial.py)
+- [backend/apps/invoicing/migrations/0002_invoiceline_order_trace.py](../../../../backend/apps/invoicing/migrations/0002_invoiceline_order_trace.py)
+- [backend/apps/invoicing/migrations/0003_vendorstatementresponse.py](../../../../backend/apps/invoicing/migrations/0003_vendorstatementresponse.py)

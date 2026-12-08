@@ -2,6 +2,43 @@
 
 Active task: TASK-019 — in_progress.
 
+TASK-062 (2026-12-09, pushed to main 2026-12-09): catalog/{models,api,services}.py,
+integration/{catalog_import,finance_sync}.py, pricing/api.py, shared_api.py
+(PurchaseOrderViewSet), invoicing/api.py, fulfillment/api.py, routing/api.py; tests
+test_finance_hardening.py (new), test_map_enforcement.py. TASK-056 to TASK-062 were committed together and pushed to main on 2026-12-09. Next: admin answers to the nine
+follow-up questions; deploy on request (pull, rebuild, migrate: media 0003, invoicing 0002/0003).
+
+TASK-059/060/061 (2026-12-09, pushed to main 2026-12-09): pricing/services.py (rate and helpers),
+catalog/{models,api,services}.py, tenant/{views,services}.py, routing/api.py;
+invoicing/{generation.py (new), vendor_finance.py (new), api.py, models.py}, migrations
+invoicing 0002/0003, config/urls.py; frontend InvoicingPage.tsx; tests
+test_buyer_pricing_modes.py, test_invoice_auto_generation.py (rewritten),
+test_vendor_finance_api.py. Reference docs rendered from
+.local-copy/ai-context/inventory-task061.json (invoicing, media, platform). Next: client
+follow-up answers (TASK-058 list plus delivery acceptance and PO totals), then returns,
+shipping, invoice numbers, agreements, vendor evidence submission and reconciliation.
+
+TASK-058 (2026-12-08, pushed to main 2026-12-09): invoicing/api.py create/preview-from-orders
+(Buyer Wholesale unit price and total, one line per product and price),
+tests/test_invoice_auto_generation.py (+3). Client reply read from
+docs/CIXCI_Client_Questions_Pricing_Invoicing_Vendor_Finance_reply.docx (user file).
+Next: user sends the follow-up questions in TASK-058; then pricing (catalog price by
+buyer mode, one rate setting, agreements), then invoicing from delivered orders.
+
+TASK-057 (2026-12-08, pushed to main 2026-12-09): integration/catalog_media.py and
+catalog_sync.py (all feed images, hourly top-up), media/models.py + migration media 0003
+(not applied anywhere, not to the clone either), tests/test_vendor_catalog_media.py.
+Client questions doc: https://claude.ai/artifact/2xJWv8KpMxxziUfjf33TtQ and the Word file
+in docs/ (user file, untracked). Next: wait for the 14 answers before pricing work.
+
+TASK-055/056 (2026-12-08, pushed to main 2026-12-09): backend fulfillment/api.py
+(ReturnRequestSerializer, export-csv, import-returns message), invoicing/api.py
+(match-result validation, invoice update/destroy/issue/transition, audit helper),
+tests/test_finance_access_fixes.py (new), frontend FulfillmentPage.tsx. No migration.
+Local clone: only cixci-local-copy-db-1 was started; nothing written to it. Next: user
+answers the open decisions (TASK-055), then pricing, invoicing, vendor finance in that
+order; Balaji image sync fix after the image-count answer.
+
 TASK-052/053 (2026-12-08, pushed to main): routing/buyer_view.py (new) and its uses in
 routing/api.py, order_filters.py, integration/order_submission.py, fulfillment/
 {api,vendor_shipment_events}.py, catalog/{api,mapping_api}.py, shared_api.py,

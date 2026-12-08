@@ -100,6 +100,8 @@ interface InvoiceLine {
   source_module: string
   source_order_line_reference: string
   source_product_reference: string | null
+  buyer_order_number?: string
+  delivered_date?: string | null
   unit_price_snapshot: string
   quantity: number
   line_total: string
@@ -279,15 +281,18 @@ export default function InvoicingPage() {
 
   // Order preview for auto-invoice mode
   const { data: orderPreview, isFetching: previewLoading } = useQuery({
-    queryKey: ['invoice-order-preview', createCounterparty, createPeriodStart, createPeriodEnd],
+    queryKey: ['invoice-order-preview', createType, createCounterparty, createPeriodStart, createPeriodEnd],
     queryFn: () => api.get('/invoicing/invoices/preview-from-orders/', {
       params: {
+        invoice_type: createType,
         buyer_id: createCounterparty,
         period_start: createPeriodStart,
         period_end: createPeriodEnd,
       },
     }).then(r => r.data),
-    enabled: createOpen && createMode === 'auto' && !!createCounterparty && !!createPeriodStart && !!createPeriodEnd,
+    // Only these two documents are generated from delivered orders.
+    enabled: createOpen && createMode === 'auto' && ['buyer_invoice', 'vendor_statement'].includes(createType)
+      && !!createCounterparty && !!createPeriodStart && !!createPeriodEnd,
     retry: false,
   })
 
@@ -918,6 +923,12 @@ export default function InvoicingPage() {
                             <Typography variant="body2" sx={{ fontWeight: 500 }}>
                               {line.line_description || 'Product Line'}
                             </Typography>
+                            {(line.buyer_order_number || line.delivered_date) && (
+                              <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>
+                                {[line.buyer_order_number ? `Order ${line.buyer_order_number}` : '',
+                                  line.delivered_date ? `Delivered ${formatDate(line.delivered_date)}` : ''].filter(Boolean).join(' · ')}
+                              </Typography>
+                            )}
                             {line.source_product_reference && (
                               <Typography
                                 variant="caption"
@@ -1242,7 +1253,7 @@ export default function InvoicingPage() {
           {createMode === 'auto' && createCounterparty && createPeriodStart && createPeriodEnd && (
             <Box sx={{ mb: 3 }}>
               <Typography variant="subtitle2" sx={{ mb: 1.5, fontWeight: 600 }}>
-                Order Preview
+                Delivered Orders Preview
               </Typography>
               {previewLoading ? (
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 1 }}>
@@ -1278,8 +1289,8 @@ export default function InvoicingPage() {
                       <Table size="small" stickyHeader>
                         <TableHead>
                           <TableRow>
-                            <TableCell>PO Number</TableCell>
-                            <TableCell>Date</TableCell>
+                            <TableCell>Order</TableCell>
+                            <TableCell>Delivered</TableCell>
                             <TableCell align="right">Lines</TableCell>
                             <TableCell align="right">Total</TableCell>
                           </TableRow>
@@ -1311,13 +1322,13 @@ export default function InvoicingPage() {
                   )}
                   {orderPreview.orders_count === 0 && (
                     <Alert severity="warning" sx={{ mt: 1 }}>
-                      No billable orders found for this buyer in the selected period.
+                      No delivered, unbilled orders found for this company in the selected period.
                     </Alert>
                   )}
                 </Box>
               ) : (
                 <Typography variant="body2" color="text.secondary">
-                  Select a buyer and date range to preview matching orders.
+                  Choose Buyer Invoice or Vendor Statement, a company and a date range to preview delivered orders.
                 </Typography>
               )}
             </Box>

@@ -90,6 +90,8 @@ class MediaAsset(models.Model):
 
     # Content hash for integrity
     content_hash = models.CharField(max_length=512, blank=True)
+    # Vendor feed URLs this file was downloaded from (several URLs can serve the same file).
+    source_urls = models.JSONField(default=list, blank=True)
 
     # Access policy
     is_public = models.BooleanField(default=False)

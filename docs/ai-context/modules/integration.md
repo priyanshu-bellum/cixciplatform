@@ -45,7 +45,8 @@ Vendor API traffic in both directions is recorded in VendorRequestLog when calle
 Integration → Vendor Activity with an order trace (TASK-043, BR-INT-006). Admin saves vendor API mode, approved brand and validated config/credentials
 → transaction creates durable sync → after-commit task publication → page budget/
 cursor/lease processing → durable raw source/review and canonical Product adapter
-→ image processing. Commerce profiles bind connection/config versions → frozen
+→ (TASK-062: a null price in a feed row keeps the stored price; the Balaji finance poll is incremental, resumes after the
+page limit as `incomplete`, and releases lost runs) image processing (every feed image is kept, BR-INT-007; `MediaAsset.source_urls` records which feed URLs are stored and the hourly retry tops products up, TASK-057). Commerce profiles bind connection/config versions → frozen
 order facts → supplier dispatch/response/retry → incremental shipment poll or signed
 webhook → scoped handoff evidence. Outbound event rows retain retries; finance/
 return sync upserts provider mirror records.

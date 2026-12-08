@@ -18,6 +18,48 @@ def get_vendor_commission_percentage(vendor_id):
         return agreement.commission_percentage
     return Decimal("0.00")
 
+# The Standard Buyer Commission, in percent of MSRP. This is the one place the rate is
+# written; every price calculation and validation reads it through the functions below.
+STANDARD_BUYER_COMMISSION_PERCENTAGE = Decimal("14.00")
+
+
+def standard_buyer_commission_percentage():
+    return STANDARD_BUYER_COMMISSION_PERCENTAGE
+
+
+def buyer_commission_terms(buyer_company=None):
+    """(pricing mode, commission percent of MSRP) that apply to a buyer company.
+
+    No company, or a company on Standard, gets the standard rate (client decision
+    2026-12-08: a buyer is Standard unless set otherwise). No Buyer Commission is 0.
+    Custom uses the percentage saved on the company.
+    """
+    mode = getattr(buyer_company, "buyer_pricing_mode", "standard") if buyer_company else "standard"
+    if mode == "no_commission":
+        return "no_commission", Decimal("0.00")
+    if mode == "custom":
+        return "custom", getattr(buyer_company, "commission_percentage", standard_buyer_commission_percentage())
+    return "standard", standard_buyer_commission_percentage()
+
+
+def buyer_commission_amount(msrp, buyer_company=None):
+    """Buyer commission per unit = MSRP x the buyer's commission percentage."""
+    _, percentage = buyer_commission_terms(buyer_company)
+    return msrp * (percentage / Decimal("100.00"))
+
+
+def buyer_wholesale_price(vendor_wholesale_price, msrp, buyer_company=None):
+    """Buyer Wholesale Price = Vendor Wholesale Price + buyer commission.
+
+    Returns the vendor price unchanged when there is no MSRP to take a commission on,
+    and None when there is no vendor price.
+    """
+    if vendor_wholesale_price is None or msrp is None:
+        return vendor_wholesale_price
+    wholesale = Decimal(str(vendor_wholesale_price))
+    return wholesale + buyer_commission_amount(Decimal(str(msrp)), buyer_company)
+
+
 def calculate_prices_and_commissions(product, buyer_company, channel):
     """
     Core commission calculation engine.
@@ -26,26 +68,13 @@ def calculate_prices_and_commissions(product, buyer_company, channel):
     """
     vendor_wholesale_price = product.vendor_wholesale_price_amount or Decimal("0.00")
     srp = product.msrp or Decimal("0.00")
-    
+
     # 1. Buyer Pricing Mode & Commission Percentage
-    buyer_pricing_mode = "standard"
-    buyer_commission_percentage = Decimal("14.00")
-    
-    if buyer_company:
-        mode = getattr(buyer_company, "buyer_pricing_mode", "standard")
-        if mode == "no_commission":
-            buyer_pricing_mode = "no_commission"
-            buyer_commission_percentage = Decimal("0.00")
-        elif mode == "custom":
-            buyer_pricing_mode = "custom"
-            buyer_commission_percentage = getattr(buyer_company, "commission_percentage", Decimal("14.00"))
-        else:
-            buyer_pricing_mode = "standard"
-            buyer_commission_percentage = Decimal("14.00")
-            
+    buyer_pricing_mode, buyer_commission_percentage = buyer_commission_terms(buyer_company)
+
     # 2. CIXCI Buyer Commission = SRP * Buyer Commission Percentage
     buyer_side_commission_amount = srp * (buyer_commission_percentage / Decimal("100.00"))
-    
+
     # 3. Buyer Wholesale Price = Vendor Wholesale Price + CIXCI Buyer Commission
     buyer_facing_price = vendor_wholesale_price + buyer_side_commission_amount
     

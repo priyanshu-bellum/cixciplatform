@@ -31,6 +31,7 @@ from apps.fulfillment.api import urlpatterns as fulfillment_urls
 
 # Phase 4 — Finance
 from apps.invoicing.api import urlpatterns as invoicing_urls
+from apps.invoicing.vendor_finance import urlpatterns as vendor_finance_urls
 
 # Shared (Media, Analytics, Integration, Procurement, Launch)
 from apps.shared_api import (
@@ -63,6 +64,7 @@ api_v1 = [
 
     # ── Phase 4: Finance ──────────────────────────────────────
     path("invoicing/",      include(invoicing_urls)),
+    path("vendor-finance/", include(vendor_finance_urls)),
     path("integration/",    include(vendor_catalog_urls + integration_urlpatterns)),
 
     # ── Phase 5: Intelligence ─────────────────────────────────

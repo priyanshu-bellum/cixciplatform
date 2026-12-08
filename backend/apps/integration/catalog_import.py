@@ -21,6 +21,7 @@ from .models import VendorCatalogItem
 
 # CharField model fields that vendor APIs commonly return as null.
 # Remove from attrs so the model default applies instead of DRF rejecting None.
+_PRICE_FIELDS = ("vendor_wholesale_price_amount", "msrp", "map_price", "sale_price")
 _NULLABLE_TEXT_FIELDS = frozenset({
     "series", "color", "short_description", "warranty",
     "meta_title", "meta_description", "promo_information",
@@ -442,6 +443,12 @@ def ingest_rows(connection, run, items, actor, *, corrections=None, notify=True)
         for _key in list(attrs):
             if attrs[_key] is None and _key in _NULLABLE_TEXT_FIELDS:
                 del attrs[_key]
+        if product is not None:
+            # A feed row that sends null for a price leaves the stored price as it is;
+            # a price is never cleared by a missing value.
+            for _key in _PRICE_FIELDS:
+                if _key in attrs and attrs[_key] is None:
+                    del attrs[_key]
         serializer, valid = None, False
         if product is None and (attrs.get('launch_date') is None or attrs.get('launch_date') == ''):
             # Canonical Product validation requires Launch Date for every new

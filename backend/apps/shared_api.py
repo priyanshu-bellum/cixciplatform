@@ -1659,13 +1659,34 @@ class PurchaseOrderViewSet(CheckAccessMixin, viewsets.ModelViewSet):
     def get_queryset(self):
         user = self.request.user
         qs = PurchaseOrder.objects.all().order_by("-created_at")
-        if not user.is_cixci_admin and user.entity:
-            company = user.entity.company
-            if company.company_type == "vendor":
-                qs = qs.filter(vendor_company_reference=company.id)
-            elif company.company_type == "buyer":
-                qs = qs.filter(company_scope_reference=company.id)
-        return qs
+        if user.is_cixci_admin:
+            return qs
+        company = user.entity.company if user.entity else None
+        if company is not None and company.company_type == "vendor":
+            return qs.filter(vendor_company_reference=company.id)
+        if company is not None and company.company_type == "buyer":
+            return qs.filter(company_scope_reference=company.id)
+        # No company, or a company type with no purchase orders of its own: nothing.
+        return qs.none()
+
+    # Facts fixed when the purchase order was created; only a CIXCI admin corrects them.
+    FROZEN_FIELDS = ("total_amount", "pricing_snapshot_reference", "currency", "vendor_company_reference", "po_number")
+
+    def perform_update(self, serializer):
+        from rest_framework.exceptions import ValidationError
+        user = self.request.user
+        if not user.is_cixci_admin:
+            order = serializer.instance
+            changed = [field for field in self.FROZEN_FIELDS
+                       if field in serializer.validated_data and serializer.validated_data[field] != getattr(order, field)]
+            if changed:
+                raise ValidationError({field: "This value is fixed when the purchase order is created." for field in changed})
+            new_status = serializer.validated_data.get("status")
+            if new_status == "approved" and order.status != "approved":
+                from apps.tenant.services import check_access
+                if not check_access(user, "procurement.po.approve").granted:
+                    raise ValidationError({"status": "Approving a purchase order needs the approval permission."})
+        serializer.save()
 
     def create(self, request, *args, **kwargs):
         data = request.data.copy()

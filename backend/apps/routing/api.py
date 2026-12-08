@@ -359,7 +359,10 @@ class OrderSerializer(serializers.ModelSerializer):
                             line.setdefault("line_total", (msrp_price * qty) if msrp_price else (float(effective_price) * qty))
                 # Resolve MSRP from product if missing
                 if line.get("msrp_snapshot") is None:
-                    prod = Product.objects.filter(sku=line.get("sku")).first()
+                    same_sku = Product.objects.filter(sku=line.get("sku"))
+                    if line.get("vendor_id"):
+                        same_sku = same_sku.filter(vendor_company_reference=line["vendor_id"])
+                    prod = same_sku.first()
                     if prod and prod.msrp:
                         line["msrp_snapshot"] = float(prod.msrp)
                 enriched.append(line)
@@ -1037,7 +1040,10 @@ class OrderViewSet(BuyerScopedQuerysetMixin, viewsets.ModelViewSet):
                 color = prod.color or "N/A"
                 if msrp_val is None and prod.msrp:
                     msrp_val = float(prod.msrp)
-                if prod.buyer_wholesale_price is not None:
+                # The price the order was placed at (its snapshot), not today's catalog price.
+                if line.unit_price_snapshot:
+                    buyer_wholesale_price = float(line.unit_price_snapshot)
+                elif prod.buyer_wholesale_price is not None:
                     buyer_wholesale_price = float(prod.buyer_wholesale_price)
                 if getattr(prod, "vendor_wholesale_price_amount", None) is not None:
                     vendor_wholesale_price = float(prod.vendor_wholesale_price_amount)

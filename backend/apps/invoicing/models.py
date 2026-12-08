@@ -229,6 +229,13 @@ class InvoiceLine(models.Model):
         help_text="EffectivePriceSnapshot ID — snapshot evidence; not a live FK"
     )
     source_fulfillment_evidence_reference = models.UUIDField(null=True, blank=True)
+    # Traceability of a line generated from a delivered order line (snapshot values).
+    source_order_reference = models.UUIDField(null=True, blank=True, db_index=True)
+    source_suborder_reference = models.UUIDField(null=True, blank=True, db_index=True)
+    buyer_order_number = models.CharField(max_length=200, blank=True)
+    sku = models.CharField(max_length=255, blank=True)
+    upc = models.CharField(max_length=255, blank=True)
+    delivered_date = models.DateField(null=True, blank=True)
 
     # Values snapshotted at line creation (immutable)
     unit_price_snapshot = models.DecimalField(max_digits=12, decimal_places=4)
@@ -355,3 +362,37 @@ class VendorReconciliationMatchResult(models.Model):
     class Meta:
         db_table = "invoice_reconciliation_match_result"
         indexes = [models.Index(fields=["upload_job", "match_result_status"])]
+
+
+# ─── Vendor statement response (Vendor Financial API) ─────────────────────────
+
+class VendorStatementResponse(models.Model):
+    """
+    A vendor's confirmation or dispute of one of its statements. Append-only: a later
+    answer is a new row. It is the vendor's word on the statement, never a change to
+    the statement, its lines or its status.
+    """
+    CONFIRMED = "confirmed"
+    DISPUTED = "disputed"
+    RESPONSES = [(CONFIRMED, "Confirmed"), (DISPUTED, "Disputed")]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    statement = models.ForeignKey(Invoice, on_delete=models.PROTECT, related_name="vendor_responses")
+    vendor_company_reference = models.UUIDField(db_index=True)
+    response = models.CharField(max_length=20, choices=RESPONSES)
+    note = models.TextField(blank=True)
+    references = models.JSONField(default=list, blank=True, help_text="The vendor's own document references")
+    # The statement as the vendor saw it when answering.
+    statement_status = models.CharField(max_length=30)
+    statement_grand_total = models.DecimalField(max_digits=14, decimal_places=4)
+    responded_by = models.UUIDField()
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        db_table = "invoice_vendor_statement_response"
+        indexes = [models.Index(fields=["statement", "created_at"])]
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValueError("VendorStatementResponse is append-only. Record a new response instead.")
+        super().save(*args, **kwargs)

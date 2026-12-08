@@ -127,9 +127,9 @@ Serializer: `none` at framework/dynamic (inspect handler).
 
 - `list`: `rest_framework.mixins.ListModelMixin.list` in framework/dynamic (inspect handler). Direct request/query keys: none declared. Direct Response dictionary keys: none declared. Local service imports: none declared.
 - `create`: `rest_framework.mixins.CreateModelMixin.create` in framework/dynamic (inspect handler). Direct request/query keys: none declared. Direct Response dictionary keys: none declared. Local service imports: none declared.
-- `create_from_orders`: `apps.invoicing.api.InvoiceViewSet.create_from_orders` in [backend/apps/invoicing/api.py](../../../../backend/apps/invoicing/api.py). Direct request/query keys: none declared. Direct Response dictionary keys: `error`, `errors`, `exceptions`. Local service imports: `apps.catalog.models.Product`, `apps.procurement.models.POStatus`, `apps.procurement.models.PurchaseOrder`, `apps.procurement.models.PurchaseOrderLine`.
+- `create_from_orders`: `apps.invoicing.api.InvoiceViewSet.create_from_orders` in [backend/apps/invoicing/api.py](../../../../backend/apps/invoicing/api.py). Direct request/query keys: `currency`, `run_label`. Direct Response dictionary keys: `error`, `exceptions`. Local service imports: none declared.
 - `create_manual`: `apps.invoicing.api.InvoiceViewSet.create_manual` in [backend/apps/invoicing/api.py](../../../../backend/apps/invoicing/api.py). Direct request/query keys: none declared. Direct Response dictionary keys: `error`, `errors`. Local service imports: none declared.
-- `preview_from_orders`: `apps.invoicing.api.InvoiceViewSet.preview_from_orders` in [backend/apps/invoicing/api.py](../../../../backend/apps/invoicing/api.py). Direct request/query keys: `buyer_id`, `period_end`, `period_start`. Direct Response dictionary keys: `buyer`, `error`, `errors`, `estimated_total`, `orders`, `orders_count`, `period_end`, `period_start`, `total_lines`, `zero_price_lines`. Local service imports: `apps.catalog.models.Product`, `apps.procurement.models.POStatus`, `apps.procurement.models.PurchaseOrder`, `apps.procurement.models.PurchaseOrderLine`, `apps.tenant.models.Company`.
+- `preview_from_orders`: `apps.invoicing.api.InvoiceViewSet.preview_from_orders` in [backend/apps/invoicing/api.py](../../../../backend/apps/invoicing/api.py). Direct request/query keys: none declared. Direct Response dictionary keys: `buyer`, `error`, `errors`, `invoice_type`, `period_end`, `period_start`. Local service imports: `apps.tenant.models.Company`.
 - `retrieve`: `rest_framework.mixins.RetrieveModelMixin.retrieve` in framework/dynamic (inspect handler). Direct request/query keys: none declared. Direct Response dictionary keys: none declared. Local service imports: none declared.
 - `update`: `rest_framework.mixins.UpdateModelMixin.update` in framework/dynamic (inspect handler). Direct request/query keys: none declared. Direct Response dictionary keys: none declared. Local service imports: none declared.
 - `partial_update`: `rest_framework.mixins.UpdateModelMixin.partial_update` in framework/dynamic (inspect handler). Direct request/query keys: none declared. Direct Response dictionary keys: none declared. Local service imports: none declared.
@@ -162,7 +162,7 @@ implement signature or session validation instead of DRF policies.
 
 Serializer: `apps.invoicing.api.ReconciliationMatchResultSerializer` at [backend/apps/invoicing/api.py](../../../../backend/apps/invoicing/api.py).
 
-Serializer fields: `["id","upload_job","invoice_line","match_result_status","cixci_line_total","vendor_reported_total","vendor_line_reference","variance_amount","resolution_note","resolved_at","created_at"]`. Read-only fields: `["id","created_at"]`. Excluded: `[]`. Validation methods: none declared.
+Serializer fields: `["id","upload_job","invoice_line","match_result_status","cixci_line_total","vendor_reported_total","vendor_line_reference","variance_amount","resolution_note","resolved_at","created_at"]`. Read-only fields: `["id","created_at"]`. Excluded: `[]`. Validation methods: `validate`.
 
 | Method | Endpoint | Action |
 |---|---|---|

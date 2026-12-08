@@ -161,7 +161,8 @@ def recalculate_buyer_compatibility_projection(
             ).filter(
                 Q(buyer_company_reference=company.id) | Q(buyer_company_reference__isnull=True)
             )
-            except_skus = set(approved_exceptions.values_list("sku", flat=True))
+            # An exception belongs to one vendor's SKU; another vendor may use the same SKU.
+            except_skus = set(approved_exceptions.values_list("vendor_company_reference", "sku"))
 
             excluded_product_ids = []
             for p in map_products:
@@ -172,8 +173,9 @@ def recalculate_buyer_compatibility_projection(
                 if p.map_price is not None:
                     wholesale = Decimal(str(p.vendor_wholesale_price_amount or "0.00"))
                     msrp_val = Decimal(str(p.msrp or "0.00"))
-                    buyer_wholesale_price = wholesale + msrp_val * Decimal("0.14")
-                    if buyer_wholesale_price >= p.map_price and p.sku not in except_skus:
+                    from apps.pricing.services import buyer_commission_amount
+                    buyer_wholesale_price = wholesale + buyer_commission_amount(msrp_val)
+                    if buyer_wholesale_price >= p.map_price and (p.vendor_company_reference, p.sku) not in except_skus:
                         excluded_product_ids.append(p.id)
                         continue
 

@@ -1161,7 +1161,7 @@ export default function FulfillmentPage() {
                       <TableCell>SKU</TableCell>
                       <TableCell>UPC</TableCell>
                       <TableCell>Qty</TableCell>
-                      <TableCell>Wholesale Price</TableCell>
+                      {!isBuyer && <TableCell>Wholesale Price</TableCell>}
                       <TableCell>Status</TableCell>
                       <TableCell>Received Date</TableCell>
                       <TableCell>Refunded Amount</TableCell>
@@ -1198,11 +1198,13 @@ export default function FulfillmentPage() {
                           <TableCell>
                             <Typography variant="body2">{req.return_quantity ?? req.quantity ?? 1}</Typography>
                           </TableCell>
-                          <TableCell>
-                            <Typography variant="body2">
-                              {req.vendor_wholesale_price != null ? formatCurrency(req.vendor_wholesale_price) : '\u2014'}
-                            </Typography>
-                          </TableCell>
+                          {!isBuyer && (
+                            <TableCell>
+                              <Typography variant="body2">
+                                {req.vendor_wholesale_price != null ? formatCurrency(req.vendor_wholesale_price) : '\u2014'}
+                              </Typography>
+                            </TableCell>
+                          )}
                           <TableCell>
                             <StatusChip status={returnStatusKey(rawStatus)} label={statusDisplay} />
                           </TableCell>

@@ -144,6 +144,8 @@ class ProductSerializerBase(serializers.ModelSerializer):
                     self.context["_buyer_compatible_devices"] = {str(value) for value in (buyer_portfolio_device_ids(user) or set())}
                 allowed_devices = self.context["_buyer_compatible_devices"]
                 ret["device_compatibility"] = [row for row in ret["device_compatibility"] if str(row.get("device_id")) in allowed_devices]
+            if is_buyer and "buyer_wholesale_price" in ret:
+                ret["buyer_wholesale_price"] = instance.price_for_buyer(user.company)
             if is_buyer:
                 from .offer_services import mapping_reference
                 ret['export_mappings'] = [mapping_reference(mapping) for mapping in getattr(instance, '_buyer_export_mappings', [])]
@@ -1697,7 +1699,8 @@ class ProductViewSet(CheckAccessMixin, viewsets.ModelViewSet):
         ).filter(
             Q(buyer_company_reference=company.id) | Q(buyer_company_reference__isnull=True)
         )
-        except_skus = set(approved_exceptions.values_list("sku", flat=True))
+        # An exception belongs to one vendor's SKU; another vendor may use the same SKU.
+        except_skus = set(approved_exceptions.values_list("vendor_company_reference", "sku"))
 
         excluded_product_ids = []
         for p in map_products:
@@ -1708,8 +1711,9 @@ class ProductViewSet(CheckAccessMixin, viewsets.ModelViewSet):
             if p.map_price is not None:
                 wholesale = Decimal(str(p.vendor_wholesale_price_amount or "0.00"))
                 msrp_val = Decimal(str(p.msrp or "0.00"))
-                buyer_wholesale_price = wholesale + msrp_val * Decimal("0.14")
-                if buyer_wholesale_price >= p.map_price and p.sku not in except_skus:
+                from apps.pricing.services import buyer_commission_amount
+                buyer_wholesale_price = wholesale + buyer_commission_amount(msrp_val)
+                if buyer_wholesale_price >= p.map_price and (p.vendor_company_reference, p.sku) not in except_skus:
                     excluded_product_ids.append(p.id)
                     continue
 
@@ -2958,8 +2962,8 @@ class ProductViewSet(CheckAccessMixin, viewsets.ModelViewSet):
 
                 # Buyer Wholesale Price must be lower than MAP Price unless an approved pricing exception exists.
                 if wholesale_price is not None and msrp is not None:
-                    buyer_commission_percentage = Decimal("14.00")
-                    buyer_commission_amount = msrp * (buyer_commission_percentage / Decimal("100.00"))
+                    from apps.pricing.services import buyer_commission_amount as standard_commission_amount
+                    buyer_commission_amount = standard_commission_amount(msrp)
                     buyer_wholesale_price = wholesale_price + buyer_commission_amount
                     from apps.pricing.services import check_pricing_exception_exists
                     has_exception = check_pricing_exception_exists(vendor_company_id, sku)
@@ -2991,7 +2995,8 @@ class ProductViewSet(CheckAccessMixin, viewsets.ModelViewSet):
                     })
                 buyer_wholes_temp = wholesale_price
                 if wholesale_price is not None and msrp is not None:
-                    buyer_wholes_temp = wholesale_price + msrp * Decimal("0.14")
+                    from apps.pricing.services import buyer_commission_amount as standard_commission_amount
+                    buyer_wholes_temp = wholesale_price + standard_commission_amount(msrp)
 
                 if buyer_wholes_temp is not None and sale_price < buyer_wholes_temp:
                     row_errors.append({
@@ -3016,8 +3021,8 @@ class ProductViewSet(CheckAccessMixin, viewsets.ModelViewSet):
 
             # --- Backend-Calculated Buyer Wholesale Price Validation ---
             if wholesale_price is not None and msrp is not None:
-                buyer_commission_percentage = Decimal("14.00")
-                buyer_commission_amount = msrp * (buyer_commission_percentage / Decimal("100.00"))
+                from apps.pricing.services import buyer_commission_amount as standard_commission_amount
+                buyer_commission_amount = standard_commission_amount(msrp)
                 buyer_wholesale_price = wholesale_price + buyer_commission_amount
                 
                 if buyer_wholesale_price <= wholesale_price:
@@ -3980,7 +3985,8 @@ class BuyerExportJobViewSet(BuyerScopedQuerysetMixin, viewsets.GenericViewSet):
                 )
             else:
                 approved_exceptions = approved_exceptions.filter(buyer_company_reference__isnull=True)
-            except_skus = set(approved_exceptions.values_list("sku", flat=True))
+            # An exception belongs to one vendor's SKU; another vendor may use the same SKU.
+            except_skus = set(approved_exceptions.values_list("vendor_company_reference", "sku"))
             
             from config.cache_service import company_cache
             vendor_ids = list({p.vendor_company_reference for p in products if p.vendor_company_reference})
@@ -3998,8 +4004,9 @@ class BuyerExportJobViewSet(BuyerScopedQuerysetMixin, viewsets.GenericViewSet):
                     # 1. Buyer wholesale price vs MAP price
                     wholesale = Decimal(str(p.vendor_wholesale_price_amount or "0.00"))
                     msrp_val = Decimal(str(p.msrp or "0.00"))
-                    buyer_wholesale_price = wholesale + msrp_val * Decimal("0.14")
-                    if buyer_wholesale_price >= p.map_price and p.sku not in except_skus:
+                    from apps.pricing.services import buyer_commission_amount
+                    buyer_wholesale_price = wholesale + buyer_commission_amount(msrp_val)
+                    if buyer_wholesale_price >= p.map_price and (p.vendor_company_reference, p.sku) not in except_skus:
                         violations.append((p, f"Product {p.sku} Buyer Wholesale Price ({buyer_wholesale_price}) is not lower than MAP Price ({p.map_price})."))
                         continue
                         

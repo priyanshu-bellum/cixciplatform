@@ -2,6 +2,33 @@
 
 Active task: TASK-019 — in_progress.
 
+TASK-062 (2026-12-09, completed, pushed to main 2026-12-09): finance hardening (price change audit, feed
+nulls keep prices, admin-only approvals, vendor+SKU lookups, fixed purchase order facts,
+issued-only documents for counterparties, incremental Balaji finance sync). No migration.
+Backend 1,234 passed. Follow-up questions are with the CIXCI admin
+(docs/CIXCI_Admin_Follow_Up_Questions_Pricing_Invoicing_Vendor_Finance.docx).
+
+TASK-059/060/061 (2026-12-09, completed, pushed to main 2026-12-09): one Buyer Wholesale calculation and
+catalog price by buyer mode; buyer invoices and vendor statements from delivered order
+lines (never twice); Vendor Financial API statements/lines/responses. Deploy needs
+migrations media 0003, invoicing 0002 and 0003 (dry-run on the clone passed, rolled back).
+Backend 1,216 passed.
+
+TASK-058 (2026-12-08, in_progress, pushed to main 2026-12-09): client replied to the 14 questions
+(docs/..._reply.docx); decisions in BR-PRC-003 / BR-INV-002; invoice lines now at Buyer
+Wholesale. Six answers need a follow-up question (listed in TASK-058) before their work.
+
+TASK-057 (2026-12-08, completed, pushed to main 2026-12-09): vendor products keep every feed image;
+hourly retry adds missing ones. Deploy needs migration media 0003. Client questions:
+docs/CIXCI_Client_Questions_Pricing_Invoicing_Vendor_Finance.docx (14, awaiting answers).
+
+TASK-056 (2026-12-08, in_progress, pushed to main 2026-12-09): buyers no longer get the vendor
+wholesale price on returns; match results stay in the caller's own job; invoices are
+editable only as drafts and invoice actions are audited. No migration.
+
+TASK-055 (2026-12-08, pending): read-only comparison with the client's pricing,
+invoicing and vendor invoice API documents; gaps and three security findings in TASKS.
+
 TASK-054 (pending): user decisions listed in TASKS (brand/export/shipping-fees vendor
 names, SKU/quantity rules, phone).
 TASK-053 (2026-12-08, completed, pushed): admin catalog MSRP filter restored.
