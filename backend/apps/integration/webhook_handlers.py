@@ -249,7 +249,11 @@ def handle_shipment_event(event_type, record, profile, receipt):
 
 
 def handle_finance_event(event_type, record_type, record, profile, receipt):
-    """Handle invoice.created, invoice.paid, credit_memo.created, payment.applied."""
+    """Handle invoice.created, invoice.paid, credit_memo.created, payment.applied.
+
+    Stored through the same code as the finance sync, so a webhook and a poll of one
+    record produce the same result and the same history.
+    """
     if not isinstance(record, dict):
         return
     external_id = str(record.get('id', ''))
@@ -257,37 +261,13 @@ def handle_finance_event(event_type, record_type, record, profile, receipt):
         receipt.error_code = 'MISSING_FINANCE_ID'
         return
 
-    defaults = {
-        'vendor_company': profile.vendor_company,
-        'external_number': str(record.get('invoice_number') or record.get('number', ''))[:200],
-        'status': str(record.get('status', ''))[:50],
-        'total_cents': int(record.get('total_cents', 0) or 0),
-        'amount_due_cents': int(record.get('amount_due_cents') or record.get('amount_remaining_cents') or 0),
-        'currency': str(record.get('currency', 'USD'))[:3],
-        'po_number': str(record.get('po_number', ''))[:150],
-        'pdf_url': str(record.get('pdf_url', ''))[:1000],
-        'raw_data': record,
-        'source': 'webhook',
-    }
-    for date_field in ('issued_on', 'due_on'):
-        raw = record.get(date_field)
-        if raw:
-            try:
-                from django.utils.dateparse import parse_date
-                defaults[date_field] = parse_date(str(raw)[:10])
-            except (ValueError, TypeError):
-                pass
-
-    for applied in record.get('applied_to', []):
-        if isinstance(applied, dict) and applied.get('invoice_number') and not defaults['po_number']:
-            defaults['po_number'] = str(applied.get('po_number', ''))[:150]
-
+    from .finance_sync import _upsert_finance
     try:
-        obj, created = VendorFinanceRecord.objects.update_or_create(
-            profile=profile, record_type=record_type, external_id=external_id[:200],
-            defaults=defaults,
-        )
-    except IntegrityError:
+        obj = _upsert_finance(record, record_type, profile, source='webhook')
+    except (ValueError, TypeError):
+        receipt.error_code = 'INVALID_FINANCE_AMOUNT'
+        return
+    if obj is None:
         receipt.error_code = 'FINANCE_RECORD_CONFLICT'
         return
 
@@ -305,34 +285,23 @@ def handle_return_event(event_type, record, profile, receipt):
         receipt.error_code = 'MISSING_RETURN_ID'
         return
 
-    defaults = {
-        'vendor_company': profile.vendor_company,
-        'status': str(record.get('status', ''))[:50],
-        'source_order_number': str(record.get('source_order', {}).get('order_number', '') if isinstance(record.get('source_order'), dict) else record.get('source_order', ''))[:200],
-        'po_number': str(record.get('source_order', {}).get('po_number', '') if isinstance(record.get('source_order'), dict) else record.get('po_number', ''))[:150],
-        'total_cents': int(record.get('total_cents', 0) or 0),
-        'currency': str(record.get('currency', 'USD'))[:3],
-        'credit_memo_id': str(record.get('credit_memo', {}).get('id', '') if isinstance(record.get('credit_memo'), dict) else record.get('credit_memo', ''))[:200],
-        'raw_data': record,
-        'source': 'webhook',
-    }
-
+    from .finance_sync import _upsert_return
     try:
-        obj, created = VendorReturnRecord.objects.update_or_create(
-            profile=profile, external_id=external_id[:200],
-            defaults=defaults,
-        )
-    except IntegrityError:
+        obj = _upsert_return(record, profile, source='webhook')
+    except (ValueError, TypeError):
+        receipt.error_code = 'INVALID_RETURN_AMOUNT'
+        return
+    if obj is None:
         receipt.error_code = 'RETURN_RECORD_CONFLICT'
         return
 
-    if defaults['po_number']:
-        dispatch = _resolve_dispatch(profile, defaults['po_number'], defaults['source_order_number'])
+    if obj.po_number:
+        dispatch = _resolve_dispatch(profile, obj.po_number, obj.source_order_number)
         if dispatch:
             _fire_outbound_event(
                 profile.vendor_company_id, f'return.{event_type.split(".")[-1]}',
                 {'dispatch_id': str(dispatch.pk), 'po_number': dispatch.po_number,
-                 'return_id': external_id[:100], 'status': defaults['status']},
+                 'return_id': external_id[:100], 'status': obj.status},
                 source_id=f'return:{dispatch.pk}:{external_id}')
 
     audit(f'webhook_return_{event_type.split(".")[-1]}', profile.connection, profile.updated_by,

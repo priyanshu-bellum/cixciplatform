@@ -86,7 +86,7 @@ implement signature or session validation instead of DRF policies.
 
 Serializer: `apps.pricing.api.MapExceptionSerializer` at [backend/apps/pricing/api.py](../../../../backend/apps/pricing/api.py).
 
-Serializer fields: `["id","vendor_company_reference","product_reference","sku","buyer_company_reference","approved_minimum_price","start_date","end_date","status","approval_notes","created_at","updated_at"]`. Read-only fields: `["id","created_at","updated_at"]`. Excluded: `[]`. Validation methods: none declared.
+Serializer fields: `["id","vendor_company_reference","product_reference","sku","buyer_company_reference","approved_minimum_price","start_date","end_date","status","approval_notes","created_at","updated_at"]`. Read-only fields: `["id","created_at","updated_at"]`. Excluded: `[]`. Validation methods: `validate`.
 
 | Method | Endpoint | Action |
 |---|---|---|
@@ -182,6 +182,38 @@ service calls and conditional response redaction must be read in source.
 
 Frontend consumers (resource-path text matches; confirm action callers): [frontend/src/pages/RegionalPage.tsx](../../../../frontend/src/pages/RegionalPage.tsx).
 
+## apps.pricing.api.StandardCommissionRateViewSet
+
+Handler: [backend/apps/pricing/api.py](../../../../backend/apps/pricing/api.py). Declared queryset model: `pricing.StandardCommissionRate`.
+
+Declared permissions: `rest_framework.permissions.IsAuthenticated`. Authentication: `apps.integration.authentication.CompanyAPIKeyAuthentication`, `rest_framework_simplejwt.authentication.JWTAuthentication`, `rest_framework.authentication.SessionAuthentication`.
+
+Throttles: `rest_framework.throttling.AnonRateThrottle`, `rest_framework.throttling.UserRateThrottle`. Required capability: `none`.
+
+Action capability map: `{}`.
+
+These are declarations, not a complete access proof: read custom permission,
+queryset and action checks in the handler and its mixins. Plain Django views may
+implement signature or session validation instead of DRF policies.
+
+Serializer: `apps.pricing.api.StandardCommissionRateSerializer` at [backend/apps/pricing/api.py](../../../../backend/apps/pricing/api.py).
+
+Serializer fields: `["id","percentage","effective_from","note","created_by","created_at"]`. Read-only fields: `["id","created_by","created_at"]`. Excluded: `[]`. Validation methods: `validate_percentage`, `validate_effective_from`.
+
+| Method | Endpoint | Action |
+|---|---|---|
+| GET | `/api/v1/pricing/standard-commission-rates/` | `list` |
+| POST | `/api/v1/pricing/standard-commission-rates/` | `create` |
+
+- `list`: `apps.pricing.api.StandardCommissionRateViewSet.list` in [backend/apps/pricing/api.py](../../../../backend/apps/pricing/api.py). Direct request/query keys: none declared. Direct Response dictionary keys: `current_percentage`, `default_percentage`, `history`. Local service imports: none declared.
+- `create`: `rest_framework.mixins.CreateModelMixin.create` in framework/dynamic (inspect handler). Direct request/query keys: none declared. Direct Response dictionary keys: none declared. Local service imports: none declared.
+
+Request/response key extraction is static and partial; inherited CRUD uses the
+serializer above. Action-specific serializers, nested schemas, validations,
+service calls and conditional response redaction must be read in source.
+
+Frontend consumers (resource-path text matches; confirm action callers): [frontend/src/pages/settings/StandardCommissionPanel.tsx](../../../../frontend/src/pages/settings/StandardCommissionPanel.tsx).
+
 ## apps.pricing.api.VendorCommissionAgreementViewSet
 
 Handler: [backend/apps/pricing/api.py](../../../../backend/apps/pricing/api.py). Declared queryset model: `pricing.VendorCommissionAgreement`.
@@ -198,7 +230,7 @@ implement signature or session validation instead of DRF policies.
 
 Serializer: `apps.pricing.api.VendorCommissionAgreementSerializer` at [backend/apps/pricing/api.py](../../../../backend/apps/pricing/api.py).
 
-Serializer fields: `["id","vendor_company_reference","commission_percentage","status","approved_at","approved_by","created_at","updated_at"]`. Read-only fields: `["id","created_at","updated_at"]`. Excluded: `[]`. Validation methods: none declared.
+Serializer fields: `["id","vendor_company_reference","commission_percentage","status","approved_at","approved_by","created_at","updated_at"]`. Read-only fields: `["id","approved_at","approved_by","created_at","updated_at"]`. Excluded: `[]`. Validation methods: `validate`.
 
 | Method | Endpoint | Action |
 |---|---|---|

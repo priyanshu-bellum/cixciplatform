@@ -161,7 +161,12 @@ class WebhookReceiverView(View):
                     status='received',
                 )
         except IntegrityError:
-            return JsonResponse({'status': 'duplicate', 'event_id': event_id}, status=200)
+            receipt = VendorWebhookReceipt.objects.filter(profile=profile, provider_event_id=event_id[:200]).first()
+            if receipt is None or receipt.status != 'failed':
+                return JsonResponse({'status': 'duplicate', 'event_id': event_id}, status=200)
+            # The first delivery of this event failed while being handled: the vendor
+            # sending it again is the chance to handle it, not a duplicate to drop.
+            receipt.error_code = ''
 
         route = config.get('event_routes', {}).get(event_type, 'ignore')
         if route == 'ignore' or is_test:

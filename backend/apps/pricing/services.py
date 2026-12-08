@@ -23,8 +23,27 @@ def get_vendor_commission_percentage(vendor_id):
 STANDARD_BUYER_COMMISSION_PERCENTAGE = Decimal("14.00")
 
 
+# The rate in force is read from StandardCommissionRate and remembered briefly, so a
+# page of products does not query it once per product. A CIXCI admin changes it in
+# Settings; until a rate has been saved there, the approved 14% above applies.
+_RATE_MEMO_SECONDS = 30
+_rate_memo = {"until": 0.0, "value": None}
+
+
+def reset_standard_rate_cache():
+    _rate_memo.update(until=0.0, value=None)
+
+
 def standard_buyer_commission_percentage():
-    return STANDARD_BUYER_COMMISSION_PERCENTAGE
+    import time
+    now = time.monotonic()
+    if now >= _rate_memo["until"]:
+        from .models import StandardCommissionRate
+        row = (StandardCommissionRate.objects.filter(effective_from__lte=timezone.now())
+               .order_by("-effective_from", "-created_at").values_list("percentage", flat=True).first())
+        _rate_memo.update(until=now + _RATE_MEMO_SECONDS, value=row)
+    saved = _rate_memo["value"]
+    return saved if saved is not None else STANDARD_BUYER_COMMISSION_PERCENTAGE
 
 
 def buyer_commission_terms(buyer_company=None):

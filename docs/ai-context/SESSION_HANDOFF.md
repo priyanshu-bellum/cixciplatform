@@ -2,6 +2,13 @@
 
 Active task: TASK-019 — in_progress.
 
+TASK-063 (2026-12-09, pushed to main 2026-12-09): integration/{commerce_models,
+finance_sync,webhook_handlers,webhook_receiver,commerce_api,models}.py + migration 0014;
+pricing/{models,services,api}.py + migration 0005; frontend IntegrationPage.tsx, StubPages.tsx,
+settings/StandardCommissionPanel.tsx; tests test_finance_evidence.py,
+test_standard_commission_rate.py, conftest.py. Open user decision: hash company API keys
+(a key could then be copied only at creation).
+
 TASK-062 (2026-12-09, pushed to main 2026-12-09): catalog/{models,api,services}.py,
 integration/{catalog_import,finance_sync}.py, pricing/api.py, shared_api.py
 (PurchaseOrderViewSet), invoicing/api.py, fulfillment/api.py, routing/api.py; tests

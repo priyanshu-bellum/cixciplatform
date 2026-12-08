@@ -212,6 +212,25 @@ Constraints: `[]`.
 
 Unique together: `[]`. Ordering: `[]`.
 
+## pricing.StandardCommissionRate
+
+Table: `pricing_standard_commission_rate`. Source: [backend/apps/pricing/models.py](../../../../backend/apps/pricing/models.py).
+
+| Field / column | Django type | Constraints / defaults | Relationship |
+|---|---|---|---|
+| `id` / `id` | `UUIDField` | `PK; unique; NOT NULL; length=32; default="uuid.uuid4 (callable; not evaluated)"` | `—` |
+| `percentage` / `percentage` | `DecimalField` | `NOT NULL; precision=5, scale=2; default="<not set>"` | `—` |
+| `effective_from` / `effective_from` | `DateTimeField` | `indexed; NOT NULL; default="django.utils.timezone.now (callable; not evaluated)"` | `—` |
+| `note` / `note` | `TextField` | `NOT NULL; blank allowed; default="<not set>"` | `—` |
+| `created_by` / `created_by` | `UUIDField` | `NOT NULL; length=32; default="<not set>"` | `—` |
+| `created_at` / `created_at` | `DateTimeField` | `NOT NULL; default="django.utils.timezone.now (callable; not evaluated)"` | `—` |
+
+Indexes: `[]`.
+
+Constraints: `[]`.
+
+Unique together: `[]`. Ordering: `["-effective_from","-created_at"]`.
+
 ## pricing.VendorCommissionAgreement
 
 Table: `pricing_vendor_commission_agreement`. Source: [backend/apps/pricing/models.py](../../../../backend/apps/pricing/models.py).
@@ -274,3 +293,4 @@ Unique together: `[]`. Ordering: `[]`.
 - [backend/apps/pricing/migrations/0002_vendorcommissionagreement_and_more.py](../../../../backend/apps/pricing/migrations/0002_vendorcommissionagreement_and_more.py)
 - [backend/apps/pricing/migrations/0003_mapexception.py](../../../../backend/apps/pricing/migrations/0003_mapexception.py)
 - [backend/apps/pricing/migrations/0004_vendorregionalshippingfee_shippingfeesnapshot_and_more.py](../../../../backend/apps/pricing/migrations/0004_vendorregionalshippingfee_shippingfeesnapshot_and_more.py)
+- [backend/apps/pricing/migrations/0005_standard_commission_rate.py](../../../../backend/apps/pricing/migrations/0005_standard_commission_rate.py)

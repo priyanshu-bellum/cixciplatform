@@ -11,7 +11,7 @@ from rest_framework.response import Response
 from apps.tenant.mixins import CheckAccessMixin
 from .commerce_models import (
     VendorCommerceProfile, SupplierOrderDispatch,
-    VendorWebhookReceipt, VendorCommercePollRun,
+    VendorWebhookReceipt, VendorCommercePollRun, VendorFinanceRecordVersion,
     VendorOutboundDelivery, VendorFinanceRecord, VendorReturnRecord,
     OUTBOUND_EVENTS, OUTBOUND_EVENT_KEYS,
 )
@@ -39,7 +39,7 @@ class CommerceProfileSerializer(serializers.ModelSerializer):
         model = VendorCommerceProfile
         fields = (
             'id', 'connection', 'vendor_company', 'adapter', 'mode',
-            'order_enabled', 'webhook_enabled', 'polling_enabled',
+            'order_enabled', 'webhook_enabled', 'polling_enabled', 'finance_sync_enabled',
             'outbound_enabled', 'outbound_url', 'outbound_events',
             'config', 'config_version', 'receiver_id',
             'webhook_secret', 'ship_to', 'has_webhook_secret', 'has_outbound_secret', 'webhook_url', 'provider_webhook_id',
@@ -87,6 +87,8 @@ class CommerceProfileSerializer(serializers.ModelSerializer):
         # Without an explicit config the profile takes its adapter's verified template
         # (the model default is the generic one, which the Balaji adapter refuses).
         adapter = data.get('adapter') or getattr(self.instance, 'adapter', 'generic_json')
+        if data.get('finance_sync_enabled', getattr(self.instance, 'finance_sync_enabled', False)) and adapter != 'balaji':
+            raise serializers.ValidationError({'finance_sync_enabled': 'Finance sync is only available for the Balaji adapter.'})
         if 'config' not in data and (self.instance is None or adapter != self.instance.adapter):
             data['config'] = deepcopy(BALAJI_COMMERCE_CONFIG if adapter == 'balaji' else GENERIC_COMMERCE_CONFIG)
         ship_to = data.pop('ship_to', None)
@@ -150,6 +152,13 @@ class FinanceRecordSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
+class FinanceRecordVersionSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = VendorFinanceRecordVersion
+        fields = ('id', 'record_kind', 'external_id', 'source', 'provider_updated_at', 'applied', 'received_at', 'raw_data')
+        read_only_fields = fields
+
+
 class ReturnRecordSerializer(serializers.ModelSerializer):
     class Meta:
         model = VendorReturnRecord
@@ -180,6 +189,7 @@ class VendorCommerceProfileViewSet(CheckAccessMixin, viewsets.ModelViewSet):
         'polls': 'integration.connection.read',
         'outbound_log': 'integration.connection.read',
         'finance_records': 'integration.connection.read',
+        'finance_record_history': 'integration.connection.read',
         'return_records': 'integration.connection.read',
         'generate_outbound_secret': 'integration.connection.write',
         'rotate_outbound_secret': 'integration.connection.write',
@@ -226,6 +236,7 @@ class VendorCommerceProfileViewSet(CheckAccessMixin, viewsets.ModelViewSet):
             'order_enabled': serializer.instance.order_enabled,
             'webhook_enabled': serializer.instance.webhook_enabled,
             'polling_enabled': serializer.instance.polling_enabled,
+            'finance_sync_enabled': serializer.instance.finance_sync_enabled,
         }
         profile = serializer.save()
         after = {
@@ -234,6 +245,7 @@ class VendorCommerceProfileViewSet(CheckAccessMixin, viewsets.ModelViewSet):
             'order_enabled': profile.order_enabled,
             'webhook_enabled': profile.webhook_enabled,
             'polling_enabled': profile.polling_enabled,
+            'finance_sync_enabled': profile.finance_sync_enabled,
         }
         changed = [k for k in before if before[k] != after[k]]
         audit('commerce_profile_updated', profile.connection,
@@ -447,6 +459,19 @@ class VendorCommerceProfileViewSet(CheckAccessMixin, viewsets.ModelViewSet):
         page = self.paginate_queryset(qs)
         return self.get_paginated_response(
             FinanceRecordSerializer(page, many=True).data)
+
+    @action(detail=True, methods=['get'], url_path='finance-record-history')
+    def finance_record_history(self, request, pk=None):
+        """Every payload received for one record (kind + external_id), newest first."""
+        profile = self.get_object()
+        kind = request.query_params.get('kind')
+        external_id = request.query_params.get('external_id')
+        if kind not in ('invoice', 'credit_memo', 'payment', 'return') or not external_id:
+            raise serializers.ValidationError({'detail': 'Give kind (invoice, credit_memo, payment or return) and external_id.'})
+        qs = profile.finance_versions.filter(vendor_company=profile.vendor_company, record_kind=kind,
+                                             external_id=external_id).order_by('-received_at')
+        # One record has few versions; the newest 200 are returned as a plain list.
+        return Response(FinanceRecordVersionSerializer(qs[:200], many=True).data)
 
     @action(detail=True, methods=['get'], url_path='return-records')
     def return_records(self, request, pk=None):

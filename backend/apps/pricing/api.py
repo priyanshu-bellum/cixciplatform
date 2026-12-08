@@ -1,5 +1,5 @@
 """Pricing — Serializers + ViewSets + URLs"""
-from rest_framework import serializers, viewsets, filters
+from rest_framework import mixins, serializers, viewsets, filters
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from django_filters.rest_framework import DjangoFilterBackend
@@ -12,7 +12,7 @@ from .models import (
     PricingProfile, EffectivePriceSnapshot,
     BuyerFacingPricingVisibilityEvidence, POPricingBindability,
     VendorCommissionAgreement, MapException,
-    VendorRegionalShippingFee, ShippingFeeSnapshot,
+    VendorRegionalShippingFee, ShippingFeeSnapshot, StandardCommissionRate,
 )
 
 
@@ -579,8 +579,71 @@ class ShippingFeeSnapshotViewSet(CheckAccessMixin, viewsets.ReadOnlyModelViewSet
 
 # ─── URLs ─────────────────────────────────────────────────────────────────────
 
+
+# ─── Standard Buyer Commission rate (CIXCI admin) ─────────────────────────────
+
+class StandardCommissionRateSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = StandardCommissionRate
+        fields = ["id", "percentage", "effective_from", "note", "created_by", "created_at"]
+        read_only_fields = ["id", "created_by", "created_at"]
+
+    def validate_percentage(self, value):
+        if value < 0 or value >= 100:
+            raise serializers.ValidationError("Enter a percentage from 0 up to, but not including, 100.")
+        return value
+
+    def validate_effective_from(self, value):
+        from datetime import timedelta
+        from django.utils import timezone
+        # A rate cannot be made to apply in the past: prices already shown and charged stay as they were.
+        if value < timezone.now() - timedelta(minutes=5):
+            raise serializers.ValidationError("The start time cannot be in the past.")
+        return value
+
+
+class StandardCommissionRateViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, viewsets.GenericViewSet):
+    """The Standard Buyer Commission rate and its history. CIXCI admins only; rows are never edited or deleted."""
+    serializer_class = StandardCommissionRateSerializer
+    queryset = StandardCommissionRate.objects.all()
+    pagination_class = None
+
+    def initial(self, request, *args, **kwargs):
+        super().initial(request, *args, **kwargs)
+        if not getattr(request.user, "is_cixci_admin", False):
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied("Only CIXCI admins can see or change the Standard Buyer Commission rate.")
+
+    def list(self, request, *args, **kwargs):
+        from .services import STANDARD_BUYER_COMMISSION_PERCENTAGE, standard_buyer_commission_percentage, reset_standard_rate_cache
+        reset_standard_rate_cache()
+        return Response({
+            "current_percentage": str(standard_buyer_commission_percentage()),
+            "default_percentage": str(STANDARD_BUYER_COMMISSION_PERCENTAGE),
+            "history": self.get_serializer(self.get_queryset(), many=True).data,
+        })
+
+    def perform_create(self, serializer):
+        from django.utils import timezone
+        from .services import standard_buyer_commission_percentage, reset_standard_rate_cache
+        reset_standard_rate_cache()
+        before = standard_buyer_commission_percentage()
+        rate = serializer.save(created_by=self.request.user.id,
+                               effective_from=serializer.validated_data.get("effective_from") or timezone.now())
+        import uuid
+        from apps.audit.models import AuditRecord
+        company_id = getattr(getattr(self.request.user, "entity", None), "company_id", None)
+        AuditRecord.objects.create(
+            event_code="pricing.standard_commission_rate.set",
+            event_description=(f"Standard Buyer Commission set to {rate.percentage}% of MSRP from {rate.effective_from.isoformat()} "
+                               f"(rate in force before: {before}%). Note: {rate.note or '-'}"),
+            status="success", actor_reference=self.request.user.id, company_scope_reference=company_id or uuid.UUID(int=0),
+            source_module="pricing", source_record_type="StandardCommissionRate", source_record_id=rate.id)
+
+
 router = DefaultRouter()
 router.register("profiles", PricingProfileViewSet, basename="pricing-profile")
+router.register("standard-commission-rates", StandardCommissionRateViewSet, basename="standard-commission-rate")
 router.register("snapshots", EffectivePriceSnapshotViewSet, basename="price-snapshot")
 router.register("buyer-prices", BuyerFacingPriceViewSet, basename="buyer-facing-price")
 router.register("agreements", VendorCommissionAgreementViewSet, basename="vendor-agreement")

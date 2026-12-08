@@ -439,6 +439,7 @@ Table: `integration_vendor_commerce_profile`. Source: [backend/apps/integration/
 | `order_enabled` / `order_enabled` | `BooleanField` | `NOT NULL; default=false` | `—` |
 | `webhook_enabled` / `webhook_enabled` | `BooleanField` | `NOT NULL; default=false` | `—` |
 | `polling_enabled` / `polling_enabled` | `BooleanField` | `NOT NULL; default=false` | `—` |
+| `finance_sync_enabled` / `finance_sync_enabled` | `BooleanField` | `NOT NULL; default=false` | `—` |
 | `outbound_enabled` / `outbound_enabled` | `BooleanField` | `NOT NULL; default=false` | `—` |
 | `outbound_url` / `outbound_url` | `CharField` | `NOT NULL; blank allowed; length=1000; default="<not set>"` | `—` |
 | `outbound_events` / `outbound_events` | `JSONField` | `NOT NULL; blank allowed; default="builtins.list (callable; not evaluated)"` | `—` |
@@ -476,7 +477,7 @@ Table: `integration_vendor_finance_record`. Source: [backend/apps/integration/co
 | `due_on` / `due_on` | `DateField` | `NULL; blank allowed; default="<not set>"` | `—` |
 | `total_cents` / `total_cents` | `BigIntegerField` | `NOT NULL; default=0` | `—` |
 | `amount_due_cents` / `amount_due_cents` | `BigIntegerField` | `NOT NULL; default=0` | `—` |
-| `currency` / `currency` | `CharField` | `NOT NULL; length=3; default="USD"` | `—` |
+| `currency` / `currency` | `CharField` | `NOT NULL; blank allowed; length=3; default=""` | `—` |
 | `po_number` / `po_number` | `CharField` | `indexed; NOT NULL; blank allowed; length=150; default="<not set>"` | `—` |
 | `pdf_url` / `pdf_url` | `CharField` | `NOT NULL; blank allowed; length=1000; default="<not set>"` | `—` |
 | `raw_data` / `raw_data` | `JSONField` | `NOT NULL; default="builtins.dict (callable; not evaluated)"` | `—` |
@@ -492,6 +493,30 @@ Choices (stored value → display label):
 Indexes: `[["django.db.models.Index",[],{"name":"integration_vendor__1c43e7_idx","fields":["vendor_company","record_type"]}]]`.
 
 Constraints: `[["django.db.models.UniqueConstraint",[],{"name":"vendor_finance_unique_record","fields":["profile","record_type","external_id"]}]]`.
+
+Unique together: `[]`. Ordering: `[]`.
+
+## integration.VendorFinanceRecordVersion
+
+Table: `integration_vendor_finance_record_version`. Source: [backend/apps/integration/commerce_models.py](../../../../backend/apps/integration/commerce_models.py).
+
+| Field / column | Django type | Constraints / defaults | Relationship |
+|---|---|---|---|
+| `id` / `id` | `UUIDField` | `PK; unique; NOT NULL; length=32; default="uuid.uuid4 (callable; not evaluated)"` | `—` |
+| `profile` / `profile_id` | `ForeignKey` | `indexed; NOT NULL; default="<not set>"` | `integration.VendorCommerceProfile; PROTECT; reverse=finance_versions` |
+| `vendor_company` / `vendor_company_id` | `ForeignKey` | `indexed; NOT NULL; default="<not set>"` | `tenant.Company; PROTECT; reverse=vendor_finance_versions` |
+| `record_kind` / `record_kind` | `CharField` | `NOT NULL; length=20; default="<not set>"` | `—` |
+| `external_id` / `external_id` | `CharField` | `NOT NULL; length=200; default="<not set>"` | `—` |
+| `payload_hash` / `payload_hash` | `CharField` | `NOT NULL; length=64; default="<not set>"` | `—` |
+| `raw_data` / `raw_data` | `JSONField` | `NOT NULL; default="builtins.dict (callable; not evaluated)"` | `—` |
+| `source` / `source` | `CharField` | `NOT NULL; length=20; default="<not set>"` | `—` |
+| `provider_updated_at` / `provider_updated_at` | `CharField` | `NOT NULL; blank allowed; length=40; default="<not set>"` | `—` |
+| `applied` / `applied` | `BooleanField` | `NOT NULL; default=true` | `—` |
+| `received_at` / `received_at` | `DateTimeField` | `NOT NULL; default="django.utils.timezone.now (callable; not evaluated)"` | `—` |
+
+Indexes: `[["django.db.models.Index",[],{"name":"vendor_fin_version_lookup","fields":["profile","record_kind","external_id","received_at"]}]]`.
+
+Constraints: `[["django.db.models.UniqueConstraint",[],{"name":"vendor_finance_version_once","fields":["profile","record_kind","external_id","payload_hash"]}]]`.
 
 Unique together: `[]`. Ordering: `[]`.
 
@@ -526,6 +551,47 @@ Constraints: `[]`.
 
 Unique together: `[]`. Ordering: `[]`.
 
+## integration.VendorRequestLog
+
+Table: `integration_vendor_request_log`. Source: [backend/apps/integration/vendor_activity_models.py](../../../../backend/apps/integration/vendor_activity_models.py).
+
+| Field / column | Django type | Constraints / defaults | Relationship |
+|---|---|---|---|
+| `id` / `id` | `UUIDField` | `PK; unique; NOT NULL; length=32; default="uuid.uuid4 (callable; not evaluated)"` | `—` |
+| `created_at` / `created_at` | `DateTimeField` | `indexed; NOT NULL; default="django.utils.timezone.now (callable; not evaluated)"` | `—` |
+| `direction` / `direction` | `CharField` | `NOT NULL; length=10; default="<not set>"` | `—` |
+| `kind` / `kind` | `CharField` | `NOT NULL; length=40; default="<not set>"` | `—` |
+| `vendor_company` / `vendor_company_id` | `ForeignKey` | `indexed; NULL; blank allowed; default="<not set>"` | `tenant.Company; SET_NULL; reverse=vendor_request_logs` |
+| `vendor_name` / `vendor_name` | `CharField` | `NOT NULL; blank allowed; length=255; default="<not set>"` | `—` |
+| `connection_id` / `connection_id` | `UUIDField` | `NULL; blank allowed; length=32; default="<not set>"` | `—` |
+| `profile_id` / `profile_id` | `UUIDField` | `NULL; blank allowed; length=32; default="<not set>"` | `—` |
+| `method` / `method` | `CharField` | `NOT NULL; blank allowed; length=10; default="<not set>"` | `—` |
+| `url` / `url` | `CharField` | `NOT NULL; blank allowed; length=500; default="<not set>"` | `—` |
+| `query` / `query` | `CharField` | `NOT NULL; blank allowed; length=500; default="<not set>"` | `—` |
+| `status_code` / `status_code` | `PositiveSmallIntegerField` | `NULL; blank allowed; default="<not set>"` | `—` |
+| `duration_ms` / `duration_ms` | `PositiveIntegerField` | `NOT NULL; default=0` | `—` |
+| `request_body` / `request_body` | `TextField` | `NOT NULL; blank allowed; default="<not set>"` | `—` |
+| `response_body` / `response_body` | `TextField` | `NOT NULL; blank allowed; default="<not set>"` | `—` |
+| `error_code` / `error_code` | `CharField` | `NOT NULL; blank allowed; length=100; default="<not set>"` | `—` |
+| `error_message` / `error_message` | `TextField` | `NOT NULL; blank allowed; default="<not set>"` | `—` |
+| `provider_request_id` / `provider_request_id` | `CharField` | `NOT NULL; blank allowed; length=100; default="<not set>"` | `—` |
+| `event_type` / `event_type` | `CharField` | `NOT NULL; blank allowed; length=100; default="<not set>"` | `—` |
+| `dispatch_id` / `dispatch_id` | `UUIDField` | `indexed; NULL; blank allowed; length=32; default="<not set>"` | `—` |
+| `suborder_id` / `suborder_id` | `UUIDField` | `NULL; blank allowed; length=32; default="<not set>"` | `—` |
+| `order_id` / `order_id` | `UUIDField` | `indexed; NULL; blank allowed; length=32; default="<not set>"` | `—` |
+| `buyer_order_number` / `buyer_order_number` | `CharField` | `NOT NULL; blank allowed; length=200; default="<not set>"` | `—` |
+| `po_number` / `po_number` | `CharField` | `indexed; NOT NULL; blank allowed; length=200; default="<not set>"` | `—` |
+
+Choices (stored value → display label):
+
+- `direction`: `[["outbound","CIXCI to vendor"],["inbound","Vendor to CIXCI"]]`
+
+Indexes: `[["django.db.models.Index",[],{"name":"vendor_log_vendor_time","fields":["vendor_company","-created_at"]}]]`.
+
+Constraints: `[]`.
+
+Unique together: `[]`. Ordering: `["-created_at"]`.
+
 ## integration.VendorReturnRecord
 
 Table: `integration_vendor_return_record`. Source: [backend/apps/integration/commerce_models.py](../../../../backend/apps/integration/commerce_models.py).
@@ -540,7 +606,7 @@ Table: `integration_vendor_return_record`. Source: [backend/apps/integration/com
 | `source_order_number` / `source_order_number` | `CharField` | `indexed; NOT NULL; blank allowed; length=200; default="<not set>"` | `—` |
 | `po_number` / `po_number` | `CharField` | `indexed; NOT NULL; blank allowed; length=150; default="<not set>"` | `—` |
 | `total_cents` / `total_cents` | `BigIntegerField` | `NOT NULL; default=0` | `—` |
-| `currency` / `currency` | `CharField` | `NOT NULL; length=3; default="USD"` | `—` |
+| `currency` / `currency` | `CharField` | `NOT NULL; blank allowed; length=3; default=""` | `—` |
 | `credit_memo_id` / `credit_memo_id` | `CharField` | `NOT NULL; blank allowed; length=200; default="<not set>"` | `—` |
 | `raw_data` / `raw_data` | `JSONField` | `NOT NULL; default="builtins.dict (callable; not evaluated)"` | `—` |
 | `source` / `source` | `CharField` | `NOT NULL; length=20; default="webhook"` | `—` |
@@ -624,3 +690,5 @@ Unique together: `[]`. Ordering: `[]`.
 - [backend/apps/integration/migrations/0010_vendor_finance_return_records.py](../../../../backend/apps/integration/migrations/0010_vendor_finance_return_records.py)
 - [backend/apps/integration/migrations/0011_buyer_webhooks.py](../../../../backend/apps/integration/migrations/0011_buyer_webhooks.py)
 - [backend/apps/integration/migrations/0012_api_request_log.py](../../../../backend/apps/integration/migrations/0012_api_request_log.py)
+- [backend/apps/integration/migrations/0013_vendor_request_log.py](../../../../backend/apps/integration/migrations/0013_vendor_request_log.py)
+- [backend/apps/integration/migrations/0014_finance_switch_versions_currency.py](../../../../backend/apps/integration/migrations/0014_finance_switch_versions_currency.py)

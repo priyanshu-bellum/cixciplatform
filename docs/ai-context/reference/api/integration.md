@@ -164,7 +164,7 @@ Request/response key extraction is static and partial; inherited CRUD uses the
 serializer above. Action-specific serializers, nested schemas, validations,
 service calls and conditional response redaction must be read in source.
 
-Frontend consumers (resource-path text matches; confirm action callers): [frontend/src/components/VendorCatalogConsole.tsx](../../../../frontend/src/components/VendorCatalogConsole.tsx), [frontend/src/pages/catalog/VendorImportReviewTab.tsx](../../../../frontend/src/pages/catalog/VendorImportReviewTab.tsx).
+Frontend consumers (resource-path text matches; confirm action callers): [frontend/src/components/VendorCatalogConsole.tsx](../../../../frontend/src/components/VendorCatalogConsole.tsx), [frontend/src/pages/catalog/VendorImportReviewTab.tsx](../../../../frontend/src/pages/catalog/VendorImportReviewTab.tsx), [frontend/src/pages/IntegrationPage.tsx](../../../../frontend/src/pages/IntegrationPage.tsx).
 
 ## apps.integration.catalog_brands_api.BrandViewSet
 
@@ -244,7 +244,7 @@ Request/response key extraction is static and partial; inherited CRUD uses the
 serializer above. Action-specific serializers, nested schemas, validations,
 service calls and conditional response redaction must be read in source.
 
-Frontend consumers (resource-path text matches; confirm action callers): [frontend/src/components/VendorCatalogConsole.tsx](../../../../frontend/src/components/VendorCatalogConsole.tsx).
+Frontend consumers (resource-path text matches; confirm action callers): [frontend/src/components/VendorCatalogConsole.tsx](../../../../frontend/src/components/VendorCatalogConsole.tsx), [frontend/src/pages/catalog/dialogs/BulkUploadDialog.tsx](../../../../frontend/src/pages/catalog/dialogs/BulkUploadDialog.tsx).
 
 ## apps.integration.commerce_api.VendorCommerceProfileViewSet
 
@@ -254,7 +254,7 @@ Declared permissions: `rest_framework.permissions.IsAuthenticated`. Authenticati
 
 Throttles: `rest_framework.throttling.AnonRateThrottle`, `rest_framework.throttling.UserRateThrottle`. Required capability: `none`.
 
-Action capability map: `{"list":"integration.connection.read","retrieve":"integration.connection.read","dispatches":"integration.connection.read","webhooks":"integration.connection.read","polls":"integration.connection.read","outbound_log":"integration.connection.read","finance_records":"integration.connection.read","return_records":"integration.connection.read","generate_outbound_secret":"integration.connection.write","rotate_outbound_secret":"integration.connection.write","cancel_order":"integration.connection.write","sync_finance":"integration.connection.write"}`.
+Action capability map: `{"list":"integration.connection.read","retrieve":"integration.connection.read","dispatches":"integration.connection.read","webhooks":"integration.connection.read","polls":"integration.connection.read","outbound_log":"integration.connection.read","finance_records":"integration.connection.read","finance_record_history":"integration.connection.read","return_records":"integration.connection.read","generate_outbound_secret":"integration.connection.write","rotate_outbound_secret":"integration.connection.write","cancel_order":"integration.connection.write","register_webhook":"integration.connection.write","rotate_webhook_secret":"integration.connection.write","test_webhook":"integration.connection.write","sync_finance":"integration.connection.write"}`.
 
 These are declarations, not a complete access proof: read custom permission,
 queryset and action checks in the handler and its mixins. Plain Django views may
@@ -262,7 +262,7 @@ implement signature or session validation instead of DRF policies.
 
 Serializer: `apps.integration.commerce_api.CommerceProfileSerializer` at [backend/apps/integration/commerce_api.py](../../../../backend/apps/integration/commerce_api.py).
 
-Serializer fields: `["id","connection","vendor_company","adapter","mode","order_enabled","webhook_enabled","polling_enabled","outbound_enabled","outbound_url","outbound_events","config","config_version","receiver_id","webhook_secret","has_webhook_secret","has_outbound_secret","webhook_url","available_outbound_events","next_poll_at","connection_label","vendor_name","created_at","updated_at"]`. Read-only fields: `["id","config_version","receiver_id","connection_label","vendor_name","created_at","updated_at"]`. Excluded: `[]`. Validation methods: `validate_outbound_events`, `validate`.
+Serializer fields: `["id","connection","vendor_company","adapter","mode","order_enabled","webhook_enabled","polling_enabled","finance_sync_enabled","outbound_enabled","outbound_url","outbound_events","config","config_version","receiver_id","webhook_secret","ship_to","has_webhook_secret","has_outbound_secret","webhook_url","provider_webhook_id","available_outbound_events","next_poll_at","connection_label","vendor_name","created_at","updated_at"]`. Read-only fields: `["id","config_version","receiver_id","provider_webhook_id","connection_label","vendor_name","created_at","updated_at"]`. Excluded: `[]`. Validation methods: `validate_outbound_events`, `validate`.
 
 | Method | Endpoint | Action |
 |---|---|---|
@@ -275,14 +275,18 @@ Serializer fields: `["id","connection","vendor_company","adapter","mode","order_
 | DELETE | `/api/v1/integration/vendor-commerce-profiles/{pk}/` | `destroy` |
 | POST | `/api/v1/integration/vendor-commerce-profiles/{pk}/cancel-order/` | `cancel_order` |
 | GET | `/api/v1/integration/vendor-commerce-profiles/{pk}/dispatches/` | `dispatches` |
+| GET | `/api/v1/integration/vendor-commerce-profiles/{pk}/finance-record-history/` | `finance_record_history` |
 | GET | `/api/v1/integration/vendor-commerce-profiles/{pk}/finance-records/` | `finance_records` |
 | POST | `/api/v1/integration/vendor-commerce-profiles/{pk}/generate-outbound-secret/` | `generate_outbound_secret` |
 | GET | `/api/v1/integration/vendor-commerce-profiles/{pk}/outbound-log/` | `outbound_log` |
 | POST | `/api/v1/integration/vendor-commerce-profiles/{pk}/poll_now/` | `poll_now` |
 | GET | `/api/v1/integration/vendor-commerce-profiles/{pk}/polls/` | `polls` |
+| POST | `/api/v1/integration/vendor-commerce-profiles/{pk}/register-webhook/` | `register_webhook` |
 | GET | `/api/v1/integration/vendor-commerce-profiles/{pk}/return-records/` | `return_records` |
 | POST | `/api/v1/integration/vendor-commerce-profiles/{pk}/rotate-outbound-secret/` | `rotate_outbound_secret` |
+| POST | `/api/v1/integration/vendor-commerce-profiles/{pk}/rotate-webhook-secret/` | `rotate_webhook_secret` |
 | POST | `/api/v1/integration/vendor-commerce-profiles/{pk}/sync-finance/` | `sync_finance` |
+| POST | `/api/v1/integration/vendor-commerce-profiles/{pk}/test-webhook/` | `test_webhook` |
 | GET | `/api/v1/integration/vendor-commerce-profiles/{pk}/webhooks/` | `webhooks` |
 
 - `list`: `rest_framework.mixins.ListModelMixin.list` in framework/dynamic (inspect handler). Direct request/query keys: none declared. Direct Response dictionary keys: none declared. Local service imports: none declared.
@@ -294,14 +298,18 @@ Serializer fields: `["id","connection","vendor_company","adapter","mode","order_
 - `destroy`: `rest_framework.mixins.DestroyModelMixin.destroy` in framework/dynamic (inspect handler). Direct request/query keys: none declared. Direct Response dictionary keys: none declared. Local service imports: none declared.
 - `cancel_order`: `apps.integration.commerce_api.VendorCommerceProfileViewSet.cancel_order` in [backend/apps/integration/commerce_api.py](../../../../backend/apps/integration/commerce_api.py). Direct request/query keys: `dispatch_id`. Direct Response dictionary keys: none declared. Local service imports: none declared.
 - `dispatches`: `apps.integration.commerce_api.VendorCommerceProfileViewSet.dispatches` in [backend/apps/integration/commerce_api.py](../../../../backend/apps/integration/commerce_api.py). Direct request/query keys: none declared. Direct Response dictionary keys: none declared. Local service imports: none declared.
+- `finance_record_history`: `apps.integration.commerce_api.VendorCommerceProfileViewSet.finance_record_history` in [backend/apps/integration/commerce_api.py](../../../../backend/apps/integration/commerce_api.py). Direct request/query keys: `external_id`, `kind`. Direct Response dictionary keys: none declared. Local service imports: none declared.
 - `finance_records`: `apps.integration.commerce_api.VendorCommerceProfileViewSet.finance_records` in [backend/apps/integration/commerce_api.py](../../../../backend/apps/integration/commerce_api.py). Direct request/query keys: `type`. Direct Response dictionary keys: none declared. Local service imports: none declared.
 - `generate_outbound_secret`: `apps.integration.commerce_api.VendorCommerceProfileViewSet.generate_outbound_secret` in [backend/apps/integration/commerce_api.py](../../../../backend/apps/integration/commerce_api.py). Direct request/query keys: none declared. Direct Response dictionary keys: `secret`. Local service imports: none declared.
 - `outbound_log`: `apps.integration.commerce_api.VendorCommerceProfileViewSet.outbound_log` in [backend/apps/integration/commerce_api.py](../../../../backend/apps/integration/commerce_api.py). Direct request/query keys: none declared. Direct Response dictionary keys: none declared. Local service imports: none declared.
 - `poll_now`: `apps.integration.commerce_api.VendorCommerceProfileViewSet.poll_now` in [backend/apps/integration/commerce_api.py](../../../../backend/apps/integration/commerce_api.py). Direct request/query keys: none declared. Direct Response dictionary keys: none declared. Local service imports: none declared.
 - `polls`: `apps.integration.commerce_api.VendorCommerceProfileViewSet.polls` in [backend/apps/integration/commerce_api.py](../../../../backend/apps/integration/commerce_api.py). Direct request/query keys: none declared. Direct Response dictionary keys: none declared. Local service imports: none declared.
+- `register_webhook`: `apps.integration.commerce_api.VendorCommerceProfileViewSet.register_webhook` in [backend/apps/integration/commerce_api.py](../../../../backend/apps/integration/commerce_api.py). Direct request/query keys: `origin`. Direct Response dictionary keys: `endpoint_id`, `mode`, `secret_prefix`, `url`, `webhook_enabled`. Local service imports: none declared.
 - `return_records`: `apps.integration.commerce_api.VendorCommerceProfileViewSet.return_records` in [backend/apps/integration/commerce_api.py](../../../../backend/apps/integration/commerce_api.py). Direct request/query keys: none declared. Direct Response dictionary keys: none declared. Local service imports: none declared.
 - `rotate_outbound_secret`: `apps.integration.commerce_api.VendorCommerceProfileViewSet.rotate_outbound_secret` in [backend/apps/integration/commerce_api.py](../../../../backend/apps/integration/commerce_api.py). Direct request/query keys: none declared. Direct Response dictionary keys: `secret`. Local service imports: none declared.
+- `rotate_webhook_secret`: `apps.integration.commerce_api.VendorCommerceProfileViewSet.rotate_webhook_secret` in [backend/apps/integration/commerce_api.py](../../../../backend/apps/integration/commerce_api.py). Direct request/query keys: none declared. Direct Response dictionary keys: `endpoint_id`, `secret_prefix`. Local service imports: none declared.
 - `sync_finance`: `apps.integration.commerce_api.VendorCommerceProfileViewSet.sync_finance` in [backend/apps/integration/commerce_api.py](../../../../backend/apps/integration/commerce_api.py). Direct request/query keys: `kind`. Direct Response dictionary keys: none declared. Local service imports: none declared.
+- `test_webhook`: `apps.integration.commerce_api.VendorCommerceProfileViewSet.test_webhook` in [backend/apps/integration/commerce_api.py](../../../../backend/apps/integration/commerce_api.py). Direct request/query keys: `type`. Direct Response dictionary keys: `delivered`, `error`, `event_id`, `status_code`. Local service imports: none declared.
 - `webhooks`: `apps.integration.commerce_api.VendorCommerceProfileViewSet.webhooks` in [backend/apps/integration/commerce_api.py](../../../../backend/apps/integration/commerce_api.py). Direct request/query keys: none declared. Direct Response dictionary keys: none declared. Local service imports: none declared.
 
 Request/response key extraction is static and partial; inherited CRUD uses the
@@ -326,7 +334,7 @@ implement signature or session validation instead of DRF policies.
 
 Serializer: `apps.integration.operations_api.DispatchSerializer` at [backend/apps/integration/operations_api.py](../../../../backend/apps/integration/operations_api.py).
 
-Serializer fields: `["id","po_number","status","mode","vendor_name","suborder_id","order_id","external_order_id","provider_status","attempt_count","last_error_code","provider_updated_at","created_at","updated_at"]`. Read-only fields: `["id","po_number","status","mode","vendor_name","suborder_id","order_id","external_order_id","provider_status","attempt_count","last_error_code","provider_updated_at","created_at","updated_at"]`. Excluded: `[]`. Validation methods: none declared.
+Serializer fields: `["id","po_number","status","mode","vendor_name","suborder_id","order_id","external_order_id","provider_status","attempt_count","last_error_code","response_summary","provider_updated_at","created_at","updated_at"]`. Read-only fields: `["id","po_number","status","mode","vendor_name","suborder_id","order_id","external_order_id","provider_status","attempt_count","last_error_code","response_summary","provider_updated_at","created_at","updated_at"]`. Excluded: `[]`. Validation methods: none declared.
 
 | Method | Endpoint | Action |
 |---|---|---|
@@ -336,7 +344,7 @@ Serializer fields: `["id","po_number","status","mode","vendor_name","suborder_id
 
 - `list`: `rest_framework.mixins.ListModelMixin.list` in framework/dynamic (inspect handler). Direct request/query keys: none declared. Direct Response dictionary keys: none declared. Local service imports: none declared.
 - `retrieve`: `rest_framework.mixins.RetrieveModelMixin.retrieve` in framework/dynamic (inspect handler). Direct request/query keys: none declared. Direct Response dictionary keys: none declared. Local service imports: none declared.
-- `retry`: `apps.integration.operations_api.DispatchViewSet.retry` in [backend/apps/integration/operations_api.py](../../../../backend/apps/integration/operations_api.py). Direct request/query keys: none declared. Direct Response dictionary keys: `dispatch_id`, `error`, `status`. Local service imports: none declared.
+- `retry`: `apps.integration.operations_api.DispatchViewSet.retry` in [backend/apps/integration/operations_api.py](../../../../backend/apps/integration/operations_api.py). Direct request/query keys: none declared. Direct Response dictionary keys: `dispatch_id`, `error`, `error_code`, `status`. Local service imports: none declared.
 
 Request/response key extraction is static and partial; inherited CRUD uses the
 serializer above. Action-specific serializers, nested schemas, validations,
@@ -449,6 +457,42 @@ serializer above. Action-specific serializers, nested schemas, validations,
 service calls and conditional response redaction must be read in source.
 
 Frontend consumers (resource-path text matches; confirm action callers): no direct resource-path match; may be indirect or external.
+
+## apps.integration.vendor_activity.VendorRequestLogViewSet
+
+Handler: [backend/apps/integration/vendor_activity.py](../../../../backend/apps/integration/vendor_activity.py). Declared queryset model: `dynamic/undeclared; inspect handler`.
+
+Declared permissions: `rest_framework.permissions.IsAuthenticated`. Authentication: `apps.integration.authentication.CompanyAPIKeyAuthentication`, `rest_framework_simplejwt.authentication.JWTAuthentication`, `rest_framework.authentication.SessionAuthentication`.
+
+Throttles: `rest_framework.throttling.AnonRateThrottle`, `rest_framework.throttling.UserRateThrottle`. Required capability: `integration.operations.view`.
+
+Action capability map: `{}`.
+
+These are declarations, not a complete access proof: read custom permission,
+queryset and action checks in the handler and its mixins. Plain Django views may
+implement signature or session validation instead of DRF policies.
+
+Serializer: `apps.integration.vendor_activity.VendorRequestLogSerializer` at [backend/apps/integration/vendor_activity.py](../../../../backend/apps/integration/vendor_activity.py).
+
+Serializer fields: `["id","created_at","direction","kind","vendor_company","vendor_name","method","url","query","status_code","duration_ms","request_body","response_body","error_code","error_message","provider_request_id","event_type","dispatch_id","suborder_id","order_id","buyer_order_number","po_number"]`. Read-only fields: `["id","created_at","direction","kind","vendor_company","vendor_name","method","url","query","status_code","duration_ms","request_body","response_body","error_code","error_message","provider_request_id","event_type","dispatch_id","suborder_id","order_id","buyer_order_number","po_number"]`. Excluded: `[]`. Validation methods: none declared.
+
+| Method | Endpoint | Action |
+|---|---|---|
+| GET | `/api/v1/integration/operations/vendor-requests/` | `list` |
+| GET | `/api/v1/integration/operations/vendor-requests/order-trace/` | `order_trace` |
+| GET | `/api/v1/integration/operations/vendor-requests/summary/` | `summary` |
+| GET | `/api/v1/integration/operations/vendor-requests/{pk}/` | `retrieve` |
+
+- `list`: `rest_framework.mixins.ListModelMixin.list` in framework/dynamic (inspect handler). Direct request/query keys: none declared. Direct Response dictionary keys: none declared. Local service imports: none declared.
+- `order_trace`: `apps.integration.vendor_activity.VendorRequestLogViewSet.order_trace` in [backend/apps/integration/vendor_activity.py](../../../../backend/apps/integration/vendor_activity.py). Direct request/query keys: `order`. Direct Response dictionary keys: `buyer_requests`, `detail`, `order`, `suborders`, `vendor_requests`. Local service imports: `apps.routing.acceptance.current_customer_shipping`, `apps.routing.models.Order`, `apps.tenant.models.Company`.
+- `summary`: `apps.integration.vendor_activity.VendorRequestLogViewSet.summary` in [backend/apps/integration/vendor_activity.py](../../../../backend/apps/integration/vendor_activity.py). Direct request/query keys: none declared. Direct Response dictionary keys: `errors`, `retention_days`, `total`, `vendors`. Local service imports: none declared.
+- `retrieve`: `rest_framework.mixins.RetrieveModelMixin.retrieve` in framework/dynamic (inspect handler). Direct request/query keys: none declared. Direct Response dictionary keys: none declared. Local service imports: none declared.
+
+Request/response key extraction is static and partial; inherited CRUD uses the
+serializer above. Action-specific serializers, nested schemas, validations,
+service calls and conditional response redaction must be read in source.
+
+Frontend consumers (resource-path text matches; confirm action callers): [frontend/src/pages/integration/VendorActivityPanel.tsx](../../../../frontend/src/pages/integration/VendorActivityPanel.tsx).
 
 ## apps.integration.webhook_receiver.WebhookReceiverView
 

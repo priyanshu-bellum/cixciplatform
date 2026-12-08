@@ -27,7 +27,8 @@ state; downstream accepted orders, PO and invoices rely on frozen facts.
 
 ## Rules, security, tests and precautions
 
-BR-PRC-001/002/003/004, BR-REG-001, BR-INV-001. TASK-062: only a CIXCI admin sets or changes the status of a commission agreement or
+BR-PRC-001/002/003/004, BR-REG-001, BR-INV-001. TASK-063 (BR-PRC-005): the Standard rate is the newest `StandardCommissionRate` row whose start time has passed
+(admin API `standard-commission-rates/`, Settings -> Commission); without a row the code default applies. TASK-062: only a CIXCI admin sets or changes the status of a commission agreement or
 MAP exception, and edits or deletes an approved one; MAP exceptions are matched by vendor and SKU. TASK-059: the Standard rate and the Buyer Wholesale formula live only in
 [services](../../../backend/apps/pricing/services.py) (`buyer_commission_terms`, `buyer_commission_amount`,
 `buyer_wholesale_price`); `Product.price_for_buyer(company)` is the catalog entry point. Tests:

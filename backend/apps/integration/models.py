@@ -292,6 +292,7 @@ class VendorCatalogBudget(models.Model):
 
 from .storefront_models import BuyerStorefront  # noqa: E402,F401
 from .buyer_webhooks import BuyerWebhookEndpoint, BuyerWebhookDelivery  # noqa: E402,F401
+from .commerce_models import VendorFinanceRecordVersion  # noqa: E402,F401
 from .commerce_models import VendorCommerceProfile, SupplierOrderDispatch, VendorWebhookReceipt, VendorCommercePollRun, VendorOutboundDelivery, VendorFinanceRecord, VendorReturnRecord  # noqa: E402,F401
 
 from .api_activity_models import ApiRequestLog  # noqa: E402,F401

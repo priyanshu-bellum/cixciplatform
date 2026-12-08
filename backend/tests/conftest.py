@@ -15,6 +15,10 @@ def _ensure_test_overrides(settings):
     env forces config.settings instead of config.test_settings."""
     settings.MEDIA_READINESS_ENFORCE_BUYER = False
     settings.MEDIA_VALIDATE_IMPORT_URLS = False
+    # The Standard commission rate is remembered in the process for a few seconds;
+    # a rate saved by one test must not reach the next.
+    from apps.pricing.services import reset_standard_rate_cache
+    reset_standard_rate_cache()
 
 from apps.tenant.models import (
     Company, CompanyEntity, User, Capability, CompanyType,

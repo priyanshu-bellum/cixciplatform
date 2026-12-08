@@ -24,6 +24,8 @@ class VendorCommerceProfile(models.Model):
     order_enabled=models.BooleanField(default=False)
     webhook_enabled=models.BooleanField(default=False)
     polling_enabled=models.BooleanField(default=False)
+    # The hourly finance sync (invoices, credit memos, payments, returns) runs only when this is on.
+    finance_sync_enabled=models.BooleanField(default=False)
     outbound_enabled=models.BooleanField(default=False)
     outbound_url=models.URLField(max_length=1000,blank=True)
     outbound_events=models.JSONField(default=list,blank=True)
@@ -201,7 +203,7 @@ class VendorFinanceRecord(models.Model):
     due_on=models.DateField(null=True,blank=True)
     total_cents=models.BigIntegerField(default=0)
     amount_due_cents=models.BigIntegerField(default=0)
-    currency=models.CharField(max_length=3,default='USD')
+    currency=models.CharField(max_length=3,blank=True,default='')
     po_number=models.CharField(max_length=150,blank=True,db_index=True)
     pdf_url=models.URLField(max_length=1000,blank=True)
     raw_data=models.JSONField(default=dict)
@@ -225,7 +227,7 @@ class VendorReturnRecord(models.Model):
     source_order_number=models.CharField(max_length=200,blank=True,db_index=True)
     po_number=models.CharField(max_length=150,blank=True,db_index=True)
     total_cents=models.BigIntegerField(default=0)
-    currency=models.CharField(max_length=3,default='USD')
+    currency=models.CharField(max_length=3,blank=True,default='')
     credit_memo_id=models.CharField(max_length=200,blank=True)
     raw_data=models.JSONField(default=dict)
     source=models.CharField(max_length=20,default='webhook',choices=[('webhook','Webhook'),('api_sync','API Sync')])
@@ -236,3 +238,33 @@ class VendorReturnRecord(models.Model):
         db_table='integration_vendor_return_record'
         constraints=[models.UniqueConstraint(fields=['profile','external_id'],name='vendor_return_unique_record')]
         indexes=[models.Index(fields=['vendor_company','status'])]
+
+
+class VendorFinanceRecordVersion(models.Model):
+    """Every distinct payload a vendor sent for a finance or return record. Append-only.
+
+    VendorFinanceRecord / VendorReturnRecord hold the current state; this keeps what was
+    received and when, so an update never erases what the vendor said before. A payload
+    older than the one already applied is kept here with ``applied`` False.
+    """
+    id=models.UUIDField(primary_key=True,default=uuid.uuid4,editable=False)
+    profile=models.ForeignKey(VendorCommerceProfile,on_delete=models.PROTECT,related_name='finance_versions')
+    vendor_company=models.ForeignKey('tenant.Company',on_delete=models.PROTECT,related_name='vendor_finance_versions')
+    record_kind=models.CharField(max_length=20)
+    external_id=models.CharField(max_length=200)
+    payload_hash=models.CharField(max_length=64)
+    raw_data=models.JSONField(default=dict)
+    source=models.CharField(max_length=20)
+    provider_updated_at=models.CharField(max_length=40,blank=True)
+    applied=models.BooleanField(default=True)
+    received_at=models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        db_table='integration_vendor_finance_record_version'
+        constraints=[models.UniqueConstraint(fields=['profile','record_kind','external_id','payload_hash'],name='vendor_finance_version_once')]
+        indexes=[models.Index(fields=['profile','record_kind','external_id','received_at'],name='vendor_fin_version_lookup')]
+
+    def save(self,*args,**kwargs):
+        if not self._state.adding:
+            raise ValueError('VendorFinanceRecordVersion is append-only.')
+        super().save(*args,**kwargs)

@@ -109,6 +109,7 @@ export default function IntegrationPage() {
     order_enabled: false,
     webhook_enabled: false,
     polling_enabled: false,
+    finance_sync_enabled: false,
     outbound_enabled: false,
     outbound_url: '',
     outbound_events: [] as string[],
@@ -302,7 +303,7 @@ export default function IntegrationPage() {
     setEditingProfile(null)
     setCommerceForm({
       connection: '', vendor_company: '', adapter: 'generic_json', mode: 'preview',
-      order_enabled: false, webhook_enabled: false, polling_enabled: false,
+      order_enabled: false, webhook_enabled: false, polling_enabled: false, finance_sync_enabled: false,
       outbound_enabled: false, outbound_url: '', outbound_events: [],
       webhook_secret: '', ship_to_mode: 'unconfigured', ship_to_address_id: '', ship_to_store_id: '',
     })
@@ -320,6 +321,7 @@ export default function IntegrationPage() {
       order_enabled: !!profile.order_enabled,
       webhook_enabled: !!profile.webhook_enabled,
       polling_enabled: !!profile.polling_enabled,
+      finance_sync_enabled: !!profile.finance_sync_enabled,
       outbound_enabled: !!profile.outbound_enabled,
       outbound_url: profile.outbound_url || '',
       outbound_events: Array.isArray(profile.outbound_events) ? profile.outbound_events : [],
@@ -684,7 +686,8 @@ export default function IntegrationPage() {
           {row.webhook_enabled && <Chip label="Inbound" size="small" color="secondary" variant="outlined" />}
           {row.outbound_enabled && <Chip label="Outbound" size="small" color="success" variant="outlined" />}
           {row.polling_enabled && <Chip label="Polling" size="small" color="default" variant="outlined" />}
-          {!row.order_enabled && !row.webhook_enabled && !row.polling_enabled && !row.outbound_enabled && (
+          {row.finance_sync_enabled && <Chip label="Finance sync" size="small" color="default" variant="outlined" />}
+          {!row.order_enabled && !row.webhook_enabled && !row.polling_enabled && !row.outbound_enabled && !row.finance_sync_enabled && (
             <Typography variant="caption" color="text.disabled">None enabled</Typography>
           )}
         </Box>
@@ -945,11 +948,11 @@ export default function IntegrationPage() {
                   { id: 'po_number', label: 'PO Number', render: (row: any) => row.po_number || '—' },
                   { id: 'total', label: 'Total', render: (row: any) => {
                     const amt = (row.total_cents ?? 0) / 100
-                    return `${row.currency || 'USD'} ${amt.toLocaleString('en-US', { minimumFractionDigits: 2 })}`
+                    return `${row.currency || ''} ${amt.toLocaleString('en-US', { minimumFractionDigits: 2 })}`.trim()
                   }},
                   { id: 'amount_due', label: 'Amount Due', render: (row: any) => {
                     const amt = (row.amount_due_cents ?? 0) / 100
-                    return `${row.currency || 'USD'} ${amt.toLocaleString('en-US', { minimumFractionDigits: 2 })}`
+                    return `${row.currency || ''} ${amt.toLocaleString('en-US', { minimumFractionDigits: 2 })}`.trim()
                   }},
                   { id: 'issued_on', label: 'Issued', render: (row: any) => row.issued_on || '—' },
                   { id: 'due_on', label: 'Due', render: (row: any) => row.due_on || '—' },
@@ -1001,7 +1004,7 @@ export default function IntegrationPage() {
                   { id: 'source_order_number', label: 'Source Order', render: (row: any) => row.source_order_number || '—' },
                   { id: 'total', label: 'Total', render: (row: any) => {
                     const amt = (row.total_cents ?? 0) / 100
-                    return `${row.currency || 'USD'} ${amt.toLocaleString('en-US', { minimumFractionDigits: 2 })}`
+                    return `${row.currency || ''} ${amt.toLocaleString('en-US', { minimumFractionDigits: 2 })}`.trim()
                   }},
                   { id: 'credit_memo_id', label: 'Credit Memo', render: (row: any) => row.credit_memo_id || '—' },
                   { id: 'source', label: 'Source', render: (row: any) => (
@@ -1257,6 +1260,12 @@ export default function IntegrationPage() {
                 control={<Switch checked={commerceForm.polling_enabled} onChange={(e) => setCommerceForm(f => ({ ...f, polling_enabled: e.target.checked }))} size="small" />}
                 label={<Typography variant="body2">Shipment Polling</Typography>}
               />
+              {commerceForm.adapter === 'balaji' && (
+                <FormControlLabel
+                  control={<Switch checked={commerceForm.finance_sync_enabled} onChange={(e) => setCommerceForm(f => ({ ...f, finance_sync_enabled: e.target.checked }))} size="small" />}
+                  label={<Typography variant="body2">Hourly Finance Sync (invoices, credit memos, payments, returns)</Typography>}
+                />
+              )}
             </Paper>
 
             {commerceForm.webhook_enabled && (

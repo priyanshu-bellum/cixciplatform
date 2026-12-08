@@ -446,3 +446,34 @@ class ShippingFeeSnapshot(models.Model):
         return f"ShippingFeeSnapshot({self.vendor_company_reference}: {self.region_code} {self.applied_amount})"
 
 
+# ─── Standard Buyer Commission rate ───────────────────────────────────────────
+
+class StandardCommissionRate(models.Model):
+    """
+    The Standard Buyer Commission, in percent of MSRP, over time. Append-only: a new
+    rate is a new row with the moment it starts to apply; earlier rows stay as history.
+    The row with the latest ``effective_from`` not in the future is the rate in force.
+    """
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    percentage = models.DecimalField(max_digits=5, decimal_places=2)
+    effective_from = models.DateTimeField(default=timezone.now, db_index=True)
+    note = models.TextField(blank=True)
+    created_by = models.UUIDField()
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        db_table = "pricing_standard_commission_rate"
+        ordering = ["-effective_from", "-created_at"]
+
+    def clean(self):
+        super().clean()
+        if self.percentage is None or self.percentage < 0 or self.percentage >= 100:
+            raise ValidationError({"percentage": "Enter a percentage from 0 up to, but not including, 100."})
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValueError("StandardCommissionRate is append-only. Add a new rate instead.")
+        self.full_clean()
+        super().save(*args, **kwargs)
+        from .services import reset_standard_rate_cache
+        reset_standard_rate_cache()

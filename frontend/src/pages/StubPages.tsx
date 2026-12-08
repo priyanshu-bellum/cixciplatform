@@ -47,6 +47,7 @@ import { US_STATES } from '../lib/constants'
 import { formatDate } from '../lib/formatters'
 import { errorText } from '../lib/apiErrors'
 import MaintenancePanel from './settings/MaintenancePanel'
+import StandardCommissionPanel from './settings/StandardCommissionPanel'
 
 // Status Badge Colors
 const STATUS_COLOR: Record<string, 'success' | 'default' | 'error' | 'warning' | 'info'> = {
@@ -305,7 +306,7 @@ export function SettingsPage() {
 
   const location = useLocation()
   const requestedTab = (location.state as { tab?: string } | null)?.tab
-  const [activeTab, setActiveTab] = useState<'profile' | 'companies' | 'entities' | 'users' | 'onboarding' | 'maintenance'>(
+  const [activeTab, setActiveTab] = useState<'profile' | 'companies' | 'entities' | 'users' | 'onboarding' | 'maintenance' | 'commission'>(
     isAdmin && requestedTab === 'maintenance' ? 'maintenance' : isAdmin ? 'companies' : 'profile'
   )
   // The maintenance banner links here while Settings may already be open.
@@ -1057,6 +1058,7 @@ export function SettingsPage() {
         {isAdmin && <Tab label="Entities" value="entities" />}
         {isAdmin && <Tab label="User Directory" value="users" />}
         {hasChildOnboardingCapability && <Tab label="Child Onboarding" value="onboarding" />}
+        {isAdmin && <Tab label="Commission" value="commission" />}
         {isAdmin && <Tab label="Maintenance" value="maintenance" />}
       </Tabs>
 
@@ -1215,6 +1217,7 @@ export function SettingsPage() {
 
       {/* COMPANIES TAB */}
       {isAdmin && activeTab === 'maintenance' && <MaintenancePanel />}
+      {isAdmin && activeTab === 'commission' && <StandardCommissionPanel />}
       {isAdmin && activeTab === 'companies' && (
         <Box>
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>

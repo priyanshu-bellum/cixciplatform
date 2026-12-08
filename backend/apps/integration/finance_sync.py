@@ -219,21 +219,61 @@ def whole_cents(value):
     return int(amount)
 
 
-def _upsert_finance(item, kind, profile):
+def stated_currency(item):
+    """The currency the vendor stated, upper case; empty when it stated none (never assumed)."""
+    return str(item.get('currency') or '').strip().upper()[:3]
+
+
+def _moment(value):
+    from django.utils.dateparse import parse_datetime
+    try:
+        return parse_datetime(str(value)) if value else None
+    except ValueError:
+        return None
+
+
+def keep_version(profile, record_kind, external_id, item, source, current_raw=None):
+    """Keep this payload as a version of the record. Returns True when it should be applied.
+
+    False means the payload is older than the one the record already holds (a late or
+    replayed delivery): it is kept as history and the current record is left as it is.
+    """
+    import hashlib
+    import json
+    from .commerce_models import VendorFinanceRecordVersion
+    incoming, current = _moment(item.get('updated_at')), _moment((current_raw or {}).get('updated_at'))
+    try:
+        stale = bool(incoming and current and incoming < current)
+    except TypeError:  # one value has a time zone and the other has none
+        stale = False
+    payload_hash = hashlib.sha256(json.dumps(item, sort_keys=True, default=str).encode('utf-8')).hexdigest()
+    VendorFinanceRecordVersion.objects.get_or_create(
+        profile=profile, record_kind=record_kind, external_id=external_id[:200], payload_hash=payload_hash,
+        defaults={'vendor_company': profile.vendor_company, 'raw_data': item, 'source': source,
+                  'provider_updated_at': str(item.get('updated_at') or '')[:40], 'applied': not stale})
+    return not stale
+
+
+def _upsert_finance(item, kind, profile, source='api_sync'):
     external_id = str(item.get('id', ''))
     if not external_id:
-        return
+        return None
+    current = VendorFinanceRecord.objects.filter(profile=profile, record_type=kind, external_id=external_id[:200]).first()
+    # Amounts are read before anything is stored, so an unreadable record leaves no trace as applied.
+    amounts = (whole_cents(item.get('total_cents')), whole_cents(item.get('amount_due_cents') or item.get('amount_remaining_cents')))
+    if not keep_version(profile, kind, external_id, item, source, current.raw_data if current else None):
+        return current
     defaults = {
         'vendor_company': profile.vendor_company,
         'external_number': str(item.get('invoice_number') or item.get('number', ''))[:200],
         'status': str(item.get('status', ''))[:50],
-        'total_cents': whole_cents(item.get('total_cents')),
-        'amount_due_cents': whole_cents(item.get('amount_due_cents') or item.get('amount_remaining_cents')),
-        'currency': str(item.get('currency', 'USD'))[:3],
+        'total_cents': amounts[0],
+        'amount_due_cents': amounts[1],
+        'currency': stated_currency(item),
         'po_number': str(item.get('po_number', ''))[:150],
         'pdf_url': str(item.get('pdf_url', ''))[:1000],
         'raw_data': item,
-        'source': 'api_sync',
+        'source': source,
     }
     for date_field in ('issued_on', 'due_on'):
         raw = item.get(date_field)
@@ -243,48 +283,59 @@ def _upsert_finance(item, kind, profile):
                 defaults[date_field] = parse_date(str(raw)[:10])
             except (ValueError, TypeError):
                 pass
+    applied_to = item.get('applied_to')
+    for applied in applied_to if isinstance(applied_to, list) else []:
+        if isinstance(applied, dict) and applied.get('invoice_number') and not defaults['po_number']:
+            defaults['po_number'] = str(applied.get('po_number', ''))[:150]
     try:
-        VendorFinanceRecord.objects.update_or_create(
+        record, _ = VendorFinanceRecord.objects.update_or_create(
             profile=profile, record_type=kind, external_id=external_id[:200],
             defaults=defaults,
         )
-    except IntegrityError:
-        pass
+    except IntegrityError:  # the same record written by a webhook at the same moment
+        record = VendorFinanceRecord.objects.filter(profile=profile, record_type=kind, external_id=external_id[:200]).first()
+    return record
 
 
-def _upsert_return(item, profile):
+def _upsert_return(item, profile, source='api_sync'):
     external_id = str(item.get('id', ''))
     if not external_id:
-        return
+        return None
     source_order = item.get('source_order', {})
     if not isinstance(source_order, dict):
         source_order = {}
     credit_memo = item.get('credit_memo', {})
     if not isinstance(credit_memo, dict):
         credit_memo = {}
+    current = VendorReturnRecord.objects.filter(profile=profile, external_id=external_id[:200]).first()
+    total = whole_cents(item.get('total_cents'))
+    if not keep_version(profile, 'return', external_id, item, source, current.raw_data if current else None):
+        return current
     defaults = {
         'vendor_company': profile.vendor_company,
         'status': str(item.get('status', ''))[:50],
         'source_order_number': str(source_order.get('order_number', ''))[:200],
         'po_number': str(source_order.get('po_number', '') or item.get('po_number', ''))[:150],
-        'total_cents': whole_cents(item.get('total_cents')),
-        'currency': str(item.get('currency', 'USD'))[:3],
+        'total_cents': total,
+        'currency': stated_currency(item),
         'credit_memo_id': str(credit_memo.get('id', ''))[:200],
         'raw_data': item,
-        'source': 'api_sync',
+        'source': source,
     }
     try:
-        VendorReturnRecord.objects.update_or_create(
+        record, _ = VendorReturnRecord.objects.update_or_create(
             profile=profile, external_id=external_id[:200],
             defaults=defaults,
         )
     except IntegrityError:
-        pass
+        record = VendorReturnRecord.objects.filter(profile=profile, external_id=external_id[:200]).first()
+    return record
 
 
 def dispatch_due_finance_syncs():
+    """Hourly: start a sync of each finance kind for every profile that has finance sync switched on."""
     profiles = VendorCommerceProfile.objects.filter(
-        order_enabled=True, adapter='balaji',
+        finance_sync_enabled=True, adapter='balaji',
         connection__is_retired=False,
         vendor_company__status='active',
     ).values_list('pk', flat=True)[:50]

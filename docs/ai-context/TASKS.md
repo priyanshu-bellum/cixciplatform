@@ -1,8 +1,66 @@
 # Persistent tasks
 
 Latest completion: TASK-053 (admin MSRP filter back); TASK-052 (buyers never see vendor names); TASK-051 (per-vendor shipping updates to the buyer); TASK-050 (Orders page search and filters per role); TASK-049 (multi-vendor Shipping Information card); TASK-048 (ZIP/state check at intake; buyer API schema); TASK-047 (buyers see vendor refusals, correct address and resend); TASK-046 (activity tabs scroll; unsent orders logged); TASK-045 (vendor that is its own brand: filter and registry); TASK-044 (client videos: price format, MSRP filter, returns, handoffs); TASK-043 (Vendor Activity log and order trace); TASK-042 (keep supplier error message and request id); TASK-041 (commerce config editor, generic webhook registration); TASK-040 (Balaji commerce profile per Balaji API doc); TASK-039 (commerce profile connection list and webhook URL); TASK-038 (client video: search, counts, device categories, dropdown order, template export); TASK-037 (vendor side of API orders, no placeholder addresses); TASK-036 (API orders: lines, vendor CSV, export); TASK-035 (maintenance mode); TASK-034 (API Activity: admin page of API-key requests); TASK-033 (category rule changes refresh Vendor Audit); TASK-032 (Universal type chips show names, not IDs); TASK-031 (watch bands: series mapping, watch size mapping); TASK-030 (client video fixes: colors, labels, eligible types, supported categories); TASK-029 (Balaji products held by required answers; Vendor Audit/Missing Devices client follow-ups); TASK-028 (BeQuick plan); TASK-027 (Telco key removal).
-Latest: TASK-062 (finance hardening: price audit, null prices, approvals, vendor+SKU, PO facts, issued-only visibility, finance sync); TASK-061 (vendor finance statements API); TASK-060 (invoices and vendor statements from delivered orders); TASK-059 (one price calculation, catalog price by buyer mode); TASK-058 (client reply recorded; invoice lines at Buyer Wholesale; six follow-up questions open); TASK-057 (every vendor image kept; hourly top-up; migration media 0003). Open follow-up: TASK-058 (nine follow-up questions with the CIXCI admin; TASK-056 to TASK-062 pushed to main 2026-12-09); TASK-055 (pricing/invoicing/vendor finance comparison with the client documents: gaps listed, nothing built); TASK-054 (pending user decisions: vendor name in brand/export/shipping fees, SKU/quantity rules, phone); ISSUE-018 (revoke the exposed Telco key on every environment); TASK-014 (provider mappings/images and remote test diagnostics).
+Latest: TASK-063 (finance sync switch, stated currency, finance record history, webhook retry, admin-set commission rate); TASK-062 (finance hardening: price audit, null prices, approvals, vendor+SKU, PO facts, issued-only visibility, finance sync); TASK-061 (vendor finance statements API); TASK-060 (invoices and vendor statements from delivered orders); TASK-059 (one price calculation, catalog price by buyer mode); TASK-058 (client reply recorded; invoice lines at Buyer Wholesale; six follow-up questions open); TASK-057 (every vendor image kept; hourly top-up; migration media 0003). Open follow-up: TASK-064 (work that waits for the admin's nine answers; do it after they arrive); TASK-058 (nine follow-up questions with the CIXCI admin; TASK-056 to TASK-063 pushed to main 2026-12-09); TASK-055 (pricing/invoicing/vendor finance comparison with the client documents: gaps listed, nothing built); TASK-054 (pending user decisions: vendor name in brand/export/shipping fees, SKU/quantity rules, phone); ISSUE-018 (revoke the exposed Telco key on every environment); TASK-014 (provider mappings/images and remote test diagnostics).
 TASK-002–008 record earlier discoveries. IDs are permanent.
+
+## TASK-064 — Waiting for the CIXCI admin's answers: work to do when they arrive
+
+- Status: pending
+- Date: 2026-12-09. User instruction: the remaining questions are answered later; do this work after the answers come.
+  Do not build any of it before the matching answer is recorded here.
+- Questions sent: docs/CIXCI_Admin_Follow_Up_Questions_Pricing_Invoicing_Vendor_Finance.docx (user file, nine questions).
+- Work that follows each answer:
+  1. MAP rule (reject MAP different from MSRP, or MSRP as MAP when empty) -> product validation, buyer MAP visibility
+     filter and export gate; then make those checks follow the buyer's Pricing Mode.
+  2. Custom commission agreement expiry (block or continue, at which rate; who is notified) -> agreement record with
+     dates, approver and history; 60-day notices to buyer and CIXCI.
+  3. Invoice rounding (cents or 4 decimals) -> invoice and statement totals.
+  4. Invoice numbers (one series or two; at draft or at issue) -> numbering from 1000.
+  5. Returns (left off or billed; refund minimum; restocking fee; buyer upload) -> returns in invoices and statements,
+     refund limit, buyer return permissions.
+  6. Shipping by product (per product or category; how a multi-item order is charged; vendor share) -> shipping fee
+     setup, order snapshot, invoice line.
+  7. Delivery proof (carrier, admin approval, or vendor date) -> invoice eligibility in `invoicing/generation.py`.
+  8. Purchase order totals (MSRP or Buyer Wholesale) -> order and purchase order screens.
+  9. Vendor evidence format and publishing -> submission, credit memo and reconciliation routes, matching engine, CSV
+     parity, vendor API documentation.
+- Also waiting, not on the admin: the Balaji finance:read key (real response check), Balaji's reply on video links, and
+  the user's decision on hashing company API keys (a key could then be copied only when created).
+
+## TASK-063 — Finance sync switch, currency, record history, webhook retry; admin-set commission rate
+
+- Status: completed
+- Date: 2026-12-09. User request: do the items left open in TASK-062, and make the 14% rate editable (asked whether
+  from the vendor panel; the client document reserves commission settings for the CIXCI admin, so it is an admin setting).
+- Done:
+  1. Finance sync switch: `VendorCommerceProfile.finance_sync_enabled` (default off). The hourly job runs only for
+     profiles with it on; the admin "sync finance" action still works on request. Profile form shows the switch for the
+     Balaji adapter; other adapters refuse it.
+  2. Currency: a finance or return record stores the currency the vendor stated (upper case) and empty when none was
+     stated; the UI no longer prints USD for an empty one. Existing rows are not changed.
+  3. History: `VendorFinanceRecordVersion` keeps every distinct payload per record (kind, external id, hash, source,
+     provider `updated_at`, applied flag), append-only. A payload older than the one already applied is kept but does not
+     overwrite the current record. Webhook handlers now store through the same functions as the sync.
+     `GET vendor-commerce-profiles/{id}/finance-record-history/?kind=&external_id=`.
+  4. Webhook: when a vendor redelivers an event whose first handling failed, it is handled again (was answered
+     "duplicate"). Handled events stay duplicates. A finance amount that is not whole cents is refused with a reason.
+  5. Standard Buyer Commission rate: `StandardCommissionRate` (append-only, start time, note, creator), admin-only
+     `GET/POST /api/v1/pricing/standard-commission-rates/`, Settings -> Commission panel, audit
+     `pricing.standard_commission_rate.set`. The pricing service reads the rate in force (remembered 30 s per process).
+- Migrations: integration 0014, pricing 0005 (both additive). Dry-run with rollback on the PostgreSQL clone passed
+  together with media 0003 and invoicing 0002/0003.
+- Not done, with reason:
+  - API keys are still stored unhashed and have no scopes. Hashing means a key can be copied only when it is created,
+    while the key list shows and copies the full key today: a product change the user must confirm. Scopes are with the
+    client (follow-up question 9).
+  - The webhook receiver still answers 200 when our handler fails, so a redelivery depends on the vendor; Balaji's retry
+    rules are not known. Real Balaji finance responses remain unverified (key requested by the client).
+  - A rate change does not re-price products a buyer has already exported (same as any price change today) and does not
+    notify buyers.
+- Checks: tests/test_finance_evidence.py 8, tests/test_standard_commission_rate.py 8; backend `pytest tests apps` 1,250
+  passed; frontend tsc clean, new panel eslint clean, StubPages 48 and IntegrationPage 62 = before; build passes. The new
+  Settings panel and the profile switch were not opened in a browser.
 
 ## TASK-062 — Finance hardening that needs no client answer
 

@@ -2,6 +2,14 @@
 
 Active task: TASK-019 — in_progress.
 
+TASK-064 (pending): work that waits for the CIXCI admin's nine answers, listed in TASKS;
+not to be built before the answers arrive.
+
+TASK-063 (2026-12-09, completed, pushed to main 2026-12-09): finance sync switch (default off), stated
+currency only, finance record history, failed webhook events handled on redelivery, and
+the Standard Buyer Commission rate as a CIXCI admin setting (Settings -> Commission).
+Migrations integration 0014, pricing 0005. Backend 1,250 passed.
+
 TASK-062 (2026-12-09, completed, pushed to main 2026-12-09): finance hardening (price change audit, feed
 nulls keep prices, admin-only approvals, vendor+SKU lookups, fixed purchase order facts,
 issued-only documents for counterparties, incremental Balaji finance sync). No migration.

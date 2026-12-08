@@ -4,6 +4,15 @@ Historical implementation changes belong in Git history and existing release gui
 they are not reconstructed as newly verified facts here. Add meaningful entries
 chronologically with task, reason, files/features/contracts, verification and risk.
 
+## 2026-12-09 — TASK-063 — Finance evidence and the commission rate setting
+
+- Reason: items left open in TASK-062 and BR-PRC-005. Contract changes: the hourly finance sync needs
+  `finance_sync_enabled` on the commerce profile (default off); finance/return records may have an empty currency;
+  new `finance-record-history` action; new admin API `pricing/standard-commission-rates/`. Files:
+  integration/{commerce_models,finance_sync,webhook_handlers,webhook_receiver,commerce_api,models}.py, migration
+  integration 0014; pricing/{models,services,api}.py, migration pricing 0005; frontend IntegrationPage.tsx, StubPages.tsx,
+  settings/StandardCommissionPanel.tsx (new); tests test_finance_evidence.py, test_standard_commission_rate.py, conftest.py.
+
 ## 2026-12-09 — TASK-062 — Finance hardening
 
 - Reason: defects from the TASK-055 review that need no client decision. Contract changes: buyers/vendors no longer receive
