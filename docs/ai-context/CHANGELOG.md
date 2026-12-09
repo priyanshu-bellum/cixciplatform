@@ -4,6 +4,14 @@ Historical implementation changes belong in Git history and existing release gui
 they are not reconstructed as newly verified facts here. Add meaningful entries
 chronologically with task, reason, files/features/contracts, verification and risk.
 
+## 2026-12-09 — TASK-070 — MAP follows the vendor switch; no Buyer Wholesale in vendor upload errors
+
+- Reason: user decision on ISSUE-021 and ISSUE-022 (BR-PRC-007). Behaviour change: for a vendor whose MAP Pricing
+  Enforced switch is off, a product's MAP value no longer blocks saving, CSV upload, buyer visibility, buyer export or
+  order bindability. Product CSV row errors no longer print the calculated Buyer Wholesale price. No migration.
+  Verification: backend 1,310 passed. Risk: turning a vendor's switch on later can hide products whose stored MAP
+  is at or below Buyer Wholesale; check that vendor's products before switching it on.
+
 ## 2026-12-09 — TASK-069 — The CIXCI admin's second follow-up answers
 
 - Reason: client decisions (BR-ORD-005, BR-PRC-006 amended; BR-PRC-007, BR-INV-007 new). Contract changes for vendor

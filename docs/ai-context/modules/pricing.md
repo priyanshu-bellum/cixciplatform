@@ -58,3 +58,9 @@ TASK-069 (BR-PRC-006): the expiry notice is also sent by email (`tenant.services
 is stored; a failed email is logged and does not undo it). `agreements.has_approved_renewal` skips the notice while an
 approved agreement of the same buyer starts no later than the day after the end date; the agreement is looked at again
 every day. BR-PRC-007 records the admin's MAP answers; no code changed for them.
+
+TASK-070 (BR-PRC-007): MAP checks follow the vendor's MAP Pricing Enforced switch in `Product.clean`, the product CSV
+validation, the buyer visibility filter (`catalog/api.py`, `catalog/services.py`), the buyer export gate and
+`create_effective_price_snapshot`. Value checks on MAP itself (above zero, not above MSRP, not below Vendor Wholesale)
+do not depend on the switch. Tests: [switch](../../../backend/tests/test_map_switch.py),
+[enforcement](../../../backend/tests/test_map_enforcement.py).

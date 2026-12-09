@@ -236,9 +236,9 @@ def recalculate_buyer_compatibility_projection(
                 map_pricing_enforced=True
             ).values_list("id", flat=True)
 
+            # MAP is enforced only for a vendor whose MAP Pricing Enforced switch is on (user decision 2026-12-09).
             map_products = Product.objects.filter(
-                Q(vendor_company_reference__in=enforced_vendor_ids) | Q(map_price__isnull=False)
-            ).filter(status=ProductStatus.ACTIVE)
+                vendor_company_reference__in=enforced_vendor_ids, status=ProductStatus.ACTIVE)
 
             approved_exceptions = MapException.objects.filter(
                 status="approved",

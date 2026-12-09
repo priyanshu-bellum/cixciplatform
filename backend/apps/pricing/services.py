@@ -198,7 +198,7 @@ def create_effective_price_snapshot(product, buyer_company, channel):
     
     if is_map_enforced and product.map_price is None:
         is_map_violation = True
-    elif product.map_price is not None:
+    elif is_map_enforced and product.map_price is not None:
         if calc["buyer_facing_price"] >= product.map_price:
             has_exception = check_pricing_exception_exists(
                 product.vendor_company_reference,

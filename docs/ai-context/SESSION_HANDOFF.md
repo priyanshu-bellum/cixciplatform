@@ -2,6 +2,10 @@
 
 Active task: TASK-019 — in_progress.
 
+TASK-070 (2026-12-09, pushed to main 2026-12-09): catalog/{models,api,services}.py, pricing/services.py;
+tests test_map_switch.py (new), test_map_enforcement.py (+1). ISSUE-021 corrected, ISSUE-022 fixed. Next: deploy on
+request; before a vendor's MAP switch is turned on, check that vendor's stored MAP values.
+
 Commit state (2026-12-09): TASK-065 to TASK-069 were committed together and pushed to main at the user request;
 notes below that say uncommitted for these tasks predate that commit. The Word files in docs/ stay untracked.
 

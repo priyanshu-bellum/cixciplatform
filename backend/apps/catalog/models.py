@@ -446,7 +446,8 @@ class Product(models.Model):
                 raise ValidationError({"map_price": "MAP Price must be greater than or equal to Vendor Wholesale Price."})
 
             # Buyer Wholesale Price must be lower than MAP Price unless an approved pricing exception exists.
-            if self.vendor_wholesale_price_amount is not None and self.msrp is not None:
+            # MAP is enforced only for a vendor whose MAP Pricing Enforced switch is on (user decision 2026-12-09).
+            if is_map_enforced and self.vendor_wholesale_price_amount is not None and self.msrp is not None:
                 from decimal import Decimal
                 wholesale = Decimal(str(self.vendor_wholesale_price_amount))
                 msrp_val = Decimal(str(self.msrp))
@@ -469,7 +470,7 @@ class Product(models.Model):
             # Sale Price must not be lower than MAP Price unless an approved MAP exception exists.
             from apps.pricing.services import get_effective_map_price
             eff_map = get_effective_map_price(self.vendor_company_reference, self.sku, self.map_price)
-            if eff_map is not None and self.sale_price < eff_map:
+            if is_map_enforced and eff_map is not None and self.sale_price < eff_map:
                 raise ValidationError({"sale_price": "Sale Price must not be lower than MAP Price."})
 
         # Margin validations for Buyer Wholesale Price

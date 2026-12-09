@@ -183,6 +183,14 @@ class TestMapPricingEnforcement:
         product_skus = [p["sku"] for p in resp.data["results"]]
         assert "COMP-003" in product_skus and "VIOL-002" not in product_skus
 
+    def test_with_the_vendor_switch_off_map_hides_nothing_from_buyers(self, buyer_client, setup_data):
+        """ISSUE-022: MAP is enforced only while the vendor's MAP Pricing Enforced switch is on."""
+        setup_data["vendor"].map_pricing_enforced = False
+        setup_data["vendor"].save()
+        resp = buyer_client.get("/api/v1/catalog/products/")
+        assert resp.status_code == 200
+        assert {"COMP-003", "NOMAP-001", "VIOL-002"} <= {p["sku"] for p in resp.data["results"]}
+
     def test_export_job_validation_gate(self, buyer_client, setup_data):
         """Creating an export job with a MAP-violating product should fail."""
         resp = buyer_client.post("/api/v1/catalog/export-jobs/create_job/", {

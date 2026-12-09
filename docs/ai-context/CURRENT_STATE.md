@@ -2,6 +2,9 @@
 
 Active task: TASK-019 — in_progress.
 
+TASK-070 (2026-12-09, completed, pushed to main 2026-12-09): MAP is enforced only while the vendor's MAP switch is on;
+product CSV row errors no longer print the Buyer Wholesale price. No migration. Backend 1,310 passed.
+
 Commit state (2026-12-09): TASK-065 to TASK-069 were committed together and pushed to main at the user request;
 notes below that say uncommitted for these tasks predate that commit. The Word files in docs/ stay untracked.
 

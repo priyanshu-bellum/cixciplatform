@@ -1705,9 +1705,9 @@ class ProductViewSet(CheckAccessMixin, viewsets.ModelViewSet):
             map_pricing_enforced=True
         ).values_list("id", flat=True)
 
+        # MAP is enforced only for a vendor whose MAP Pricing Enforced switch is on (user decision 2026-12-09).
         map_products = Product.objects.filter(
-            Q(vendor_company_reference__in=enforced_vendor_ids) | Q(map_price__isnull=False)
-        ).filter(status=ProductStatus.ACTIVE)
+            vendor_company_reference__in=enforced_vendor_ids, status=ProductStatus.ACTIVE)
 
         approved_exceptions = MapException.objects.filter(
             status="approved",
@@ -2981,7 +2981,8 @@ class ProductViewSet(CheckAccessMixin, viewsets.ModelViewSet):
                     })
 
                 # Buyer Wholesale Price must be lower than MAP Price unless an approved pricing exception exists.
-                if wholesale_price is not None and msrp is not None:
+                # MAP is enforced only for a vendor whose MAP Pricing Enforced switch is on (user decision 2026-12-09).
+                if is_map_enforced and wholesale_price is not None and msrp is not None:
                     from apps.pricing.services import buyer_commission_amount as standard_commission_amount
                     buyer_commission_amount = standard_commission_amount(msrp)
                     buyer_wholesale_price = wholesale_price + buyer_commission_amount
@@ -2991,7 +2992,7 @@ class ProductViewSet(CheckAccessMixin, viewsets.ModelViewSet):
                         row_errors.append({
                             "row_number": row_num,
                             "column_name": "Buyer Wholesale Price",
-                            "submitted_value": f"Buyer Wholesale: {buyer_wholesale_price}, MAP: {map_price}",
+                            "submitted_value": f"Wholesale: {wholesale_price}, MSRP: {msrp}, MAP: {map_price}",
                             "validation_error": "Buyer Wholesale Price must be lower than MAP Price unless an approved pricing exception exists.",
                             "recommended_correction": "Lower the wholesale price/MSRP or obtain a MAP exception."
                         })
@@ -3022,7 +3023,7 @@ class ProductViewSet(CheckAccessMixin, viewsets.ModelViewSet):
                     row_errors.append({
                         "row_number": row_num,
                         "column_name": "Sale Price",
-                        "submitted_value": f"Sale: {sale_price}, Buyer Wholesale: {buyer_wholes_temp}",
+                        "submitted_value": f"Sale: {sale_price}, Wholesale: {wholesale_price}, MSRP: {msrp}",
                         "validation_error": "Sale Price must not be lower than buyer Wholesale Price.",
                         "recommended_correction": "Ensure Sale Price >= Buyer Wholesale Price."
                     })
@@ -3030,7 +3031,7 @@ class ProductViewSet(CheckAccessMixin, viewsets.ModelViewSet):
                 # Sale Price must not be lower than MAP Price unless an approved MAP exception exists.
                 from apps.pricing.services import get_effective_map_price
                 eff_map = get_effective_map_price(vendor_company_id, sku, map_price)
-                if eff_map is not None and sale_price < eff_map:
+                if is_map_enforced and eff_map is not None and sale_price < eff_map:
                     row_errors.append({
                         "row_number": row_num,
                         "column_name": "Sale Price",
@@ -3049,7 +3050,7 @@ class ProductViewSet(CheckAccessMixin, viewsets.ModelViewSet):
                     row_errors.append({
                         "row_number": row_num,
                         "column_name": "Buyer Wholesale Price",
-                        "submitted_value": str(buyer_wholesale_price),
+                        "submitted_value": f"Wholesale: {wholesale_price}, MSRP: {msrp}",
                         "validation_error": "Calculated Buyer Wholesale Price must be greater than Vendor Wholesale Price.",
                         "recommended_correction": "Ensure MSRP and Vendor Wholesale Price are set correctly."
                     })
@@ -3057,7 +3058,7 @@ class ProductViewSet(CheckAccessMixin, viewsets.ModelViewSet):
                     row_errors.append({
                         "row_number": row_num,
                         "column_name": "Buyer Wholesale Price",
-                        "submitted_value": str(buyer_wholesale_price),
+                        "submitted_value": f"Wholesale: {wholesale_price}, MSRP: {msrp}",
                         "validation_error": "Calculated Buyer Wholesale Price must be lower than MSRP.",
                         "recommended_correction": "Ensure MSRP is sufficiently higher than Vendor Wholesale Price."
                     })
@@ -3065,7 +3066,7 @@ class ProductViewSet(CheckAccessMixin, viewsets.ModelViewSet):
                     row_errors.append({
                         "row_number": row_num,
                         "column_name": "Buyer Wholesale Price",
-                        "submitted_value": str(buyer_wholesale_price),
+                        "submitted_value": f"Wholesale: {wholesale_price}, MSRP: {msrp}",
                         "validation_error": "Calculated Buyer Wholesale Price must be positive.",
                         "recommended_correction": "Ensure pricing inputs are positive."
                     })
@@ -4020,7 +4021,7 @@ class BuyerExportJobViewSet(BuyerScopedQuerysetMixin, viewsets.GenericViewSet):
                     violations.append((p, f"Product {p.sku} is missing a MAP price which is enforced for this vendor."))
                     continue
                     
-                if p.map_price is not None:
+                if is_map_enforced and p.map_price is not None:
                     # 1. Buyer wholesale price vs MAP price
                     wholesale = Decimal(str(p.vendor_wholesale_price_amount or "0.00"))
                     msrp_val = Decimal(str(p.msrp or "0.00"))
