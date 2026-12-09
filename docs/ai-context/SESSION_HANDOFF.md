@@ -2,6 +2,13 @@
 
 Active task: TASK-019 — in_progress.
 
+TASK-071 (2026-12-10, pushed to main 2026-12-10): invoicing/{models,evidence,tasks,vendor_evidence_api,
+vendor_finance,api}.py + migration 0005; integration/models.py + migration 0016; shared_api.py (key serializer);
+frontend pages/invoicing/VendorEvidencePanel.tsx (new), InvoicingPage.tsx, IntegrationPage.tsx; tests
+test_vendor_evidence.py (new); docs/VENDOR_FINANCE_API_GUIDE.md. Next: the user sends the admin the reply text in
+TASK-071; commit on request; deploy needs migrate (invoicing 0005, integration 0016, plus the earlier pending
+ones) and a restarted Celery worker for the new task; open the Invoicing page in a browser as vendor and admin.
+
 TASK-070 (2026-12-09, pushed to main 2026-12-09): catalog/{models,api,services}.py, pricing/services.py;
 tests test_map_switch.py (new), test_map_enforcement.py (+1). ISSUE-021 corrected, ISSUE-022 fixed. Next: deploy on
 request; before a vendor's MAP switch is turned on, check that vendor's stored MAP values.

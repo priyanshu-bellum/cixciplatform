@@ -410,6 +410,10 @@ class InvoiceViewSet(CheckAccessMixin, viewsets.ModelViewSet):
             error = _validate_status_transition(instance.status, new_status, INVOICE_TRANSITIONS)
             if error:
                 raise ValidationError({"status": error})
+            from .evidence import payment_blocked
+            blocked = payment_blocked(instance, new_status)
+            if blocked:
+                raise ValidationError({"status": blocked})
             if new_status == InvoiceStatus.ISSUED:
                 # Issuing has its own capability and timestamp; see the issue action.
                 raise ValidationError({"status": "Use the issue action to issue an invoice."})
@@ -585,6 +589,12 @@ class InvoiceViewSet(CheckAccessMixin, viewsets.ModelViewSet):
         error = _validate_status_transition(invoice.status, new_status, INVOICE_TRANSITIONS)
         if error:
             return Response({"error": error}, status=400)
+        # An open difference with the vendor's invoices is resolved by a CIXCI admin before the
+        # statement moves toward payment (CIXCI admin, 2026-12-10).
+        from .evidence import payment_blocked
+        blocked = payment_blocked(invoice, new_status)
+        if blocked:
+            return Response({"error": blocked}, status=400)
         old_status = invoice.status
         if new_status == InvoiceStatus.ISSUED:
             # Same rule as the issue action: its own capability, the issue time and the number.
@@ -936,5 +946,7 @@ router.register("runs", InvoiceRunViewSet, basename="invoice-run")
 router.register("invoices", InvoiceViewSet, basename="invoice")
 router.register("exceptions", InvoiceExceptionRecordViewSet, basename="invoice-exception")
 router.register("match-results", ReconciliationMatchResultViewSet, basename="reconciliation-match-result")
+from .vendor_evidence_api import ReconciliationExceptionViewSet  # noqa: E402
+router.register("reconciliation-exceptions", ReconciliationExceptionViewSet, basename="reconciliation-exception")
 
 urlpatterns = [path("", include(router.urls))]

@@ -80,3 +80,15 @@ document; audited `invoicing.invoice.exported`) and `invoices/generate-month/` (
 in its own transaction, `previous_month` in US Eastern; a month that has not ended is refused). UI: Download CSV in the
 invoice drawer, Generate Last Month in the page header. Draft guide for vendors: docs/VENDOR_FINANCE_API_GUIDE.md (not
 published on the vendor docs page).
+
+TASK-071 (BR-INV-008): vendor evidence. `evidence.py`: `receive` stores a batch as sent (unique per vendor, kind and
+`submission_reference`; same content returns the first, different content is refused), `process` checks it and compares
+each line with the vendor's issued statement lines by order reference (suborder, PO number, buyer order number) and SKU,
+exactly to the cent; credit memo lines are compared with the `refund` adjustment of the return. Results are
+`VendorEvidenceDocument` / `VendorEvidenceLine` rows and `VendorReconciliationException` rows (migration 0005). Processing
+runs in `tasks.process_vendor_evidence`; when the queue cannot be reached it runs inside the request.
+`payment_blocked` stops `acknowledged`, `partially_paid` and `paid` on a vendor statement with an open exception (both
+the transition action and the status update). Routes: `vendor_evidence_api.py` (vendor routes under
+`/api/v1/vendor-finance/`, admin list and resolve under `/api/v1/invoicing/reconciliation-exceptions/`). UI:
+`frontend/src/pages/invoicing/VendorEvidencePanel.tsx` on the Invoicing page (vendor: CSV upload and results; admin:
+differences and resolve). A submission never writes to a statement, its lines or its adjustments.

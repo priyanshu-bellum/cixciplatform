@@ -1506,7 +1506,7 @@ class CompanyAPIKeySerializer(serializers.ModelSerializer):
         model = CompanyAPIKey
         fields = [
             "id", "company_scope_reference", "company_name", "label", "token", "token_prefix",
-            "is_active", "created_at", "last_used_at",
+            "is_active", "finance_permissions", "created_at", "last_used_at",
         ]
         read_only_fields = ["id", "token", "token_prefix", "created_at", "last_used_at"]
 
@@ -1521,6 +1521,12 @@ class CompanyAPIKeySerializer(serializers.ModelSerializer):
             from config.cache_service import company_cache
             return company_cache.get_name(obj.company_scope_reference) or ""
         return ""
+
+    def validate_finance_permissions(self, value):
+        from apps.integration.models import FINANCE_PERMISSIONS
+        if not isinstance(value, list) or any(item not in FINANCE_PERMISSIONS for item in value):
+            raise serializers.ValidationError("Choose from: " + ", ".join(FINANCE_PERMISSIONS) + ".")
+        return [item for item in FINANCE_PERMISSIONS if item in value]
 
     def validate_company_scope_reference(self, value):
         from apps.tenant.models import Company

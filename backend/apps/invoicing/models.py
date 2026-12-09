@@ -410,3 +410,126 @@ class VendorStatementResponse(models.Model):
         if not self._state.adding:
             raise ValueError("VendorStatementResponse is append-only. Record a new response instead.")
         super().save(*args, **kwargs)
+
+
+# ─── Vendor evidence (Vendor Financial API) ───────────────────────────────────
+# A vendor's own invoices and credit memos, sent by API or CSV, and their comparison with
+# the CIXCI statement (format approved by the CIXCI admin, 2026-12-10). The vendor's
+# records are evidence: stored as sent, never changed, and never a change to a statement.
+
+class VendorEvidenceSubmission(models.Model):
+    """One batch a vendor sent: the request exactly as received, and where its check stands."""
+    INVOICES = "invoices"
+    CREDIT_MEMOS = "credit_memos"
+    KINDS = [(INVOICES, "Invoices"), (CREDIT_MEMOS, "Credit memos")]
+
+    RECEIVED = "received"
+    VALIDATING = "validating"
+    VALIDATION_FAILED = "validation_failed"
+    MATCHING = "matching"
+    COMPLETE = "complete"
+    STATUSES = [(RECEIVED, "Received"), (VALIDATING, "Validating"), (VALIDATION_FAILED, "Validation Failed"),
+                (MATCHING, "Matching"), (COMPLETE, "Complete")]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    vendor_company_reference = models.UUIDField(db_index=True)
+    kind = models.CharField(max_length=20, choices=KINDS)
+    source = models.CharField(max_length=10, default="api", help_text="api | csv")
+    submission_reference = models.CharField(max_length=200)
+    content_hash = models.CharField(max_length=64)
+    payload = models.JSONField(help_text="The batch exactly as the vendor sent it")
+    # The statement the batch answers, when the vendor named one.
+    statement = models.ForeignKey(Invoice, null=True, blank=True, on_delete=models.PROTECT, related_name="evidence_submissions")
+    data_through = models.DateField(null=True, blank=True)
+    status = models.CharField(max_length=20, choices=STATUSES, default=RECEIVED)
+    errors = models.JSONField(default=list, blank=True)
+    document_count = models.PositiveIntegerField(default=0)
+    line_count = models.PositiveIntegerField(default=0)
+    submitted_by = models.UUIDField(null=True, blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
+    completed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "invoice_vendor_evidence_submission"
+        constraints = [models.UniqueConstraint(
+            fields=["vendor_company_reference", "kind", "submission_reference"], name="vendor_evidence_reference_once")]
+        indexes = [models.Index(fields=["vendor_company_reference", "created_at"])]
+
+
+class VendorEvidenceDocument(models.Model):
+    """One vendor invoice or credit memo of a batch. A corrected one is a new row; the
+    earlier version stays as history with is_current False."""
+    INVOICE = "invoice"
+    CREDIT_MEMO = "credit_memo"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    submission = models.ForeignKey(VendorEvidenceSubmission, on_delete=models.PROTECT, related_name="documents")
+    vendor_company_reference = models.UUIDField(db_index=True)
+    kind = models.CharField(max_length=20)
+    number = models.CharField(max_length=100)
+    document_date = models.DateField()
+    currency = models.CharField(max_length=3)
+    total_cents = models.BigIntegerField()
+    version = models.PositiveIntegerField(default=1)
+    is_current = models.BooleanField(default=True)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        db_table = "invoice_vendor_evidence_document"
+        indexes = [models.Index(fields=["vendor_company_reference", "kind", "number"])]
+
+
+class VendorEvidenceLine(models.Model):
+    """One line of a vendor invoice or credit memo, with the result of its comparison."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    document = models.ForeignKey(VendorEvidenceDocument, on_delete=models.PROTECT, related_name="lines")
+    line_id = models.CharField(max_length=200)
+    order_reference_kind = models.CharField(max_length=30, help_text="suborder | po_number | buyer_order_number")
+    order_reference = models.CharField(max_length=200)
+    sku = models.CharField(max_length=255)
+    upc = models.CharField(max_length=255, blank=True)
+    quantity = models.PositiveIntegerField()
+    unit_price_cents = models.BigIntegerField(null=True, blank=True)
+    amount_cents = models.BigIntegerField()
+    delivered_date = models.DateField(null=True, blank=True)
+    original_invoice_number = models.CharField(max_length=100, blank=True)
+    return_number = models.CharField(max_length=255, blank=True)
+    reason = models.CharField(max_length=500, blank=True)
+    # matched | mismatch | missing_in_cixci | duplicate | credit_mismatch | review_required
+    result = models.CharField(max_length=30, blank=True)
+    statement_line = models.ForeignKey(InvoiceLine, null=True, blank=True, on_delete=models.PROTECT, related_name="vendor_evidence_lines")
+    statement_adjustment = models.ForeignKey(InvoiceAdjustment, null=True, blank=True, on_delete=models.PROTECT, related_name="vendor_evidence_lines")
+
+    class Meta:
+        db_table = "invoice_vendor_evidence_line"
+
+
+class VendorReconciliationException(models.Model):
+    """One difference between a vendor's evidence and a CIXCI statement. A CIXCI admin
+    resolves it; while one is open on a statement, that statement is not moved toward payment."""
+    OPEN = "open"
+    RESOLVED = "resolved"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    submission = models.ForeignKey(VendorEvidenceSubmission, on_delete=models.PROTECT, related_name="exceptions")
+    evidence_line = models.ForeignKey(VendorEvidenceLine, null=True, blank=True, on_delete=models.PROTECT, related_name="exceptions")
+    vendor_company_reference = models.UUIDField(db_index=True)
+    kind = models.CharField(max_length=30)
+    statement = models.ForeignKey(Invoice, null=True, blank=True, on_delete=models.PROTECT, related_name="reconciliation_exceptions")
+    statement_line = models.ForeignKey(InvoiceLine, null=True, blank=True, on_delete=models.PROTECT, related_name="reconciliation_exceptions")
+    order_reference = models.CharField(max_length=200, blank=True)
+    sku = models.CharField(max_length=255, blank=True)
+    vendor_value = models.CharField(max_length=200, blank=True)
+    cixci_value = models.CharField(max_length=200, blank=True)
+    detail = models.TextField(blank=True)
+    status = models.CharField(max_length=10, default=OPEN, db_index=True)
+    # admin | superseded (the vendor sent a corrected document) | covered (the vendor invoiced the line later)
+    resolution = models.CharField(max_length=20, blank=True)
+    resolution_note = models.TextField(blank=True)
+    resolved_by = models.UUIDField(null=True, blank=True)
+    resolved_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        db_table = "invoice_vendor_reconciliation_exception"
+        indexes = [models.Index(fields=["statement", "status"]), models.Index(fields=["vendor_company_reference", "status"])]

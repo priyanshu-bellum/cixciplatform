@@ -7,8 +7,9 @@ Routes (names approved by the client, 2026-12-08), under /api/v1/vendor-finance/
   GET  statements/{id}/adjustments/  its return adjustments, each linked to the line it reverses
   POST statements/{id}/responses/  confirm or dispute it; the statement itself is not changed
 
-A vendor user and a vendor company API key reach the same data. Evidence submission,
-credit memos and reconciliation results are not part of this module yet.
+A vendor user and a vendor company API key reach the same data; a key needs the
+finance:read permission to read and finance:dispute to answer a statement. Evidence
+submission, credit memos and reconciliation results are in vendor_evidence_api.py.
 """
 from django.urls import include, path
 from rest_framework import serializers, viewsets
@@ -20,6 +21,9 @@ from rest_framework.routers import DefaultRouter
 from apps.tenant.mixins import CheckAccessMixin
 
 from .models import Invoice, InvoiceAdjustment, InvoiceLine, InvoiceStatus, InvoiceType, VendorStatementResponse
+from .vendor_evidence_api import (
+    CreditMemoViewSet, EvidenceSubmissionViewSet, ReconciliationViewSet, require_key_permission,
+)
 
 # A statement reaches the vendor once CIXCI has issued it.
 NOT_ISSUED = (InvoiceStatus.DRAFT, InvoiceStatus.PENDING_VALIDATION, InvoiceStatus.VALIDATION_FAILED, InvoiceStatus.READY)
@@ -117,6 +121,10 @@ class VendorStatementViewSet(CheckAccessMixin, viewsets.ReadOnlyModelViewSet):
         company = getattr(getattr(user, "entity", None), "company", None)
         return company if company is not None and company.company_type == "vendor" else None
 
+    def initial(self, request, *args, **kwargs):
+        super().initial(request, *args, **kwargs)
+        require_key_permission(request, "finance:dispute" if self.action == "responses" else "finance:read")
+
     def get_queryset(self):
         user = self.request.user
         statements = Invoice.objects.select_related("period").filter(
@@ -167,5 +175,8 @@ class VendorStatementViewSet(CheckAccessMixin, viewsets.ReadOnlyModelViewSet):
 
 router = DefaultRouter()
 router.register("statements", VendorStatementViewSet, basename="vendor-finance-statement")
+router.register("reconciliation-submissions", EvidenceSubmissionViewSet, basename="vendor-finance-submission")
+router.register("credit-memos", CreditMemoViewSet, basename="vendor-finance-credit-memo")
+router.register("reconciliations", ReconciliationViewSet, basename="vendor-finance-reconciliation")
 
 urlpatterns = [path("", include(router.urls))]

@@ -2,6 +2,12 @@
 
 Active task: TASK-019 — in_progress.
 
+TASK-071 (2026-12-10, completed, pushed to main 2026-12-10): vendor evidence is built. A vendor sends its own
+invoices and credit memos by API or CSV; each line is compared with its statement line (order reference + SKU,
+exact to the cent); differences are listed and a CIXCI admin resolves them; a statement with an open difference
+cannot move to acknowledged, partially_paid or paid. Company API keys carry finance permissions. Migrations
+invoicing 0005 and integration 0016 (additive). Backend 1,323 passed. Open points: ISSUE-026.
+
 TASK-070 (2026-12-09, completed, pushed to main 2026-12-09): MAP is enforced only while the vendor's MAP switch is on;
 product CSV row errors no longer print the Buyer Wholesale price. No migration. Backend 1,310 passed.
 

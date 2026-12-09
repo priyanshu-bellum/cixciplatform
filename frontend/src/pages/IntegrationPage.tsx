@@ -68,6 +68,12 @@ const CONNECTOR_COLOR: Record<string, 'success' | 'info' | 'secondary' | 'defaul
   csv: 'default',
 }
 
+const FINANCE_PERMISSIONS = [
+  { code: 'finance:read', label: 'Read statements and reconciliation results' },
+  { code: 'finance:submit', label: 'Send its own invoices and credit memos' },
+  { code: 'finance:dispute', label: 'Confirm or dispute a statement' },
+]
+
 type TabValue = 'connections' | 'webhooks' | 'inbound' | 'api-keys' | 'commerce' | 'carrier-tracking' | 'buyer-webhooks' | 'api-activity' | 'vendor-activity'
 
 const ADAPTER_LABELS: Record<string, string> = {
@@ -92,6 +98,8 @@ export default function IntegrationPage() {
   // API Key creation / modal state
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [keyLabel, setKeyLabel] = useState('')
+  // What the new key may do on the Vendor Financial API.
+  const [keyFinance, setKeyFinance] = useState<string[]>(FINANCE_PERMISSIONS.map(item => item.code))
   const [selectedCompanyId, setSelectedCompanyId] = useState('')
   const [generatedKey, setGeneratedKey] = useState<string | null>(null)
   const [copiedKeyId, setCopiedKeyId] = useState<string | null>(null)
@@ -232,6 +240,7 @@ export default function IntegrationPage() {
       const res = await api.post('/integration/api-keys/', {
         label: keyLabel,
         company_scope_reference: selectedCompanyId,
+        finance_permissions: keyFinance,
       })
       setGeneratedKey(res.data.token)
       refetchKeys()
@@ -1104,6 +1113,21 @@ export default function IntegrationPage() {
                 size="small"
                 helperText="Give the key a descriptive name representing what external client or system will use it."
               />
+              {companies.find((co: any) => co.id === selectedCompanyId)?.company_type === 'vendor' && (
+                <Box>
+                  <Typography variant="subtitle2">Vendor finance permissions</Typography>
+                  <FormGroup>
+                    {FINANCE_PERMISSIONS.map(item => (
+                      <FormControlLabel
+                        key={item.code}
+                        control={<Checkbox size="small" checked={keyFinance.includes(item.code)}
+                          onChange={(e) => setKeyFinance(e.target.checked ? [...keyFinance, item.code] : keyFinance.filter(code => code !== item.code))} />}
+                        label={<Typography variant="body2">{item.label}</Typography>}
+                      />
+                    ))}
+                  </FormGroup>
+                </Box>
+              )}
             </Box>
           ) : (
             <Box>

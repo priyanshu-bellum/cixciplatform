@@ -1,6 +1,7 @@
 """TASK-069: a vendor sees only its Vendor Wholesale price on an order (client answer to the
 second follow-up question 3, 2026-12-09). The Buyer Wholesale price would show CIXCI's commission."""
 import json
+import re
 from decimal import Decimal
 
 import pytest
@@ -13,6 +14,8 @@ pytestmark = pytest.mark.django_db
 
 # The fixture's product: Vendor Wholesale 5.00, MSRP 20.00, Standard 14% -> Buyer Wholesale 7.80; quantity 2.
 BUYER_PRICE, BUYER_TOTAL = "7.8", "15.6"
+# The buyer's price or total as a number of its own, not as part of a timestamp (18:50:07.8).
+BUYER_AMOUNT = re.compile(r"(?<![\d.:])(7\.8|15\.6)0*(?!\d)")
 
 
 def order_reads(client, order):
@@ -28,7 +31,7 @@ def test_vendor_order_reads_carry_no_buyer_price(accepted_order, vendor_client):
         assert "LINE-SKU-1" in text, path
         assert "unit_price_snapshot\"" not in text.replace("vendor_unit_price_snapshot\"", ""), path
         assert "buyer_wholesale_price" not in text, path
-        assert BUYER_PRICE not in text and BUYER_TOTAL not in text, path
+        assert not BUYER_AMOUNT.search(text), path
 
 
 def test_vendor_gets_its_own_price_and_a_total_at_that_price(accepted_order, vendor_client):  # noqa: F811
@@ -61,7 +64,7 @@ def test_vendor_purchase_order_reads_carry_no_buyer_total(accepted_order, vendor
         text = json.dumps(response.data, default=str)
         assert str(po.pk) in text or "product_reference" in text, url
         assert "total_amount" not in text and "unit_price_snapshot" not in text and "line_total" not in text, url
-        assert BUYER_PRICE not in text and BUYER_TOTAL not in text, url
+        assert not BUYER_AMOUNT.search(text), url
     assert Decimal(buyer_client.get(f"/api/v1/procurement/purchase-orders/{po.pk}/").data["total_amount"]) == Decimal("15.6")
 
 

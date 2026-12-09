@@ -51,6 +51,7 @@ import { useSnackbar } from '../components/feedback/SnackbarProvider'
 import { formatCurrency, formatDate } from '../lib/formatters'
 import { useAuthStore } from '../stores/authStore'
 import { errorText } from '../lib/apiErrors'
+import VendorEvidencePanel from './invoicing/VendorEvidencePanel'
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -729,6 +730,8 @@ export default function InvoicingPage() {
         onPageChange={setCurrentPage}
         itemName="invoices"
       />
+
+      {(isCixciAdmin || isVendor) && <VendorEvidencePanel admin={!!isCixciAdmin} />}
 
       {/* ─── Invoice Details Drawer ──────────────────────────────────────── */}
       <Drawer

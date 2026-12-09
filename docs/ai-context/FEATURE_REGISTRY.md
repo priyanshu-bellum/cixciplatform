@@ -364,7 +364,7 @@ backend_files: ["backend/apps/invoicing/api.py", "backend/apps/invoicing/models.
 database_entities: ["invoicing.InvoiceRun", "invoicing.InvoicePeriod", "invoicing.Invoice", "invoicing.InvoiceLine", "invoicing.InvoiceAdjustment", "invoicing.VendorReconciliationMatchResult"]
 api_endpoints: ["GET /api/v1/invoicing/invoices/", "POST /api/v1/invoicing/invoices/create-from-orders/", "GET /api/v1/vendor-finance/statements/"]
 dependencies: ["PRO-001", "FUL-001", "RET-001", "PRC-001", "AUD-001"]
-business_rules: ["BR-INV-001", "BR-INV-002", "BR-INV-003", "BR-INV-004", "BR-INV-005", "BR-INV-006", "BR-INV-007", "BR-PRC-001"]
+business_rules: ["BR-INV-001", "BR-INV-002", "BR-INV-003", "BR-INV-004", "BR-INV-005", "BR-INV-006", "BR-INV-007", "BR-INV-008", "BR-PRC-001"]
 related_tests: ["backend/tests/test_invoice_auto_generation.py", "backend/tests/test_vendor_finance_api.py", "backend/tests/test_finance_access_fixes.py", "backend/tests/test_models_immutable.py", "backend/tests/test_admin_followup_answers.py"]
 known_issues: []
 ```
