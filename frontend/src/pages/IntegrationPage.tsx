@@ -593,17 +593,10 @@ export default function IntegrationPage() {
                 borderRadius: 1,
               }}
             >
-              {row.token}
+              {row.token_prefix ? `${row.token_prefix}\u2026` : '\u2014'}
             </Typography>
-            <Tooltip title="Copy API Key">
-              <IconButton size="small" onClick={() => handleCopy(row.token, row.id)}>
-                {copiedKeyId === row.id ? (
-                  <CheckIcon fontSize="small" color="success" />
-                ) : (
-                  <ContentCopyIcon fontSize="small" />
-                )}
-              </IconButton>
-            </Tooltip>
+            {/* Only the start of a key is kept; the full key is shown once, when it is generated. */}
+            <Typography variant="caption" color="text.secondary">shown in full only when generated</Typography>
           </Box>
         ),
       },

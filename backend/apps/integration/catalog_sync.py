@@ -113,19 +113,33 @@ def _process_deferred_images(deferred_images, top_up=False):
         if not top_up:
             rows = rows.filter(primary_image_reference__isnull=True)
         products = {row.pk: row for row in rows}
+        waiting = [row.pk for row in products.values() if row.status == 'draft' and not row.primary_image_reference]
         try:
             stored = stored_source_urls(products)
             fetched = prefetch_vendor_images(url for item in batch if item[0] in products
                 for url in urls_to_fetch(products[item[0]], item[1], stored.get(item[0], set())))
         except Exception:
             fetched = None
-        for product_pk, image_urls, vendor_company_id, actor_id in batch:
+        for product_pk, image_urls, vendor_company_id, actor_id, *_ in batch:
             try:
                 product = products.get(product_pk)
                 if product is not None and (top_up or not product.primary_image_reference):
                     process_vendor_product_images(product, image_urls, vendor_company_id, actor_id, fetched=fetched)
             except Exception:
                 pass
+        # BR-MED-002: a product created by this sync whose images could not be stored starts as a Draft.
+        created = [item[0] for item in batch if len(item) > 4 and item[4]]
+        if created and not top_up:
+            from apps.catalog.services import draft_products_without_image
+            draft_products_without_image(created, 'vendor_images_not_stored')
+        if waiting:
+            # BR-MED-002: a Draft held only for its image becomes Active once the image is stored.
+            from apps.catalog.services import activate_drafts_with_image, logger
+            try:
+                activate_drafts_with_image(waiting)
+            except Exception:
+                # The images are stored; a product that could not be activated stays a Draft for an admin.
+                logger.exception("Activating Drafts after their images were stored failed")
 
 
 IMAGE_RETRY_BACKOFF_SECONDS = 6 * 60 * 60

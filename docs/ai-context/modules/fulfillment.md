@@ -41,3 +41,8 @@ Tests: [shipping](../../../backend/tests/test_fulfillment_shipping.py),
 [webhook/shipment](../../../backend/tests/test_webhook_and_shipment.py).
 Trace import, poll, webhook and carrier callers together when changing handoff
 fields/state; don't introduce a new refund/fee policy during a mechanical repair.
+
+TASK-066 (BR-FUL-003): `ReturnRequestSerializer.validate` refuses a buyer-side caller setting the vendor outcome
+(received date, refunded amount, rejected reason, outcome status) and refuses a restocking fee for every role;
+`import-returns` answers 403 to buyer-side callers whatever capability they hold. The `restocking_fee` column stays, unused.
+A refunded return feeds invoice adjustments (see the invoicing guide).

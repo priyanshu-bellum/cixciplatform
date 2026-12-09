@@ -15,7 +15,7 @@ from apps.catalog.compatibility_import import parse_compatibility_row
 from apps.catalog.compatibility_contract import COMPATIBILITY_FIELDS
 from .catalog_config import path_value
 from .catalog_secrets import redact, decrypt_credentials
-from .catalog_media import process_vendor_product_images
+from .catalog_media import image_candidates, process_vendor_product_images
 from .catalog_compatibility import CatalogDeviceResolver
 from .models import VendorCatalogItem
 
@@ -29,6 +29,11 @@ _NULLABLE_TEXT_FIELDS = frozenset({
 })
 
 logger = logging.getLogger(__name__)
+
+
+# Review notes that never hold a new product in Draft.
+NON_HOLDING_CODES = {"MEDIA_REVIEW_REQUIRED", "SENSITIVE_DATA_REMOVED", "SEO_PRODUCT_FACT_CONFLICT", "MISSING_DEVICE_REVIEW",
+    "COMPATIBILITY_REVIEW_REQUIRED", "ADMIN_CORRECTION_APPLIED", "WATCH_SIZE_MAPPING_REQUIRED"}
 
 
 def first_message(detail):
@@ -364,6 +369,11 @@ def ingest_rows(connection, run, items, actor, *, corrections=None, notify=True)
 
         if not product or not product.primary_image_reference:
             errors.append({"code": "MEDIA_REVIEW_REQUIRED", "field": "images"})
+        feed_images = fields.get("images")
+        if product is None and not (isinstance(feed_images, list) and image_candidates(feed_images)):
+            # BR-MED-002: a new product the feed lists no image for starts as a Draft.
+            errors.append({"code": "NO_VENDOR_IMAGE", "field": "images",
+                "message": "The vendor feed lists no image; the product is saved as a Draft."})
         if "[REDACTED]" in json.dumps(payload):
             errors.append({"code": "SENSITIVE_DATA_REMOVED", "field": "source"})
         compat_raw = fields.get('compatibility_declaration', '')
@@ -435,8 +445,7 @@ def ingest_rows(connection, run, items, actor, *, corrections=None, notify=True)
             # (missing MSRP, brand or category). Otherwise it starts as a draft: an
             # active product with open review errors would never receive later
             # price or stock updates. Media and device-mapping notes do not block.
-            needs_review = {error["code"] for error in errors} - {"MEDIA_REVIEW_REQUIRED", "SENSITIVE_DATA_REMOVED",
-                "SEO_PRODUCT_FACT_CONFLICT", "MISSING_DEVICE_REVIEW", "COMPATIBILITY_REVIEW_REQUIRED", "ADMIN_CORRECTION_APPLIED", "WATCH_SIZE_MAPPING_REQUIRED"}
+            needs_review = {error["code"] for error in errors} - NON_HOLDING_CODES
             attrs.update(company_scope_reference=connection.vendor_company_id, product_type="accessory",
                 status="draft" if needs_review else "active", selling_status="not_for_sale" if needs_review else "for_sale")
         # Vendor APIs return null for absent text fields; DRF CharFields reject None.
@@ -488,6 +497,10 @@ def ingest_rows(connection, run, items, actor, *, corrections=None, notify=True)
                         canonical = serializer.save(company_scope_reference=connection.vendor_company_id)
                         new_product = True; counts["created_count"] += 1
                         products[canonical.sku] = canonical
+                        if canonical.status == "draft" and needs_review == {"NO_VENDOR_IMAGE"}:
+                            # Held only for its image: activates by itself once one is stored (BR-MED-002).
+                            from apps.catalog.services import record_drafted_without_image
+                            record_drafted_without_image(canonical, "vendor_feed_lists_no_image", getattr(actor, "id", None))
                     else:
                         changed = any(key in {"device_ids", "compatibility_update_type"} or getattr(product, key, object()) != value for key, value in serializer.validated_data.items())
                         if changed:
@@ -507,7 +520,8 @@ def ingest_rows(connection, run, items, actor, *, corrections=None, notify=True)
         if canonical and not canonical.primary_image_reference:
             image_urls = fields.get("images")
             if image_urls and isinstance(image_urls, list):
-                deferred_images.append((canonical.pk, image_urls, connection.vendor_company_id, getattr(actor, "id", None)))
+                # The fifth value marks a product created by this row (BR-MED-002).
+                deferred_images.append((canonical.pk, image_urls, connection.vendor_company_id, getattr(actor, "id", None), new_product))
         if source is None:
             source = VendorCatalogItem(connection=connection, external_id=identifier)
         source.product, source.payload, source.source_hash = canonical, payload, digest

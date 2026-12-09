@@ -16,6 +16,92 @@ from django.utils import timezone
 logger = logging.getLogger(__name__)
 _defer_projection_refresh = ContextVar('catalog_defer_projection_refresh', default=False)
 
+ACTIVATED_WITHOUT_IMAGE = 'catalog.product.activated_without_image'
+DRAFTED_WITHOUT_IMAGE = 'catalog.product.drafted_without_image'
+ACTIVATED_WITH_IMAGE = 'catalog.product.activated_with_image'
+
+
+def record_drafted_without_image(product, reason, actor_id=None):
+    """Mark a Draft as held only for its image; activate_drafts_with_image acts on this record."""
+    import json
+    from apps.audit.models import AuditRecord
+    return AuditRecord.objects.create(event_code=DRAFTED_WITHOUT_IMAGE, status='success',
+        event_description=json.dumps({'sku': product.sku, 'reason': reason, 'after': {'status': 'draft'}}),
+        actor_reference=actor_id, company_scope_reference=product.vendor_company_reference, source_module='catalog',
+        source_record_type='Product', source_record_id=product.pk)
+
+
+def activate_drafts_with_image(product_ids):
+    """BR-MED-002: Drafts held only for their image become Active once they have one. Returns the activated ids.
+
+    A Draft qualifies when its newest image/activation audit event says it was drafted for
+    the missing image (so a later admin decision is never overridden), its vendor source row
+    has no holding review note, and the normal activation validation passes.
+    """
+    import json
+    from types import SimpleNamespace
+    from django.core.exceptions import ValidationError as DjangoValidationError
+    from rest_framework.exceptions import ValidationError as APIValidationError
+    from apps.audit.models import AuditRecord
+    from apps.catalog.api import ProductDetailSerializer
+    from apps.catalog.models import Product
+    from apps.integration.catalog_import import NON_HOLDING_CODES
+    from apps.integration.models import VendorCatalogItem
+    events = [DRAFTED_WITHOUT_IMAGE, ACTIVATED_WITHOUT_IMAGE, ACTIVATED_WITH_IMAGE, 'catalog.vendor_audit.activated']
+    activated = []
+    for product in Product.objects.filter(pk__in=list(product_ids), status='draft', primary_image_reference__isnull=False):
+        latest = AuditRecord.objects.filter(source_record_id=product.pk, event_code__in=events).order_by('-created_at').first()
+        if latest is None or latest.event_code != DRAFTED_WITHOUT_IMAGE:
+            continue
+        sources = list(VendorCatalogItem.objects.filter(product_id=product.pk))
+        codes = {issue.get('code') for source in sources for issue in source.review_errors or [] if isinstance(issue, dict)}
+        if codes - NON_HOLDING_CODES - {'NO_VENDOR_IMAGE'}:
+            continue
+        serializer = ProductDetailSerializer(product, data={'status': 'active', 'selling_status': 'for_sale'}, partial=True,
+            context={'request': SimpleNamespace(user=None), 'update_source': 'Vendor API Sync'})
+        try:
+            with transaction.atomic():
+                serializer.is_valid(raise_exception=True)
+                serializer.save()
+                for source in sources:
+                    kept = [issue for issue in source.review_errors or []
+                            if not (isinstance(issue, dict) and issue.get('code') in ('NO_VENDOR_IMAGE', 'MEDIA_REVIEW_REQUIRED'))]
+                    if kept != (source.review_errors or []):
+                        source.review_errors, source.review_required = kept, bool(kept)
+                        source.save(update_fields=['review_errors', 'review_required'])
+                AuditRecord.objects.create(event_code=ACTIVATED_WITH_IMAGE, status='success',
+                    event_description=json.dumps({'sku': product.sku, 'before': {'status': 'draft'}, 'after': {'status': 'active'}}),
+                    company_scope_reference=product.vendor_company_reference, source_module='catalog',
+                    source_record_type='Product', source_record_id=product.pk)
+        except (DjangoValidationError, APIValidationError) as error:
+            logger.info("Draft %s has its image but cannot be activated yet: %s", product.sku, error)
+            continue
+        activated.append(product.pk)
+    return activated
+
+
+def draft_products_without_image(product_ids, reason, actor_id=None):
+    """BR-MED-002: Active products that have no primary image become Drafts. Returns the changed ids.
+
+    Only called for products a sync has just created and by the one-time
+    backfill command, so a product an admin activated without an image stays Active.
+    """
+    import json
+    from apps.audit.models import AuditRecord
+    from apps.catalog.models import Product
+    rows = Product.objects.filter(pk__in=list(product_ids), status='active', primary_image_reference__isnull=True)
+    changed = list(rows.values_list('pk', 'vendor_company_reference', 'sku'))
+    if not changed:
+        return []
+    Product.objects.filter(pk__in=[row[0] for row in changed], status='active', primary_image_reference__isnull=True).update(
+        status='draft', selling_status='not_for_sale', updated_at=timezone.now())
+    for product_id, vendor_id, sku in changed:
+        AuditRecord.objects.create(event_code=DRAFTED_WITHOUT_IMAGE, status='success',
+            event_description=json.dumps({'sku': sku, 'reason': reason, 'before': {'status': 'active'}, 'after': {'status': 'draft'}}),
+            actor_reference=actor_id, company_scope_reference=vendor_id, source_module='catalog',
+            source_record_type='Product', source_record_id=product_id)
+    return [row[0] for row in changed]
+
 
 @contextmanager
 def defer_buyer_projection_refresh():

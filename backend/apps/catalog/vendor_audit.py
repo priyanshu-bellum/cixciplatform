@@ -143,6 +143,10 @@ def audit_products(params):
             qs = qs.filter(created_at__gte=tz.now() - timedelta(days=NEW_PRODUCT_DAYS))
         elif query['audit_status'] == 'draft':
             qs = qs.filter(status='draft')
+        elif query['audit_status'] == 'no_image':
+            # Every product without an image, whatever its row status, so a Draft
+            # held for its image is listed under both filters (BR-MED-002).
+            qs = qs.filter(primary_image_reference__isnull=True)
         else:
             qs = qs.filter(_audit_status=query['audit_status'])
     ordering = query.get('ordering', '-updated_at')
@@ -383,7 +387,7 @@ IMPORT_STEPS = [
         {'msrp', 'vendor_wholesale_price_amount', 'map_price', 'sale_price'}),
     ('compatibility', 'Compatibility answers and devices', {'COMPATIBILITY_ANSWER_REQUIRED', 'COMPATIBILITY_REVIEW_REQUIRED',
         'MISSING_DEVICE_REVIEW', 'WATCH_SIZE_MAPPING_REQUIRED'}, set()),
-    ('images', 'Images', {'MEDIA_REVIEW_REQUIRED'}, set()),
+    ('images', 'Images', {'MEDIA_REVIEW_REQUIRED', 'NO_VENDOR_IMAGE'}, set()),
 ]
 BLOCKING_CODES = {'REQUIRED_FIELD', 'REMOTE_ID_REQUIRED', 'CONFLICTING_DUPLICATE', 'CONFLICTING_SKU_IDENTITY', 'OFFER_ALREADY_MANAGED',
     'SKU_CHANGE_REQUIRES_REVIEW', 'BRAND_CHANGE_REQUIRES_REVIEW', 'CATEGORY_MAPPING_CONFLICT', 'PRODUCT_VALIDATION_REQUIRED'}
@@ -396,7 +400,7 @@ STEP_HELP = {
     'launch_date': 'Enter the launch date the vendor feed is missing.',
     'prices': 'Enter correct prices. Vendor wholesale must be lower than MSRP.',
     'compatibility': 'Answer them now to import the product as Active, or import it as a Draft and answer later.',
-    'images': 'Images are downloaded after the product is created.',
+    'images': 'Images are downloaded after the product is created. A product without an image is saved as a Draft; an admin can activate it.',
 }
 
 

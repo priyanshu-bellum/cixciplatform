@@ -4,6 +4,7 @@ Routes (names approved by the client, 2026-12-08), under /api/v1/vendor-finance/
   GET  statements/                 own issued statements
   GET  statements/{id}/            one statement with totals and the latest response
   GET  statements/{id}/lines/      its lines (Vendor Wholesale; no buyer price or commission)
+  GET  statements/{id}/adjustments/  its return adjustments, each linked to the line it reverses
   POST statements/{id}/responses/  confirm or dispute it; the statement itself is not changed
 
 A vendor user and a vendor company API key reach the same data. Evidence submission,
@@ -18,13 +19,20 @@ from rest_framework.routers import DefaultRouter
 
 from apps.tenant.mixins import CheckAccessMixin
 
-from .models import Invoice, InvoiceLine, InvoiceStatus, InvoiceType, VendorStatementResponse
+from .models import Invoice, InvoiceAdjustment, InvoiceLine, InvoiceStatus, InvoiceType, VendorStatementResponse
 
 # A statement reaches the vendor once CIXCI has issued it.
 NOT_ISSUED = (InvoiceStatus.DRAFT, InvoiceStatus.PENDING_VALIDATION, InvoiceStatus.VALIDATION_FAILED, InvoiceStatus.READY)
 
 
+def _amount(source=None):
+    """A document amount: cents (client decision 2026-12-09). Unit prices keep 4 places."""
+    return serializers.DecimalField(source=source, max_digits=14, decimal_places=2, read_only=True)
+
+
 class StatementResponseSerializer(serializers.ModelSerializer):
+    statement_grand_total = _amount()
+
     class Meta:
         model = VendorStatementResponse
         fields = ["id", "response", "note", "references", "statement_status", "statement_grand_total", "created_at"]
@@ -44,14 +52,17 @@ class StatementResponseSerializer(serializers.ModelSerializer):
 class StatementSerializer(serializers.ModelSerializer):
     period_start = serializers.DateField(source="period.period_start", read_only=True)
     period_end = serializers.DateField(source="period.period_end", read_only=True)
-    vendor_commission_total = serializers.DecimalField(source="commission_total", max_digits=14, decimal_places=4, read_only=True)
+    subtotal = _amount()
+    vendor_commission_total = _amount("commission_total")
+    adjustment_total = _amount()
+    grand_total = _amount()
     line_count = serializers.SerializerMethodField()
     latest_response = serializers.SerializerMethodField()
 
     class Meta:
         model = Invoice
         fields = [
-            "id", "status", "period_start", "period_end", "currency", "subtotal", "vendor_commission_total",
+            "id", "invoice_number", "status", "period_start", "period_end", "currency", "subtotal", "vendor_commission_total",
             "adjustment_total", "grand_total", "issued_at", "line_count", "latest_response",
         ]
         read_only_fields = fields
@@ -68,11 +79,26 @@ class StatementLineSerializer(serializers.ModelSerializer):
     suborder = serializers.UUIDField(source="source_suborder_reference", read_only=True)
     description = serializers.CharField(source="line_description", read_only=True)
     unit_price = serializers.DecimalField(source="unit_price_snapshot", max_digits=12, decimal_places=4, read_only=True)
+    line_total = _amount()
 
     class Meta:
         model = InvoiceLine
         fields = ["id", "suborder", "buyer_order_number", "sku", "upc", "description", "quantity", "unit_price",
                   "line_total", "currency", "delivered_date"]
+        read_only_fields = fields
+
+
+class StatementAdjustmentSerializer(serializers.ModelSerializer):
+    kind = serializers.CharField(source="adjustment_kind", read_only=True)
+    amount = _amount()
+    line = serializers.UUIDField(source="original_line_id", read_only=True)
+    line_statement = serializers.UUIDField(source="original_line.invoice_id", read_only=True, default=None)
+    sku = serializers.CharField(source="original_line.sku", read_only=True, default="")
+    buyer_order_number = serializers.CharField(source="original_line.buyer_order_number", read_only=True, default="")
+
+    class Meta:
+        model = InvoiceAdjustment
+        fields = ["id", "kind", "amount", "currency", "reason", "line", "line_statement", "sku", "buyer_order_number", "created_at"]
         read_only_fields = fields
 
 
@@ -82,6 +108,7 @@ class VendorStatementViewSet(CheckAccessMixin, viewsets.ReadOnlyModelViewSet):
         "list": "invoicing.invoice.list",
         "retrieve": "invoicing.invoice.read",
         "lines": "invoicing.invoice.read",
+        "adjustments": "invoicing.invoice.read",
         "responses": "invoicing.statement.respond",
     }
 
@@ -109,6 +136,12 @@ class VendorStatementViewSet(CheckAccessMixin, viewsets.ReadOnlyModelViewSet):
         if page is not None:
             return self.get_paginated_response(StatementLineSerializer(page, many=True).data)
         return Response(StatementLineSerializer(rows, many=True).data)
+
+    @action(detail=True, methods=["get"])
+    def adjustments(self, request, pk=None):
+        statement = self.get_object()
+        rows = statement.adjustments.select_related("original_line").order_by("created_at")
+        return Response(StatementAdjustmentSerializer(rows, many=True).data)
 
     @action(detail=True, methods=["post"])
     def responses(self, request, pk=None):

@@ -194,6 +194,9 @@ class Invoice(models.Model):
         help_text="ALWAYS False in Phase 1. Core no-auto-payment rule: CIXCI does not automatically submit vendor payment."
     )
 
+    # Given when the document is issued, never to a draft: buyer invoices and vendor
+    # statements share one series that starts at 1000 (client decision 2026-12-09).
+    invoice_number = models.PositiveIntegerField(null=True, blank=True, unique=True)
     issued_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(default=timezone.now)
     updated_at = models.DateTimeField(auto_now=True)
@@ -204,6 +207,17 @@ class Invoice(models.Model):
             models.Index(fields=["company_scope_reference", "status", "invoice_type"]),
             models.Index(fields=["counterparty_reference", "status"]),
         ]
+
+
+class InvoiceNumberSequence(models.Model):
+    """The next invoice number to give out. One row; locked while a document is issued."""
+    FIRST_NUMBER = 1000
+
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1)
+    next_number = models.PositiveIntegerField(default=FIRST_NUMBER)
+
+    class Meta:
+        db_table = "invoice_number_sequence"
 
 
 # ─── Entity 5: InvoiceLine ────────────────────────────────────────────────────

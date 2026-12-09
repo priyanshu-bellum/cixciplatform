@@ -64,3 +64,19 @@ Tests: [access fixes](../../../backend/tests/test_finance_access_fixes.py),
 [buyer data specification](../../../backend/tests/test_buyer_data_integration_spec.py).
 Before financial changes, trace displayed totals, PO MSRP fallback, price snapshots,
 delivered/returned quantities, counterparty scope and adjustment behavior.
+
+TASK-066 (BR-INV-004, BR-INV-005): document amounts are cents (`generation.cents`, half up per line; unit prices keep
+4 places). `numbering.issue` is the only way a document becomes issued: it locks the row, sets the issue time and takes the
+next number of the shared series (`InvoiceNumberSequence`, from 1000); `invoice_number` is read-only in every serializer.
+`generation.return_adjustments` adds an `InvoiceAdjustment` (kind refund, plus commission_correction on a vendor statement
+with a vendor commission) for each fully refunded return whose delivered line is billed in the same run or on an earlier
+live document; `evidence_reference` is the return id and is what stops a second adjustment on the same side. A document may
+hold only adjustments (negative total). Partial refunds, unmatched returns and over-quantity returns become non-blocking
+exception records and are not adjusted. Vendor Financial API: `statements/{id}/adjustments/`, `invoice_number`, amounts
+with 2 places. Tests: [follow-up answers](../../../backend/tests/test_admin_followup_answers.py).
+
+TASK-067 (BR-INV-006): `invoices/{id}/export-csv/` (lines, adjustments, four total rows; same visibility as reading the
+document; audited `invoicing.invoice.exported`) and `invoices/generate-month/` (`generation.generate_month`, each company
+in its own transaction, `previous_month` in US Eastern; a month that has not ended is refused). UI: Download CSV in the
+invoice drawer, Generate Last Month in the page header. Draft guide for vendors: docs/VENDOR_FINANCE_API_GUIDE.md (not
+published on the vendor docs page).

@@ -1505,10 +1505,16 @@ class CompanyAPIKeySerializer(serializers.ModelSerializer):
     class Meta:
         model = CompanyAPIKey
         fields = [
-            "id", "company_scope_reference", "company_name", "label", "token",
+            "id", "company_scope_reference", "company_name", "label", "token", "token_prefix",
             "is_active", "created_at", "last_used_at",
         ]
-        read_only_fields = ["id", "token", "created_at", "last_used_at"]
+        read_only_fields = ["id", "token", "token_prefix", "created_at", "last_used_at"]
+
+    # The full key is in the answer to the request that generated it and nowhere else.
+    token = serializers.SerializerMethodField()
+
+    def get_token(self, obj):
+        return getattr(obj, "token", None)
 
     def get_company_name(self, obj):
         if obj.company_scope_reference:
@@ -1632,6 +1638,24 @@ class PurchaseOrderLineSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ["id", "created_at"]
 
+    def to_representation(self, instance):
+        # Totals are the line's own unit price x quantity. Lines stored before
+        # 2026-12-09 hold MSRP x quantity; the stored value is left as it was.
+        data = super().to_representation(instance)
+        data["line_total"] = _money_text(instance.unit_price_snapshot * instance.quantity)
+        return data
+
+
+def _hides_buyer_price(user):
+    from apps.routing.buyer_view import hides_buyer_price
+    return hides_buyer_price(user)
+
+
+def _money_text(amount):
+    from decimal import Decimal
+    return str(Decimal(amount).quantize(Decimal("0.0001")))
+
+
 class PurchaseOrderSerializer(serializers.ModelSerializer):
     class Meta:
         model = PurchaseOrder
@@ -1642,6 +1666,20 @@ class PurchaseOrderSerializer(serializers.ModelSerializer):
             "currency", "total_amount", "approved_at", "created_at",
         ]
         read_only_fields = ["id", "company_scope_reference", "buyer_reference", "created_at", "approved_at"]
+
+    def to_representation(self, instance):
+        # Same rule as the lines: the total shown is the sum of unit price x quantity.
+        from django.db.models import DecimalField, F, Sum
+        data = super().to_representation(instance)
+        total = instance.lines.aggregate(total=Sum(
+            F("unit_price_snapshot") * F("quantity"), output_field=DecimalField(max_digits=16, decimal_places=4)))["total"]
+        if total is not None:
+            data["total_amount"] = _money_text(total)
+        request = self.context.get("request")
+        if request is not None and _hides_buyer_price(request.user):
+            # The total is at Buyer Wholesale; a vendor sees only its own price (client decision 2026-12-09).
+            data.pop("total_amount", None)
+        return data
 
 class PurchaseOrderViewSet(CheckAccessMixin, viewsets.ModelViewSet):
     queryset = PurchaseOrder.objects.all()
@@ -1749,9 +1787,10 @@ class PurchaseOrderViewSet(CheckAccessMixin, viewsets.ModelViewSet):
                         if not first_snapshot_id:
                             first_snapshot_id = snapshot.id
 
-                        # line_total = MSRP × qty (client rule), fallback to wholesale × qty
+                        # line_total = the line's own unit price × qty, never MSRP × qty
+                        # (client decision 2026-12-09). MSRP is kept as a reference.
                         msrp_val = product.msrp if product.msrp else None
-                        line_total = (msrp_val * qty) if msrp_val else (price * qty)
+                        line_total = price * qty
                         total_amount += line_total
 
                         po_line = PurchaseOrderLine(
@@ -1795,7 +1834,10 @@ class PurchaseOrderViewSet(CheckAccessMixin, viewsets.ModelViewSet):
     def lines(self, request, pk=None):
         po = self.get_object()
         lines = po.lines.all()
-        return Response(PurchaseOrderLineSerializer(lines, many=True).data)
+        data = PurchaseOrderLineSerializer(lines, many=True).data
+        if _hides_buyer_price(request.user):
+            data = [{key: value for key, value in row.items() if key not in ("unit_price_snapshot", "line_total")} for row in data]
+        return Response(data)
 
     @action(detail=True, methods=["post"])
     def approve(self, request, pk=None):

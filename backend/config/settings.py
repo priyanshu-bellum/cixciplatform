@@ -155,6 +155,9 @@ CELERY_BEAT_SCHEDULE = {
     "purge_api_request_logs_daily": {
         "task": "integration.api_activity.purge", "schedule": 86400.0,
     },
+    "send_buyer_agreement_expiry_notices_daily": {
+        "task": "apps.pricing.tasks.send_buyer_agreement_expiry_notices", "schedule": 86400.0,
+    },
     "dispatch_vendor_catalog_syncs": {
         "task": "integration.vendor_catalog.dispatch", "schedule": 60.0,
         "options": {"queue": "vendor_catalog"},
@@ -391,6 +394,16 @@ LOGGING = {
         "apps": {"handlers": ["console"], "level": "DEBUG", "propagate": False},
     },
 }
+
+# ─── Error reporting (self-hosted GlitchTip, errors.cixci.com) ───────────────
+# Off unless GLITCHTIP_DSN is set. Test and live report to the same GlitchTip project
+# and are told apart by GLITCHTIP_ENVIRONMENT. What is sent: config/error_reporting.py.
+GLITCHTIP_DSN = config("GLITCHTIP_DSN", default="")
+GLITCHTIP_ENVIRONMENT = config("GLITCHTIP_ENVIRONMENT", default="")
+import sys as _sys
+if GLITCHTIP_DSN and "pytest" not in _sys.modules:
+    from config.error_reporting import init_error_reporting
+    init_error_reporting(GLITCHTIP_DSN, GLITCHTIP_ENVIRONMENT, config("GLITCHTIP_RELEASE", default=""))
 
 SESSION_COOKIE_NAME = "cixci_sessionid"
 SESSION_COOKIE_PATH = "/"  # Cookie available for all paths

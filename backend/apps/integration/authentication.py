@@ -23,7 +23,7 @@ class CompanyAPIKeyAuthentication(BaseAuthentication):
             return None
 
         try:
-            api_key = CompanyAPIKey.objects.get(token=token, is_active=True)
+            api_key = CompanyAPIKey.for_token(token).get(is_active=True)
         except CompanyAPIKey.DoesNotExist:
             raise AuthenticationFailed("Invalid or inactive API Key")
 

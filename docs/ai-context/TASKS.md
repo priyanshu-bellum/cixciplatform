@@ -1,12 +1,213 @@
 # Persistent tasks
 
 Latest completion: TASK-053 (admin MSRP filter back); TASK-052 (buyers never see vendor names); TASK-051 (per-vendor shipping updates to the buyer); TASK-050 (Orders page search and filters per role); TASK-049 (multi-vendor Shipping Information card); TASK-048 (ZIP/state check at intake; buyer API schema); TASK-047 (buyers see vendor refusals, correct address and resend); TASK-046 (activity tabs scroll; unsent orders logged); TASK-045 (vendor that is its own brand: filter and registry); TASK-044 (client videos: price format, MSRP filter, returns, handoffs); TASK-043 (Vendor Activity log and order trace); TASK-042 (keep supplier error message and request id); TASK-041 (commerce config editor, generic webhook registration); TASK-040 (Balaji commerce profile per Balaji API doc); TASK-039 (commerce profile connection list and webhook URL); TASK-038 (client video: search, counts, device categories, dropdown order, template export); TASK-037 (vendor side of API orders, no placeholder addresses); TASK-036 (API orders: lines, vendor CSV, export); TASK-035 (maintenance mode); TASK-034 (API Activity: admin page of API-key requests); TASK-033 (category rule changes refresh Vendor Audit); TASK-032 (Universal type chips show names, not IDs); TASK-031 (watch bands: series mapping, watch size mapping); TASK-030 (client video fixes: colors, labels, eligible types, supported categories); TASK-029 (Balaji products held by required answers; Vendor Audit/Missing Devices client follow-ups); TASK-028 (BeQuick plan); TASK-027 (Telco key removal).
-Latest: TASK-063 (finance sync switch, stated currency, finance record history, webhook retry, admin-set commission rate); TASK-062 (finance hardening: price audit, null prices, approvals, vendor+SKU, PO facts, issued-only visibility, finance sync); TASK-061 (vendor finance statements API); TASK-060 (invoices and vendor statements from delivered orders); TASK-059 (one price calculation, catalog price by buyer mode); TASK-058 (client reply recorded; invoice lines at Buyer Wholesale; six follow-up questions open); TASK-057 (every vendor image kept; hourly top-up; migration media 0003). Open follow-up: TASK-064 (work that waits for the admin's nine answers; do it after they arrive); TASK-058 (nine follow-up questions with the CIXCI admin; TASK-056 to TASK-063 pushed to main 2026-12-09); TASK-055 (pricing/invoicing/vendor finance comparison with the client documents: gaps listed, nothing built); TASK-054 (pending user decisions: vendor name in brand/export/shipping fees, SKU/quantity rules, phone); ISSUE-018 (revoke the exposed Telco key on every environment); TASK-014 (provider mappings/images and remote test diagnostics).
+Latest: TASK-069 (admin's ten second follow-up answers: vendors no longer receive Buyer Wholesale, expiry notice by email and none after an approved renewal, vendor evidence format proposal written); TASK-068 (products without an image start as Draft; admin may activate; Vendor Audit lists them under Draft and No Image); TASK-067 (API key hashing, invoice CSV export, monthly run, vendor finance guide draft, local browser check of all three roles); TASK-066 (admin's nine answers: invoice cents and numbers, return adjustments, buyer return limits, order totals, buyer commission agreements; second question document written); TASK-065 (GlitchTip error tracking: files and app integration built, not deployed); TASK-063 (finance sync switch, stated currency, finance record history, webhook retry, admin-set commission rate); TASK-062 (finance hardening: price audit, null prices, approvals, vendor+SKU, PO facts, issued-only visibility, finance sync); TASK-061 (vendor finance statements API); TASK-060 (invoices and vendor statements from delivered orders); TASK-059 (one price calculation, catalog price by buyer mode); TASK-058 (client reply recorded; invoice lines at Buyer Wholesale; six follow-up questions open); TASK-057 (every vendor image kept; hourly top-up; migration media 0003). Open follow-up: TASK-064 (answers arrived 2026-12-09; what still waits is in TASK-066 "Still open"); TASK-058 (nine follow-up questions with the CIXCI admin; TASK-056 to TASK-063 pushed to main 2026-12-09); TASK-055 (pricing/invoicing/vendor finance comparison with the client documents: gaps listed, nothing built); TASK-054 (pending user decisions: vendor name in brand/export/shipping fees, SKU/quantity rules, phone); ISSUE-018 (revoke the exposed Telco key on every environment); TASK-014 (provider mappings/images and remote test diagnostics).
 TASK-002–008 record earlier discoveries. IDs are permanent.
+
+## TASK-069 — CIXCI admin's answers to the ten second follow-up questions
+
+- Status: completed
+- Date: 2026-12-09. Source: docs/CIXCI_Admin_Second_Follow_Up_Questions_Pricing_Invoicing_Vendor_Finance_reply.docx (user
+  file). User instruction after the reply was read: do whatever can be done, and ask the admin only what is very important.
+- Answers:
+  1. MAP: (a) MAP is not always MSRP, it can be lower; (b) "CIXCI Wholesale" is the Buyer Wholesale price at the Standard
+     rate; (c) "no MAP" means the vendor's MAP Pricing Enforced switch is off.
+  2. Bulk PO: "in most cases the Buyer Wholesale price will be the Bulk PO unit price", but it can be a separate price.
+  3. A vendor sees only its Vendor Wholesale price.
+  4. Rounding half up per line, total = sum of rounded lines: confirmed.
+  5. Partial refund: vendors mostly refund in full or refuse; the admin is asking the vendor. Not answered.
+  6. A refund is accepted once the vendor's file or API report passes the platform checks: confirmed.
+  7. Option (a), credit-only document linked to the original order and invoice; the issued invoice is unchanged; for
+     QuickBooks it is a Credit Memo, not a negative invoice; the credit stays on the buyer's account for later invoices;
+     no automatic cash refund; the credit must show in vendor reconciliation and the CIXCI commission adjustment.
+  8. Shipping: (a) per product instead of the vendor's regional fee: the admin is getting confirmation; (b) example given
+     with the vendor's regional fee: $5 once for a shipment of three units of two products; (c) 100% of the fee goes to the
+     vendor, no CIXCI commission, a separate line on the buyer invoice and in vendor reconciliation; (d) the admin asked
+     what "ordering" means (bulk orders?): needs a reply.
+  9. Vendor evidence format: "Go ahead and send it to me". (b) publishing the built statement routes: not answered.
+  10. (a) the expiry notice is also sent by email; (b) no expiry notice once a renewal is approved; (c) legacy Custom
+      buyers keep their saved percentage.
+- Already matches the platform (no code): 2 (Buyer Wholesale while no Bulk PO price exists), 4, 6, 7 option (a), 10 (c).
+- Built (uncommitted on main, with TASK-065 to TASK-068; no migration, no dependency):
+  - Answer 3 (BR-ORD-005): a vendor caller no longer receives the buyer's price. `routing/buyer_view.py`
+    (`hides_buyer_price`, `strip_buyer_price_keys`) is applied to the order's `order_lines`, `/orders/{id}/lines/` and the
+    suborder `routing_snapshot` lines; `line_total` is Vendor Wholesale x quantity for a vendor. Purchase order reads drop
+    `total_amount` and the lines' `unit_price_snapshot` and `line_total` for a vendor (vendors hold no purchase order
+    permission by default). The vendor's order screen already used only the vendor price; no frontend change.
+  - Answer 10 (BR-PRC-006): the expiry notice is also an email to the same people; no notice while an approved renewal
+    starts no later than the day after the end date (checked again daily). Settings -> Commission text updated.
+  - Answer 9: docs/CIXCI_Vendor_Evidence_Format_Proposal.docx (user file, 5 pages) for the admin: submission and credit
+    memo payloads in whole cents, matching by vendor + order reference + SKU, result names, read routes, CSV columns,
+    Balaji note, defaults, and the reply to the admin's question 8 (d). Two decisions asked: approval of the format, and
+    whether an open mismatch must be resolved by an admin before a statement is ready for payment. Nothing built from it.
+- No code needed, recorded as rules: answer 1 (BR-PRC-007: the local copy has 0 products whose MSRP is at or below Buyer
+  Wholesale at 14%, 0 with MAP below MSRP, and every vendor has the MAP switch off; the MSRP floor is already enforced);
+  answers 2, 4, 6, 7 (BR-INV-007).
+- Developer choices to tell the admin when convenient: a renewal that starts later than the next day does not stop the
+  notice; the email goes after the in-app notice and its failure is only logged.
+- Not built, with reason: shipping fees (8 (a) awaits the admin; 8 (b) and (c) recorded in BR-INV-007); partial refunds
+  (answer 5 awaits the vendor); a separate Bulk PO price (deferred); QuickBooks credit memo (QuickBooks is not built);
+  the evidence routes (await approval of the proposal). The catalog still shows a vendor the Standard Buyer Wholesale
+  price of its own products: the admin's answer was about orders, so it was not changed.
+- Gaps recorded as ISSUE-021 to ISSUE-025 in KNOWN_ISSUES (user instruction: every gap found goes into the project
+  context). Questions for the admin: docs/CIXCI_Admin_Third_Follow_Up_Questions_Pricing_Invoicing_Vendor_Finance.docx
+  (user file, 2 pages, three questions: format approval, mismatch before payment, shipping fee in the catalog), to be
+  sent together with the proposal.
+- Checks: tests/test_vendor_sees_only_vendor_price.py 5 passed; tests/test_buyer_commission_agreements.py 20 passed
+  (4 new); backend `pytest tests apps` 1,304 passed; makemigrations --check clean; frontend tsc clean and the changed
+  panel eslint clean. The proposal document opens in Word (exported to PDF, 5 pages); its pages were not viewed.
+  Not verified: no email was sent through the real mail service; nothing is deployed; not checked in a browser.
+
+## TASK-068 — Products without an image are Drafts by default; admin may activate; Vendor Audit shows both
+
+- Status: completed
+- Date: 2026-12-09. User instruction: a product with no image is a Draft by default, an admin may still activate it, and
+  Vendor Audit shows it under No Image and Draft. Rule BR-MED-002.
+- Built (uncommitted on main, with TASK-065 to TASK-067; no migration):
+  1. Vendor sync: a new row that lists no image is created as a Draft (note NO_VENDOR_IMAGE); a new product whose listed
+     images could not be stored is moved to Draft after the image step, with an audit record.
+  2. The activation media gate no longer applies to a CIXCI admin; the activation is audited. Vendors are still refused.
+  3. Vendor Audit: No Image filter = every product without a primary image; rows carry `has_image` and show Draft and
+     No Image chips; the Draft panel says the product has no image and can be activated.
+  4. Command `draft_products_without_image` (dry run unless `--apply`, optional `--vendor`) for existing Active products
+     without an image; it skips products an admin activated without an image.
+  5. Added after the user's second message: a Draft held only for its image becomes Active once the vendor sync or the
+     hourly image retry stores an image (`services.activate_drafts_with_image`, audited `catalog.product.activated_with_image`).
+     A Draft with another hold, or one an admin activated and drafted again, is left for an admin.
+- Not changed, owner questions open: buyers still see a product only with an approved image, so an admin-activated product
+  without an image is Active but not buyer-visible; an image attached by hand in Media does not activate a Draft;
+  file upload still stages a row without media as Inactive, not Draft.
+- Local copy: dry run lists 43 Active products without an image (SaharaCase 29, Local QA Vendor 13, cellhelmet 1). Applied
+  only to Local QA Vendor (13 moved to Draft). Nothing was run on test or live.
+- Checks: backend `pytest tests apps` 1,295 passed; makemigrations --check clean; tests/test_products_without_image_draft.py 8;
+  five older tests in test_vendor_audit_followups.py and one in test_vendor_audit_api.py changed to the new rule; frontend
+  tsc and eslint clean on the changed files, build passes; headless Chrome on the local copy: Draft and No Image filters
+  list the QA vendor's products with both chips, the Draft panel shows the no-image text, no API errors.
+
+## TASK-067 — Remaining items the user asked for: key hashing, CSV export, monthly run, guide draft, browser check
+
+- Status: completed
+- Date: 2026-12-09. User instruction: do everything offered except TASK-054 and the commit; local admin login supplied by
+  the user (not recorded here). Rules BR-INT-008, BR-INV-006.
+- Built (uncommitted on main, with TASK-065 and TASK-066):
+  1. Company API keys stored as SHA-256 hash + 14-character prefix; migration integration 0015 hashes existing keys and
+     drops the plain column (not reversible). The key list shows the prefix; the full key is shown only when generated.
+  2. `invoices/{id}/export-csv/` and a Download CSV button. Column layout is a proposal (client approval open).
+  3. `invoices/generate-month/` and a Generate Last Month button: drafts for every active buyer and vendor for an ended
+     calendar month (US Eastern). No automatic timer was built: the reporting date is not approved.
+  4. docs/VENDOR_FINANCE_API_GUIDE.md: draft of the built statement routes; not added to the vendor docs page.
+- Local copy (cixci_livecopy, container cixci-local-copy-db-1; celery not started): all eight pending migrations applied
+  on PostgreSQL (integration 0014/0015, invoicing 0002-0004, media 0003, pricing 0005/0006); the 3 existing keys were
+  hashed. Local QA users qa-buyer@cixci.test and qa-vendor@cixci.test were given a known local password. The duplicate
+  container cixci_db was removed at the user's request (same volume as cixci-local-copy-db-1; no data lost).
+- Browser check (headless Chrome, rebuilt frontend, real local API): admin, buyer and vendor walked 16 routes each with
+  no crash. Admin: Order Total $15.60 and MSRP total $40.00 on a temporary line whose stored total was the old $40.00
+  (line removed afterwards); Generate Last Month dialog opens; Settings -> Commission shows agreements and recipients;
+  key list shows prefixes and no full key. Buyer: no Import Returns button, no Generate Last Month. Vendor: Import Returns
+  present. The monthly run and CSV download were not clicked through in the browser (covered by tests only).
+- TASK-019 review of buyer and vendor screens: layout and theme are consistent with the admin screens; nothing was
+  changed. Behaviour seen, not changed: the buyer dashboard shows a red "No projection yet" message for an empty
+  portfolio; pages outside a role's menu opened by URL (buyer Analytics, vendor Procurement) show "Access denied"
+  messages; the vendor dashboard offers "Generate Invoices" although vendors cannot generate; the QA vendor gets 403 on
+  tenant relationships, so its Active Buyers tile stays empty; vendor Devices needs more than 3.5 s to appear.
+- Not done: GlitchTip server steps (needs the DNS record and server access); the Telco key revocation (ISSUE-018, an admin
+  action; note the keys in Git history are plain text and hashing does not revoke them); TASK-054; commit.
+- Checks: backend `pytest tests apps` 1,287 passed; tests/test_company_api_key_hash.py 1, tests/test_admin_followup_answers.py
+  14; makemigrations --check clean; frontend tsc clean; build passes.
+
+## TASK-066 — CIXCI admin's answers to the nine follow-up questions; work that follows
+
+- Status: completed
+- Date: 2026-12-09. Source: docs/CIXCI_Admin_Follow_Up_Questions_Pricing_Invoicing_Vendor_Finance_reply.docx (user file).
+- Answers:
+  1. MAP: "the buyer can't display the vendor's products below the MSRP price. If the vendor has no MAP then the vendor
+     can lower the MSRP price, but not below the CIXCI wholesale price." Does not say whether a MAP different from MSRP is
+     rejected: not built, asked again.
+  2. Agreement expiry: orders continue at Standard 14%. The 60-day notice goes to the answering admin, who can add other
+     admins as recipients.
+  3. Invoice amounts: 2 decimals.
+  4. Invoice numbers: buyer invoices and vendor statements share one series; the number is given at issue.
+  5. Returns: (a) refunded before the invoice is issued: the delivered line stays and an offsetting return adjustment is
+     added; (b) after issue: the issued invoice is not changed, a linked adjustment goes on the next invoice, tracked as a
+     credit; (c) no restocking fees at all; refund cannot exceed Vendor Wholesale x returned quantity; a full refund
+     reverses Buyer Wholesale and commission from the original price snapshot; (d) buyers do not upload the vendor's
+     outcome file or enter refund amounts, they read the outcome.
+  6. Shipping: per product; once per shipment; "the shipping price and the regional fee are the same thing"; (d) not
+     understood by the admin. Not enough to build: asked again.
+  7. Delivery proof: the vendor's delivered date is enough (what the platform does; no code change).
+  8. Order screen: line and order total at Buyer Wholesale x quantity from the order's price snapshot; MSRP total may stay
+     as a reference, not as the Order Total; shipping shown separately. Bulk purchase orders use a Bulk PO unit price and
+     never fall back to MSRP; the fallback rule is still to be approved.
+  9. The admin asked back who the proposed format is sent to: answered in the next question document, nothing built.
+- Built (rules BR-INV-004, BR-INV-005, BR-FUL-003, BR-ORD-005, BR-PRC-006; uncommitted on main after 3d60890):
+  - Answer 3: line totals, commission, adjustments and document totals in cents, half up per line (`generation.cents`);
+    manual invoices too; unit prices keep 4 places. Vendor Financial API amounts have 2 places.
+  - Answer 4: `Invoice.invoice_number` + `InvoiceNumberSequence` (migration invoicing 0004); `numbering.issue` gives the
+    next number (from 1000, one series) when a document is issued by the issue action or the transition route.
+  - Answer 5: `generation.return_adjustments`: a fully refunded return is an `InvoiceAdjustment` linked to its delivered
+    line, on the same document or on the next one when the line was billed earlier; an issued document is not touched; a
+    document may hold only adjustments. Vendor statement: Vendor Wholesale reversed, vendor commission given back. Partial
+    refund, unmatched return, returned quantity above the line: non-blocking exception, no adjustment. Buyers get 403 on
+    `import-returns` and 400 when setting the vendor outcome; a restocking fee is refused for everyone. Preview and the
+    generate dialog show the adjustments; the invoice list and drawer show the number. `statements/{id}/adjustments/`.
+  - Answer 7: recorded; no code change.
+  - Answer 8: order lines and Order Total at the snapshot unit price x quantity, MSRP total as a reference row; vendor
+    price on an accepted order is the accepted line's snapshot; purchase order create and serializers total at unit price
+    x quantity (rows stored earlier keep their stored MSRP-based values; the API shows them recomputed).
+  - Answer 2: `BuyerCommissionAgreement`, `AgreementNoticeRecipient` (migration pricing 0006), agreement in force decides
+    a Custom buyer's rate, Standard when none is in force, daily in-app notice 60 days before the end, API
+    `pricing/buyer-agreements/` and `pricing/agreement-notice-recipients/`, Settings -> Commission panel.
+- Developer choices to confirm with the client (in the second question document): half-up rounding per line; a refund
+  counts once the vendor's report passes the import checks (no separate admin approval); a credit-only document when there
+  is nothing new to bill; a purchase order line priced at Buyer Wholesale while no Bulk PO price exists; a legacy Custom
+  buyer with no agreement record keeps its saved percentage; notice in-app only; notice sent even when a renewal is approved.
+- Still open (docs/CIXCI_Admin_Second_Follow_Up_Questions_Pricing_Invoicing_Vendor_Finance.docx, ten questions, user file):
+  MAP rule; shipping fee rule; vendor evidence format and publishing; partial refunds; Bulk PO fallback; whether vendors may
+  see Buyer Wholesale (the order lines API still sends it to vendors; the screen does not show it); the choices above.
+  Also unchanged: onboarding and Settings -> Companies can set a Custom percentage without an agreement; a manual
+  adjustment posted through `invoices/{id}/adjustments/` does not change the invoice totals; a draft with lines cannot be
+  deleted (void it); Balaji finance:read key, video links, API key hashing.
+- Checks: tests/test_admin_followup_answers.py 11 passed; tests/test_buyer_commission_agreements.py 16 passed; backend
+  `pytest tests apps` 1,283 passed; makemigrations --check clean; frontend tsc clean, eslint per file = HEAD (OrdersPage 15,
+  InvoicingPage 7, FulfillmentPage 84, ProcurementPage 4, new panel 0), build passes.
+- Verified later in TASK-067: screens opened in headless Chrome on the local copy; both migrations applied on PostgreSQL.
+- Not verified: nothing is deployed. Reference pages for pricing, invoicing and platform were rendered from .local-copy/ai-context/inventory-task066.json; the validator with that inventory still reports drift in groups not rendered here (fulfillment, routing, procurement, tenant and others), without it 0 errors.
+
+## TASK-065 — GlitchTip error tracking (self-hosted, errors.cixci.com)
+
+- Status: in_progress
+- Date: 2026-12-09. User decisions: self-hosted GlitchTip on the application server; one panel for test and live; no
+  SMTP; subdomain errors.cixci.com (user adds the DNS record). Starting the work after the dependency note is taken as
+  approval of the two client packages: `sentry-sdk==2.77.0` (backend) and `@sentry/react@11.24.0` (frontend).
+- Built in the repository (nothing is deployed; no server access from this session):
+  - `deploy/glitchtip/` compose file (GlitchTip 6 all-in-one, own PostgreSQL 18 and Valkey, bound to 127.0.0.1:8010,
+    sign-up closed, console email, 90-day retention, uptime/logs off), `.env.example`, README with the server steps.
+  - `nginx/cixci.conf`: server block for errors.cixci.com -> 127.0.0.1:8010.
+  - Backend `config/error_reporting.py` + settings: off without `GLITCHTIP_DSN`; environment from `GLITCHTIP_ENVIRONMENT`
+    (compose passes `ENV_NAME`); errors only; no request body, cookies, local variables or user; credential headers and
+    query values masked; company API keys and bearer tokens masked in messages. Never started under pytest.
+  - Frontend `lib/errorReporting.ts` + `main.tsx`: off without `VITE_GLITCHTIP_DSN` (build argument); no session
+    integration, no tracing; no user, cookies, headers, bodies or query strings; console breadcrumbs dropped; React root
+    error handlers report errors an ErrorBoundary catches.
+  - `docker-compose.prod.yml` passes the DSNs and environment to backend, celery, celery-beat and the frontend build;
+    `test.env.example` / `live.env.example` gained the two DSN lines.
+- Verified locally against a throwaway GlitchTip 6.2.6 started from this compose file (removed afterwards):
+  a failing request served by uvicorn, a failing Celery task in a worker and an error thrown in the built app in headless
+  Chrome each arrived as one issue with the right environment tag; none of the planted secrets or customer values was in
+  the stored events (only as literals in the test script's own source lines); starting the real ASGI app created no
+  event; a host name other than the allowed ones is refused; about 250 MB memory idle.
+- Facts for the user: DNS A record errors.cixci.com -> 34.70.87.253 (testnew and livenew resolve there).
+- Not verified: anything on the real server (nginx include, certbot, whether the backend containers can reach
+  https://errors.cixci.com from inside the VM, free memory and disk there).
+- Next: user adds DNS; commit/push on request; then the README steps on the server; first account registered at once
+  (sign-up is closed but the first account is always allowed); DSNs into test.env and live.env; rebuild.
+- Checks: tests/test_error_reporting.py 6 passed; backend `pytest tests apps` 1,256 passed (image rebuilt with the new
+  requirement); frontend tsc clean, new files eslint clean, build passes.
 
 ## TASK-064 — Waiting for the CIXCI admin's answers: work to do when they arrive
 
-- Status: pending
+- Status: completed
+- Note: answers arrived 2026-12-09; continued in TASK-066.
 - Date: 2026-12-09. User instruction: the remaining questions are answered later; do this work after the answers come.
   Do not build any of it before the matching answer is recorded here.
 - Questions sent: docs/CIXCI_Admin_Follow_Up_Questions_Pricing_Invoicing_Vendor_Finance.docx (user file, nine questions).

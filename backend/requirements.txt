@@ -26,6 +26,9 @@ google-cloud-storage==2.16.0
 sendgrid==6.11.0
 resend==2.47.0
 
+# Error reporting (client for the self-hosted GlitchTip; see config/error_reporting.py)
+sentry-sdk==2.77.0
+
 # Utils
 python-decouple==3.8
 cryptography==50.0.2

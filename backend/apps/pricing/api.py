@@ -13,6 +13,7 @@ from .models import (
     BuyerFacingPricingVisibilityEvidence, POPricingBindability,
     VendorCommissionAgreement, MapException,
     VendorRegionalShippingFee, ShippingFeeSnapshot, StandardCommissionRate,
+    BuyerCommissionAgreement, AgreementNoticeRecipient,
 )
 
 
@@ -641,7 +642,212 @@ class StandardCommissionRateViewSet(mixins.ListModelMixin, mixins.CreateModelMix
             source_module="pricing", source_record_type="StandardCommissionRate", source_record_id=rate.id)
 
 
+# ─── Custom Buyer Commission agreements ───────────────────────────────────────
+
+class BuyerCommissionAgreementSerializer(serializers.ModelSerializer):
+    buyer_company_name = serializers.SerializerMethodField()
+    in_force = serializers.SerializerMethodField()
+    days_left = serializers.SerializerMethodField()
+
+    class Meta:
+        model = BuyerCommissionAgreement
+        fields = [
+            "id", "buyer_company_reference", "buyer_company_name", "commission_percentage", "start_date", "end_date",
+            "status", "note", "in_force", "days_left", "approved_at", "approved_by", "created_by",
+            "expiry_notice_sent_at", "created_at", "updated_at",
+        ]
+        # The status moves only through the approve, reject and terminate actions.
+        read_only_fields = ["id", "status", "approved_at", "approved_by", "created_by", "expiry_notice_sent_at",
+                            "created_at", "updated_at"]
+
+    def _today(self):
+        from .services import eastern_today
+        if "today" not in self.context:
+            self.context["today"] = eastern_today()
+        return self.context["today"]
+
+    def get_buyer_company_name(self, obj):
+        names = self.context.setdefault("company_names", {})
+        if obj.buyer_company_reference not in names:
+            from apps.tenant.models import Company
+            names[obj.buyer_company_reference] = (
+                Company.objects.filter(pk=obj.buyer_company_reference).values_list("name", flat=True).first() or "")
+        return names[obj.buyer_company_reference]
+
+    def get_in_force(self, obj):
+        return obj.status == "approved" and obj.start_date <= self._today() <= obj.end_date
+
+    def get_days_left(self, obj):
+        """Days until the end date while the agreement is approved and not over; otherwise null."""
+        if obj.status != "approved" or obj.end_date < self._today():
+            return None
+        return (obj.end_date - self._today()).days
+
+    def validate_commission_percentage(self, value):
+        if value < 0 or value >= 100:
+            raise serializers.ValidationError("Enter a percentage from 0 up to, but not including, 100.")
+        return value
+
+    def validate(self, attrs):
+        from apps.tenant.models import Company
+        if attrs["end_date"] < attrs["start_date"]:
+            raise serializers.ValidationError({"end_date": "End Date cannot be earlier than the Start Date."})
+        if not Company.objects.filter(pk=attrs["buyer_company_reference"], company_type="buyer").exists():
+            raise serializers.ValidationError({"buyer_company_reference": "Select an existing Buyer company."})
+        return attrs
+
+
+def _require_cixci_admin(request, what):
+    if not getattr(request.user, "is_cixci_admin", False):
+        from rest_framework.exceptions import PermissionDenied
+        raise PermissionDenied(f"Only CIXCI admins can {what}.")
+
+
+class BuyerCommissionAgreementViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.RetrieveModelMixin,
+                                      viewsets.GenericViewSet):
+    """Custom Buyer Commission agreements. CIXCI admins manage them; a buyer reads its own company's.
+
+    An agreement is never edited or deleted: it is approved or rejected, renewed by a
+    new agreement, or ended early with terminate.
+    """
+    serializer_class = BuyerCommissionAgreementSerializer
+    queryset = BuyerCommissionAgreement.objects.all()
+    pagination_class = None
+    filter_backends = [DjangoFilterBackend]
+    filterset_fields = ["buyer_company_reference", "status"]
+
+    def get_queryset(self):
+        user = self.request.user
+        if not user or user.is_anonymous:
+            return BuyerCommissionAgreement.objects.none()
+        qs = BuyerCommissionAgreement.objects.all()
+        if getattr(user, "is_cixci_admin", False):
+            return qs
+        company = user.entity.company if getattr(user, "entity", None) else None
+        if company is None or company.company_type != "buyer":
+            # A vendor never sees a buyer's commission terms.
+            return BuyerCommissionAgreement.objects.none()
+        # The buyer sees what was agreed with it, not CIXCI's unapproved drafts.
+        return qs.filter(buyer_company_reference=company.id, status__in=("approved", "terminated"))
+
+    def create(self, request, *args, **kwargs):
+        _require_cixci_admin(request, "create a buyer commission agreement")
+        return super().create(request, *args, **kwargs)
+
+    def perform_create(self, serializer):
+        from .agreements import audit_agreement
+        with transaction.atomic():
+            agreement = serializer.save(created_by=self.request.user.id, status="pending_approval")
+            audit_agreement(agreement, "created",
+                f"Buyer commission agreement created for approval: {agreement.commission_percentage}% of MSRP, "
+                f"{agreement.start_date.isoformat()} to {agreement.end_date.isoformat()}. Note: {agreement.note or '-'}",
+                self.request.user.id)
+
+    @action(detail=False, methods=["get"])
+    def buyers(self, request):
+        """Buyer companies an agreement can be made for, with their Pricing Mode. CIXCI admins only."""
+        _require_cixci_admin(request, "list buyers for an agreement")
+        from apps.tenant.models import Company
+        buyers = Company.objects.filter(company_type="buyer").order_by("name").values(
+            "id", "name", "status", "buyer_pricing_mode", "commission_percentage")
+        return Response({"buyers": [{**row, "id": str(row["id"]), "commission_percentage": str(row["commission_percentage"])
+                                     if row["commission_percentage"] is not None else None} for row in buyers]})
+
+    def _decide(self, request, new_status, allowed_from, event, description):
+        _require_cixci_admin(request, "approve, reject or terminate a buyer commission agreement")
+        from django.utils import timezone
+        from .agreements import audit_agreement
+        with transaction.atomic():
+            agreement = BuyerCommissionAgreement.objects.select_for_update().filter(pk=self.kwargs["pk"]).first()
+            if agreement is None:
+                return Response({"detail": "Not found."}, status=404)
+            if agreement.status not in allowed_from:
+                return Response({"error": f"An agreement that is {agreement.get_status_display()} cannot be {description}."}, status=400)
+            if new_status == "approved":
+                from .services import eastern_today
+                if agreement.end_date < eastern_today():
+                    return Response({"error": "This agreement's end date has passed. Add a new agreement instead."}, status=400)
+                overlap = BuyerCommissionAgreement.objects.filter(
+                    buyer_company_reference=agreement.buyer_company_reference, status="approved",
+                    start_date__lte=agreement.end_date, end_date__gte=agreement.start_date).exclude(pk=agreement.pk).first()
+                if overlap is not None:
+                    return Response({"error": (
+                        f"Another approved agreement for this buyer covers {overlap.start_date.isoformat()} to "
+                        f"{overlap.end_date.isoformat()}. Terminate it or choose dates that do not overlap.")}, status=400)
+                agreement.approved_at = timezone.now()
+                agreement.approved_by = request.user.id
+            agreement.status = new_status
+            agreement.save()
+            reason = str(request.data.get("note") or "").strip()
+            audit_agreement(agreement, event,
+                f"Buyer commission agreement {agreement.id} {description}: {agreement.commission_percentage}% of MSRP, "
+                f"{agreement.start_date.isoformat()} to {agreement.end_date.isoformat()}." + (f" Note: {reason}" if reason else ""),
+                request.user.id)
+        return Response(self.get_serializer(agreement).data)
+
+    @action(detail=True, methods=["post"])
+    def approve(self, request, pk=None):
+        return self._decide(request, "approved", ("draft", "pending_approval"), "approved", "approved")
+
+    @action(detail=True, methods=["post"])
+    def reject(self, request, pk=None):
+        return self._decide(request, "rejected", ("draft", "pending_approval"), "rejected", "rejected")
+
+    @action(detail=True, methods=["post"])
+    def terminate(self, request, pk=None):
+        return self._decide(request, "terminated", ("approved",), "terminated", "terminated")
+
+
+class AgreementNoticeRecipientsView(viewsets.ViewSet):
+    """The CIXCI admins who receive agreement notices. GET the list, PUT {"user_ids": [...]} to replace it."""
+
+    def _state(self):
+        from apps.tenant.models import User
+        chosen = set(AgreementNoticeRecipient.objects.values_list("user_id", flat=True))
+        admins = User.objects.filter(is_cixci_admin=True, is_active=True).order_by("email")
+        return {
+            "user_ids": [str(user.pk) for user in admins if user.pk in chosen],
+            "admins": [{"id": str(user.pk), "email": user.email, "name": user.full_name} for user in admins],
+            "notice_days": 60,
+            # Nobody chosen: every active CIXCI admin is told, so a notice is never lost.
+            "sends_to_all_admins": not any(user.pk in chosen for user in admins),
+        }
+
+    def list(self, request):
+        _require_cixci_admin(request, "see the agreement notice recipients")
+        return Response(self._state())
+
+    def put(self, request):
+        _require_cixci_admin(request, "change the agreement notice recipients")
+        import uuid
+        from apps.audit.models import AuditRecord
+        from apps.tenant.models import User
+        raw = request.data.get("user_ids")
+        if not isinstance(raw, list):
+            return Response({"user_ids": "Send a list of CIXCI admin user ids."}, status=400)
+        try:
+            wanted = {uuid.UUID(str(value)) for value in raw}
+        except ValueError:
+            return Response({"user_ids": "Send a list of CIXCI admin user ids."}, status=400)
+        admins = dict(User.objects.filter(pk__in=wanted, is_cixci_admin=True, is_active=True).values_list("pk", "email"))
+        if set(admins) != wanted:
+            return Response({"user_ids": "Every recipient must be an active CIXCI admin."}, status=400)
+        with transaction.atomic():
+            AgreementNoticeRecipient.objects.exclude(user_id__in=wanted).delete()
+            existing = set(AgreementNoticeRecipient.objects.values_list("user_id", flat=True))
+            AgreementNoticeRecipient.objects.bulk_create(
+                [AgreementNoticeRecipient(user_id=user_id, added_by=request.user.id) for user_id in wanted - existing])
+            company_id = getattr(getattr(request.user, "entity", None), "company_id", None)
+            AuditRecord.objects.create(
+                event_code="pricing.agreement_notice_recipients.set",
+                event_description=("Agreement notice recipients set to: " + (", ".join(sorted(admins.values())) or "all CIXCI admins (none chosen)")),
+                status="success", actor_reference=request.user.id, company_scope_reference=company_id or uuid.UUID(int=0),
+                source_module="pricing", source_record_type="AgreementNoticeRecipient")
+        return Response(self._state())
+
+
 router = DefaultRouter()
+router.register("buyer-agreements", BuyerCommissionAgreementViewSet, basename="buyer-agreement")
 router.register("profiles", PricingProfileViewSet, basename="pricing-profile")
 router.register("standard-commission-rates", StandardCommissionRateViewSet, basename="standard-commission-rate")
 router.register("snapshots", EffectivePriceSnapshotViewSet, basename="price-snapshot")
@@ -651,5 +857,9 @@ router.register("exceptions", MapExceptionViewSet, basename="map-exception")
 router.register("shipping-fees", VendorRegionalShippingFeeViewSet, basename="shipping-fee")
 router.register("shipping-fee-snapshots", ShippingFeeSnapshotViewSet, basename="shipping-fee-snapshot")
 
-urlpatterns = [path("", include(router.urls))]
+urlpatterns = [
+    path("agreement-notice-recipients/", AgreementNoticeRecipientsView.as_view({"get": "list", "put": "put"}),
+         name="agreement-notice-recipients"),
+    path("", include(router.urls)),
+]
 

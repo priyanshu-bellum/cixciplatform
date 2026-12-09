@@ -115,7 +115,8 @@ Table: `integration_company_api_key`. Source: [backend/apps/integration/models.p
 | `id` / `id` | `UUIDField` | `PK; unique; NOT NULL; length=32; default="uuid.uuid4 (callable; not evaluated)"` | `—` |
 | `company_scope_reference` / `company_scope_reference` | `UUIDField` | `indexed; NOT NULL; length=32; default="<not set>"` | `—` |
 | `label` / `label` | `CharField` | `NOT NULL; length=255; default="<not set>"` | `—` |
-| `token` / `token` | `CharField` | `unique; indexed; NOT NULL; length=128; default="<not set>"` | `—` |
+| `token_hash` / `token_hash` | `CharField` | `unique; NOT NULL; length=64; default="<not set>"` | `—` |
+| `token_prefix` / `token_prefix` | `CharField` | `NOT NULL; blank allowed; length=20; default="<not set>"` | `—` |
 | `is_active` / `is_active` | `BooleanField` | `NOT NULL; default=true` | `—` |
 | `created_at` / `created_at` | `DateTimeField` | `NOT NULL; default="django.utils.timezone.now (callable; not evaluated)"` | `—` |
 | `last_used_at` / `last_used_at` | `DateTimeField` | `NULL; blank allowed; default="<not set>"` | `—` |
@@ -692,3 +693,4 @@ Unique together: `[]`. Ordering: `[]`.
 - [backend/apps/integration/migrations/0012_api_request_log.py](../../../../backend/apps/integration/migrations/0012_api_request_log.py)
 - [backend/apps/integration/migrations/0013_vendor_request_log.py](../../../../backend/apps/integration/migrations/0013_vendor_request_log.py)
 - [backend/apps/integration/migrations/0014_finance_switch_versions_currency.py](../../../../backend/apps/integration/migrations/0014_finance_switch_versions_currency.py)
+- [backend/apps/integration/migrations/0015_company_api_key_hash.py](../../../../backend/apps/integration/migrations/0015_company_api_key_hash.py)

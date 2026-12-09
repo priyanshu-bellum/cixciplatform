@@ -2,8 +2,37 @@
 
 Active task: TASK-019 — in_progress.
 
-TASK-064 (pending): work that waits for the CIXCI admin's nine answers, listed in TASKS;
-not to be built before the answers arrive.
+Commit state (2026-12-09): TASK-065 to TASK-069 were committed together and pushed to main at the user request;
+notes below that say uncommitted for these tasks predate that commit. The Word files in docs/ stay untracked.
+
+TASK-069 (2026-12-09, completed, uncommitted): the CIXCI admin answered the ten second follow-up questions. Built:
+vendors no longer receive the Buyer Wholesale price of an order; the agreement expiry notice is also an email and is
+not sent after an approved renewal. Written for the admin: docs/CIXCI_Vendor_Evidence_Format_Proposal.docx. No
+migration. Backend 1,304 passed. Waiting on the admin: the proposal, shipping 8 (a), partial refunds.
+
+TASK-068 (2026-12-09, completed, uncommitted): a product without an image is a Draft by default (vendor sync), a CIXCI
+admin may activate it anyway (audited), a Draft held only for its image activates when sync stores one, Vendor Audit lists it under Draft and No Image (BR-MED-002). No migration.
+Backend 1,295 passed; makemigrations --check clean; frontend build passes. Existing Active products without an image are
+unchanged until the `draft_products_without_image --apply` command is run (local copy: applied to Local QA Vendor only).
+
+TASK-067 (2026-12-09, completed, uncommitted): company API keys stored as a hash (migration integration 0015, not
+reversible), invoice CSV export, monthly draft run started by an admin, vendor finance guide draft. Local copy has every
+migration applied and was checked in headless Chrome as admin, buyer and vendor. Backend 1,287 passed. Local stack
+cixci-local-copy is running (db, redis, backend 8000, frontend 5173; no celery).
+
+TASK-066 (2026-12-09, completed, uncommitted): the CIXCI admin answered the nine follow-up questions. Built: invoice
+amounts in cents, invoice numbers from 1000 given at issue (one series), return adjustments on invoices and statements,
+buyers cannot enter a vendor return outcome, no restocking fees, order totals at Buyer Wholesale, buyer commission
+agreements with expiry to Standard and a 60-day notice. Migrations invoicing 0004, pricing 0006 (applied nowhere).
+Backend 1,283 passed. MAP, shipping, vendor evidence format and partial refunds are asked again in
+docs/CIXCI_Admin_Second_Follow_Up_Questions_Pricing_Invoicing_Vendor_Finance.docx.
+
+TASK-065 (2026-12-09, in_progress, uncommitted): GlitchTip error tracking for test and live
+(self-hosted on the app server, errors.cixci.com -> 34.70.87.253). Compose, nginx block,
+backend and frontend integration are in the repository and verified against a local
+GlitchTip; nothing is deployed. Server steps: deploy/glitchtip/README.md.
+
+TASK-064 (completed): the nine answers arrived; see TASK-066.
 
 TASK-063 (2026-12-09, completed, pushed to main 2026-12-09): finance sync switch (default off), stated
 currency only, finance record history, failed webhook events handled on redelivery, and

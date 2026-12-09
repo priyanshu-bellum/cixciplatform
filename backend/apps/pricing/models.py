@@ -477,3 +477,78 @@ class StandardCommissionRate(models.Model):
         super().save(*args, **kwargs)
         from .services import reset_standard_rate_cache
         reset_standard_rate_cache()
+
+
+# ─── Custom Buyer Commission agreement ────────────────────────────────────────
+
+class BuyerCommissionAgreement(models.Model):
+    """
+    A Custom Buyer Commission rate agreed with one buyer for a period (client decision
+    2026-12-09). A CIXCI admin approves it. While it is approved and today lies inside
+    its dates, a buyer on Custom pricing is priced at its percentage; when it has
+    expired and no other agreement is in force, the buyer is priced at the Standard rate.
+
+    Once approved, the percentage and dates are fixed: a renewal is a new agreement and
+    an early end is the terminate action.
+    """
+    FROZEN_WHEN_APPROVED = ("buyer_company_reference", "commission_percentage", "start_date", "end_date")
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    buyer_company_reference = models.UUIDField(db_index=True, help_text="Tenant Company buyer ID")
+    commission_percentage = models.DecimalField(max_digits=5, decimal_places=2, help_text="Percent of MSRP")
+    start_date = models.DateField()
+    end_date = models.DateField()
+    status = models.CharField(max_length=30, choices=AgreementStatus.choices, default=AgreementStatus.PENDING_APPROVAL)
+    note = models.TextField(blank=True)
+    approved_at = models.DateTimeField(null=True, blank=True)
+    approved_by = models.UUIDField(null=True, blank=True)
+    created_by = models.UUIDField()
+    expiry_notice_sent_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "pricing_buyer_commission_agreement"
+        ordering = ["-start_date", "-created_at"]
+        indexes = [
+            models.Index(fields=["buyer_company_reference", "status", "end_date"]),
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.commission_percentage is None or self.commission_percentage < 0 or self.commission_percentage >= 100:
+            raise ValidationError({"commission_percentage": "Enter a percentage from 0 up to, but not including, 100."})
+        if self.start_date and self.end_date and self.end_date < self.start_date:
+            raise ValidationError({"end_date": "End Date cannot be earlier than the Start Date."})
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            stored = BuyerCommissionAgreement.objects.filter(pk=self.pk).first()
+            if stored is not None and stored.status in (AgreementStatus.APPROVED, AgreementStatus.TERMINATED):
+                changed = [name for name in self.FROZEN_WHEN_APPROVED if getattr(stored, name) != getattr(self, name)]
+                if changed:
+                    raise ValueError(
+                        "An approved agreement's rate and dates cannot be edited. "
+                        "Add a new agreement to renew it, or terminate it."
+                    )
+        self.full_clean()
+        super().save(*args, **kwargs)
+        from .services import reset_buyer_agreement_cache
+        reset_buyer_agreement_cache()
+
+    def __str__(self):
+        return f"BuyerAgreement({self.buyer_company_reference}: {self.commission_percentage}% {self.start_date}..{self.end_date} - {self.status})"
+
+
+class AgreementNoticeRecipient(models.Model):
+    """
+    A CIXCI admin user who receives agreement notices (the 60-day expiry notice).
+    While no row exists, every active CIXCI admin receives them.
+    """
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.OneToOneField("tenant.User", on_delete=models.CASCADE, related_name="agreement_notice_recipient")
+    added_by = models.UUIDField(null=True, blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        db_table = "pricing_agreement_notice_recipient"

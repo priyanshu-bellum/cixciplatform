@@ -44,3 +44,17 @@ Tests: [buyer price](../../../backend/tests/test_buyer_facing_pricing.py),
 [regional eligibility](../../../backend/tests/test_regional_visibility_contract.py).
 No dedicated unresolved runtime defect is asserted here; business provenance and
 edge-case policy require owner review before changing financial calculations.
+
+TASK-066 (BR-PRC-006): `BuyerCommissionAgreement` and `AgreementNoticeRecipient` (migration pricing 0006);
+`services.buyer_commission_terms` reads the approved agreement in force (US Eastern date, remembered 30 s per process);
+[agreements](../../../backend/apps/pricing/agreements.py) holds the audit helper and `send_expiry_notices`, run daily by
+`apps.pricing.tasks.send_buyer_agreement_expiry_notices`. API `pricing/buyer-agreements/` (create, approve, reject,
+terminate: CIXCI admin only; no edit or delete) and `pricing/agreement-notice-recipients/`. UI: Settings -> Commission,
+[BuyerAgreementsPanel](../../../frontend/src/pages/settings/BuyerAgreementsPanel.tsx). Onboarding and Settings ->
+Companies can still set a Custom percentage directly on a company (legacy path, kept on purpose).
+Tests: [agreements](../../../backend/tests/test_buyer_commission_agreements.py).
+
+TASK-069 (BR-PRC-006): the expiry notice is also sent by email (`tenant.services.dispatch_email`, after the in-app notice
+is stored; a failed email is logged and does not undo it). `agreements.has_approved_renewal` skips the notice while an
+approved agreement of the same buyer starts no later than the day after the end date; the agreement is looked at again
+every day. BR-PRC-007 records the admin's MAP answers; no code changed for them.

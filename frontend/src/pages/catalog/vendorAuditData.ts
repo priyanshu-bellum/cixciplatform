@@ -43,6 +43,7 @@ export interface AuditProduct {
   status: string; compatibility_mode: string; name_override?: string | null; color?: string | null
   field_overrides?: Record<string, string>; compatible_watch_case_size?: string
   primary_image_url?: string; media_references?: unknown[]; vendor_payload: Record<string, unknown>; audit_status: AuditStatus
+  has_image?: boolean
   vendor_values?: Record<string, unknown>
   review_errors: ReviewIssue[]
   device_assertions: AuditDevice[]; payload_devices: { name: string }[]; payload_images: string[]
@@ -58,7 +59,8 @@ export const filterColors = { ...auditColors, draft: 'warning', not_imported: 'e
 // Readable review reasons: the server's message when it has one, otherwise code and field
 const issueText: Record<string, string> = {
   COMPATIBILITY_ANSWER_REQUIRED: 'Category needs a compatibility answer the vendor does not send',
-  MEDIA_REVIEW_REQUIRED: 'Images still being processed or need review', MISSING_DEVICE_REVIEW: 'Names a device that is not in the Device Catalog',
+  MEDIA_REVIEW_REQUIRED: 'Images still being processed or need review', NO_VENDOR_IMAGE: 'Vendor feed lists no image; saved as a Draft',
+  MISSING_DEVICE_REVIEW: 'Names a device that is not in the Device Catalog',
   CATEGORY_MAPPING_REQUIRED: 'Vendor category is not mapped to a CIXCI category', MSRP_REQUIRED: 'MSRP missing',
   BRAND_RELATIONSHIP_REQUIRED: 'Brand relationship not approved', COMPATIBILITY_REVIEW_REQUIRED: 'Compatibility declaration needs review',
 }
@@ -81,7 +83,7 @@ export const issueStep = (issue: ReviewIssue): ImportStepKey => {
   if (field === 'launch_date') return 'launch_date'
   if (code === 'MSRP_REQUIRED' || ['msrp', 'vendor_wholesale_price_amount', 'map_price', 'sale_price'].includes(field)) return 'prices'
   if (['COMPATIBILITY_ANSWER_REQUIRED', 'COMPATIBILITY_REVIEW_REQUIRED', 'MISSING_DEVICE_REVIEW'].includes(code)) return 'compatibility'
-  if (code === 'MEDIA_REVIEW_REQUIRED') return 'images'
+  if (code === 'MEDIA_REVIEW_REQUIRED' || code === 'NO_VENDOR_IMAGE') return 'images'
   return 'other'
 }
 export interface ImportStep { key: ImportStepKey; label: string; status: 'ok' | 'info' | 'draft' | 'blocked'; issues: ReviewIssue[]; help: string }

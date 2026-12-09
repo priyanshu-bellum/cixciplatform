@@ -79,3 +79,12 @@ ISSUE-008 key/schema exposure, ISSUE-010 index drift, ISSUE-011 queue/default ri
 Preserve pre-existing catalog_import.py WIP; bulk brand creation bypasses dropdown
 signals and needs cache/flow verification in its own task. No live provider run was
 performed in memory initialization; generic CRUD is not universal connector execution.
+
+TASK-067 (BR-INT-008): `CompanyAPIKey` holds `token_hash` and `token_prefix` (migration integration 0015 hashes existing
+keys and drops the plain column; not reversible). Look a presented key up with `CompanyAPIKey.for_token(value)`; the
+instance created with `token=` carries the full key in memory only. The key list shows the prefix.
+Tests: [key hash](../../../backend/tests/test_company_api_key_hash.py).
+
+TASK-068 (BR-MED-002): `ingest_rows` adds review note NO_VENDOR_IMAGE to a new row that lists no image, which makes the
+product a Draft; deferred image tuples carry a fifth value (product created by this row) and `_process_deferred_images`
+drafts the created products that still have no primary image. The hourly image retry never changes a status.

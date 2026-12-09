@@ -48,6 +48,7 @@ import { formatDate } from '../lib/formatters'
 import { errorText } from '../lib/apiErrors'
 import MaintenancePanel from './settings/MaintenancePanel'
 import StandardCommissionPanel from './settings/StandardCommissionPanel'
+import BuyerAgreementsPanel from './settings/BuyerAgreementsPanel'
 
 // Status Badge Colors
 const STATUS_COLOR: Record<string, 'success' | 'default' | 'error' | 'warning' | 'info'> = {
@@ -1217,7 +1218,7 @@ export function SettingsPage() {
 
       {/* COMPANIES TAB */}
       {isAdmin && activeTab === 'maintenance' && <MaintenancePanel />}
-      {isAdmin && activeTab === 'commission' && <StandardCommissionPanel />}
+      {isAdmin && activeTab === 'commission' && <Stack spacing={2}><StandardCommissionPanel /><BuyerAgreementsPanel /></Stack>}
       {isAdmin && activeTab === 'companies' && (
         <Box>
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>

@@ -286,6 +286,8 @@ function VendorWorkspace({ vendor, user, dropdownConfigs, selector }: VendorAudi
                 <Typography noWrap variant="caption" color="text.secondary" sx={{ fontFamily: 'monospace', display: 'block' }}>{product.sku}</Typography>
                 <Stack direction="row" spacing={.5} sx={{ mt: .5, flexWrap: 'wrap', gap: .5 }}>
                   <Chip size="small" label={auditLabels[product.audit_status]} color={auditColors[product.audit_status]} sx={{ height: 20 }} />
+                  {product.status === 'draft' && <Chip size="small" label="Draft" color="warning" variant="outlined" sx={{ height: 20 }} />}
+                  {product.has_image === false && product.audit_status !== 'no_image' && <Chip size="small" label={auditLabels.no_image} color="warning" variant="outlined" sx={{ height: 20 }} />}
                   {isNewProduct(product) && <Chip size="small" label="NEW" color="info" sx={{ fontWeight: 700, fontSize: 10, height: 20 }} />}
                   {product.product_category && <Chip size="small" label={product.product_category} variant="outlined" sx={{ maxWidth: 120, height: 20 }} />}
                 </Stack>
@@ -516,6 +518,9 @@ function ProductActions({ scope, product, configs, busy, submit }: { scope: stri
         <Button fullWidth variant="outlined" sx={{ mt: 1, ...wrapButtonSx }} disabled={busy || !missingAnswers.every(field => answers[field])}
           onClick={() => submit(base + 'bulk-set-compatibility/', { product_ids: [product.id], values: answers })}>Save answers</Button>
       </> : <Typography variant="body2" color="text.secondary">Check the details, then activate the product.</Typography>}
+      {product.has_image === false && <Typography variant="body2" color="warning.main" sx={{ mt: 1 }} data-testid="audit-draft-no-image">
+        This product has no image. You can activate it without one; buyers see a product only once it has an approved image.
+      </Typography>}
       <Button fullWidth variant="contained" color="success" sx={{ mt: 1, ...wrapButtonSx }} disabled={busy || missingAnswers.length > 0}
         onClick={() => submit(base + 'bulk-activate/', { product_ids: [product.id] })}>Activate product</Button>
     </Box>}

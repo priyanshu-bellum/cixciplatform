@@ -20,7 +20,7 @@ from .models import (
     VendorOrderExportLog, VendorOrderReexportAttempt,
 )
 import re
-from .buyer_view import hides_vendor_identity, strip_vendor_keys
+from .buyer_view import hides_buyer_price, hides_vendor_identity, strip_buyer_price_keys, strip_vendor_keys
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_field
 
 def _backfill_order_id(instance):
@@ -262,6 +262,9 @@ class OrderSerializer(serializers.ModelSerializer):
                     strip_vendor_keys(ret.get(key))
             if is_vendor:
                 ret.pop("email", None)
+            if hides_buyer_price(user):
+                # A vendor sees only its Vendor Wholesale price (client decision 2026-12-09).
+                ret["order_lines"] = strip_buyer_price_keys(ret.get("order_lines"))
 
         return ret
 
@@ -354,9 +357,8 @@ class OrderSerializer(serializers.ModelSerializer):
                         if effective_price is not None:
                             qty = line.get("quantity", 1)
                             line.setdefault("unit_price_snapshot", float(effective_price))
-                            # line_total = MSRP × qty (client rule), fallback to wholesale × qty
-                            msrp_price = float(prod.msrp) if prod.msrp else None
-                            line.setdefault("line_total", (msrp_price * qty) if msrp_price else (float(effective_price) * qty))
+                            # line_total = Buyer Wholesale × qty, never MSRP × qty (client decision 2026-12-09).
+                            line.setdefault("line_total", float(effective_price) * qty)
                 # Resolve MSRP from product if missing
                 if line.get("msrp_snapshot") is None:
                     same_sku = Product.objects.filter(sku=line.get("sku"))
@@ -996,6 +998,11 @@ class OrderViewSet(BuyerScopedQuerysetMixin, viewsets.ModelViewSet):
                 snapshot = dict(row.get("routing_snapshot") or {})
                 snapshot["order_lines"] = strip_vendor_keys([dict(line) for line in snapshot.get("order_lines") or []])
                 row["routing_snapshot"] = snapshot
+        elif hides_buyer_price(request.user):
+            for row in data:
+                snapshot = dict(row.get("routing_snapshot") or {})
+                snapshot["order_lines"] = strip_buyer_price_keys(snapshot.get("order_lines"))
+                row["routing_snapshot"] = snapshot
         return Response(data)
 
     @action(detail=True, methods=["get"])
@@ -1019,6 +1026,11 @@ class OrderViewSet(BuyerScopedQuerysetMixin, viewsets.ModelViewSet):
                     Product.objects.filter(vendor_company_reference=company.id).values_list("id", flat=True)
                 )
                 
+        # The vendor's price the order was accepted at, per product (accepted orders only).
+        vendor_snapshots = {}
+        if order.mapping_contract_version:
+            vendor_snapshots = dict(order.accepted_lines.values_list("product_reference", "vendor_unit_price_snapshot"))
+
         data = []
         vendor_cache = {}  # vendor_id -> vendor_name cache to avoid N+1
         for line in lines:
@@ -1045,7 +1057,9 @@ class OrderViewSet(BuyerScopedQuerysetMixin, viewsets.ModelViewSet):
                     buyer_wholesale_price = float(line.unit_price_snapshot)
                 elif prod.buyer_wholesale_price is not None:
                     buyer_wholesale_price = float(prod.buyer_wholesale_price)
-                if getattr(prod, "vendor_wholesale_price_amount", None) is not None:
+                if vendor_snapshots.get(line.product_reference) is not None:
+                    vendor_wholesale_price = float(vendor_snapshots[line.product_reference])
+                elif getattr(prod, "vendor_wholesale_price_amount", None) is not None:
                     vendor_wholesale_price = float(prod.vendor_wholesale_price_amount)
 
                 # Vendor lookup
@@ -1087,7 +1101,10 @@ class OrderViewSet(BuyerScopedQuerysetMixin, viewsets.ModelViewSet):
                 "buyer_wholesale_price": buyer_wholesale_price,
                 "vendor_wholesale_price": vendor_wholesale_price,
                 "msrp_snapshot": msrp_val,
-                "line_total": float(line.line_total),
+                # Order totals are Buyer Wholesale x quantity from the order's own price
+                # snapshot; the MSRP total is a reference only (client decision 2026-12-09).
+                "line_total": float(line.unit_price_snapshot * line.quantity),
+                "msrp_total": (msrp_val * line.quantity) if msrp_val is not None else None,
             })
 
         if hides_vendor_identity(user):
@@ -1095,6 +1112,9 @@ class OrderViewSet(BuyerScopedQuerysetMixin, viewsets.ModelViewSet):
             for row in data:
                 row.pop("vendor_name", None)
                 row.pop("vendor_wholesale_price", None)
+        elif hides_buyer_price(user):
+            # Vendors get their own price and a total at that price, never the buyer's.
+            data = strip_buyer_price_keys(data)
         return Response(data)
 
     @action(detail=True, methods=["patch"], url_path="update-shipping")

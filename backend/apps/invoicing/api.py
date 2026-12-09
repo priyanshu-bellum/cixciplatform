@@ -1,7 +1,7 @@
 """Invoice Management — Serializers + ViewSets + URLs"""
 import logging
 import uuid
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 from rest_framework import serializers, viewsets, filters, status as http_status
 from rest_framework.decorators import action
@@ -96,12 +96,12 @@ class InvoiceListSerializer(serializers.ModelSerializer):
     class Meta:
         model = Invoice
         fields = [
-            "id", "invoice_type", "status",
+            "id", "invoice_number", "invoice_type", "status",
             "counterparty_role", "counterparty_reference", "counterparty_name",
             "company_scope_reference", "company_name",
             "grand_total", "currency", "issued_at", "created_at",
         ]
-        read_only_fields = ["id", "created_at"]
+        read_only_fields = ["id", "invoice_number", "created_at"]
 
     def get_counterparty_name(self, obj):
         try:
@@ -128,7 +128,7 @@ class InvoiceDetailSerializer(serializers.ModelSerializer):
         model = Invoice
         fields = "__all__"
         read_only_fields = [
-            "id", "created_at", "updated_at",
+            "id", "invoice_number", "created_at", "updated_at",
             "quickbooks_payment_status_reference", "auto_payment_submitted",
         ]
 
@@ -339,6 +339,8 @@ class InvoiceViewSet(CheckAccessMixin, viewsets.ModelViewSet):
         "adjustments": "invoicing.invoice.read",
         "reconciliation": "invoicing.reconciliation.read",
         "issue": "invoicing.invoice.issue",
+        "export_csv": "invoicing.invoice.read",
+        "generate_month": "invoicing.invoice.create",
     }
     filter_backends = [DjangoFilterBackend, filters.OrderingFilter]
     filterset_fields = [
@@ -433,6 +435,84 @@ class InvoiceViewSet(CheckAccessMixin, viewsets.ModelViewSet):
         invoice = self.get_object()
         return Response(InvoiceLineSerializer(invoice.lines.all(), many=True).data)
 
+    @action(detail=True, methods=["get"], url_path="export-csv")
+    def export_csv(self, request, pk=None):
+        """The document as a CSV file: its lines, its adjustments and its totals.
+
+        The same scope as reading the document (a buyer or vendor gets only its own,
+        once issued). The column headers are the developer's proposal until the client
+        approves a final layout.
+        """
+        import csv
+        from django.http import HttpResponse
+        invoice = self.get_object()
+        name = f"{invoice.invoice_type}_{invoice.invoice_number or 'draft-' + str(invoice.id)[:8]}.csv"
+        response = HttpResponse(content_type="text/csv")
+        response["Content-Disposition"] = f'attachment; filename="{name}"'
+        writer = csv.writer(response)
+        writer.writerow([
+            "Invoice Number", "Document Type", "Status", "Company", "Period Start", "Period End", "Issued At", "Entry",
+            "Buyer Order Number", "SKU", "UPC", "Description", "Delivered Date", "Quantity", "Unit Price", "Amount", "Currency"])
+        head = [invoice.invoice_number or "", invoice.get_invoice_type_display(), invoice.get_status_display(),
+                InvoiceListSerializer().get_counterparty_name(invoice), invoice.period.period_start.isoformat(),
+                invoice.period.period_end.isoformat(), invoice.issued_at.isoformat() if invoice.issued_at else ""]
+
+        def amount(value):
+            return str(Decimal(value).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+
+        for line in invoice.lines.all().order_by("delivered_date", "buyer_order_number", "sku", "created_at"):
+            writer.writerow(head + ["Line", line.buyer_order_number, line.sku, line.upc, line.line_description,
+                                    line.delivered_date.isoformat() if line.delivered_date else "", line.quantity,
+                                    str(line.unit_price_snapshot), amount(line.line_total), line.currency])
+        for item in invoice.adjustments.select_related("original_line").order_by("created_at"):
+            source = item.original_line
+            writer.writerow(head + [f"Adjustment ({item.adjustment_kind.replace('_', ' ')})",
+                                    source.buyer_order_number if source else "", source.sku if source else "",
+                                    source.upc if source else "", item.reason, "", "", "", amount(item.amount), item.currency])
+        for label, value in (("Subtotal", invoice.subtotal), ("Commission", -invoice.commission_total),
+                             ("Adjustments", invoice.adjustment_total), ("Total", invoice.grand_total)):
+            writer.writerow(head + [label, "", "", "", "", "", "", "", amount(value), invoice.currency])
+        _audit_invoice(request, invoice, "invoicing.invoice.exported", f"Invoice {invoice.id} exported as CSV ({name}).")
+        return response
+
+    @action(detail=False, methods=["post"], url_path="generate-month")
+    def generate_month(self, request):
+        """Draft documents for every active buyer and vendor for one calendar month. CIXCI admin only.
+
+        Payload: { "month": "YYYY-MM" }; without it, the month before the current one in
+        US Eastern time. Nothing is issued: each draft is reviewed and issued by an admin.
+        """
+        result = check_access(request.user, "invoicing.invoice.create")
+        if not result.granted:
+            return Response({"error": result.reason}, status=403)
+        if not _is_cixci_admin(request.user):
+            return Response({"error": "Only CIXCI admins can generate invoices."}, status=403)
+        from datetime import date, timedelta
+        from . import generation
+        month = str(request.data.get("month") or "").strip()
+        if month:
+            try:
+                year, number = month.split("-")
+                period_start = date(int(year), int(number), 1)
+            except (ValueError, TypeError):
+                return Response({"errors": {"month": "Use YYYY-MM."}}, status=400)
+            period_end = (period_start.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
+            if period_end >= generation.previous_month()[1] + timedelta(days=1):
+                return Response({"errors": {"month": "Choose a month that has ended (US Eastern time)."}}, status=400)
+        else:
+            period_start, period_end = generation.previous_month()
+        results = generation.generate_month(period_start, period_end, actor_id=request.user.id)
+        created = [row for row in results if row["outcome"] == "created"]
+        # One audit record per draft, in the scope of the company it belongs to.
+        for invoice in Invoice.objects.filter(pk__in=[row["invoice_id"] for row in created]):
+            _audit_invoice(
+                request, invoice, "invoicing.invoice.generated",
+                f"{invoice.invoice_type} {invoice.id} generated by the monthly run, {period_start.isoformat()} to "
+                f"{period_end.isoformat()}: {invoice.lines.count()} lines, {invoice.adjustments.count()} return adjustments, "
+                f"total {invoice.grand_total} {invoice.currency}.")
+        return Response({"period_start": period_start.isoformat(), "period_end": period_end.isoformat(),
+                         "created": len(created), "results": results})
+
     @action(detail=True, methods=["get", "post"])
     def adjustments(self, request, pk=None):
         """Adjustments applied to this invoice. POST to create a new adjustment."""
@@ -482,15 +562,14 @@ class InvoiceViewSet(CheckAccessMixin, viewsets.ModelViewSet):
         result = check_access(request.user, "invoicing.invoice.issue")
         if not result.granted:
             return Response({"error": result.reason}, status=403)
-        from django.utils import timezone
-        invoice = self.get_object()
-        error = _validate_status_transition(invoice.status, "issued", INVOICE_TRANSITIONS)
+        from . import numbering
+        invoice, error = numbering.issue(
+            self.get_object().pk,
+            lambda current: _validate_status_transition(current.status, "issued", INVOICE_TRANSITIONS))
         if error:
             return Response({"error": error}, status=400)
-        invoice.status = "issued"
-        invoice.issued_at = timezone.now()
-        invoice.save(update_fields=["status", "issued_at", "updated_at"])
-        _audit_invoice(request, invoice, "invoicing.invoice.issued", f"Invoice {invoice.id} issued.")
+        _audit_invoice(request, invoice, "invoicing.invoice.issued",
+                       f"Invoice {invoice.id} issued as number {invoice.invoice_number}.")
         return Response(InvoiceDetailSerializer(invoice).data)
 
     @action(detail=True, methods=["post"], url_path="transition")
@@ -506,18 +585,20 @@ class InvoiceViewSet(CheckAccessMixin, viewsets.ModelViewSet):
         error = _validate_status_transition(invoice.status, new_status, INVOICE_TRANSITIONS)
         if error:
             return Response({"error": error}, status=400)
-        update_fields = ["status", "updated_at"]
+        old_status = invoice.status
         if new_status == InvoiceStatus.ISSUED:
-            # Same rule as the issue action: its own capability and the issue time.
+            # Same rule as the issue action: its own capability, the issue time and the number.
             result = check_access(request.user, "invoicing.invoice.issue")
             if not result.granted:
                 return Response({"error": result.reason}, status=403)
-            from django.utils import timezone
-            invoice.issued_at = timezone.now()
-            update_fields.append("issued_at")
-        old_status = invoice.status
-        invoice.status = new_status
-        invoice.save(update_fields=update_fields)
+            from . import numbering
+            invoice, error = numbering.issue(
+                invoice.pk, lambda current: _validate_status_transition(current.status, "issued", INVOICE_TRANSITIONS))
+            if error:
+                return Response({"error": error}, status=400)
+        else:
+            invoice.status = new_status
+            invoice.save(update_fields=["status", "updated_at"])
         _audit_invoice(
             request, invoice, "invoicing.invoice.status_changed",
             f"Invoice {invoice.id} status {old_status} -> {new_status}.",
@@ -611,7 +692,8 @@ class InvoiceViewSet(CheckAccessMixin, viewsets.ModelViewSet):
                 for line in lines:
                     qty = int(line["quantity"])
                     price = Decimal(str(line["unit_price"]))
-                    total = price * qty
+                    # Invoice amounts are in cents (client decision 2026-12-09).
+                    total = (price * qty).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
                     subtotal += total
                     line_objects.append({
                         "description": line["description"],
@@ -723,7 +805,8 @@ class InvoiceViewSet(CheckAccessMixin, viewsets.ModelViewSet):
         _audit_invoice(
             request, invoice, "invoicing.invoice.generated",
             f"{invoice.invoice_type} {invoice.id} generated from delivered orders, "
-            f"{period_start.isoformat()} to {period_end.isoformat()}: {invoice.lines.count()} lines, total {invoice.grand_total} {invoice.currency}.",
+            f"{period_start.isoformat()} to {period_end.isoformat()}: {invoice.lines.count()} lines, "
+            f"{invoice.adjustments.count()} return adjustments, total {invoice.grand_total} {invoice.currency}.",
         )
         resp = InvoiceDetailSerializer(invoice).data
         resp["exceptions"] = exceptions

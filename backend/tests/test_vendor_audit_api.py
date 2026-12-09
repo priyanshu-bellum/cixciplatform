@@ -151,11 +151,16 @@ class VendorAuditAPITests(TestCase):
         ok = self.product('OK',primary_image_reference=uuid.uuid4())
         for product in (no_image,ok):
             update_explicit_selections(product,[str(self.device.pk)],self.admin,vendor_import=True)
-        for status,product in [('review',review),('no_devices',no_devices),('no_image',no_image),('ok',ok)]:
+        for status,product in [('review',review),('no_devices',no_devices),('ok',ok)]:
             response = self.list(audit_status=status,page_size=1)
             self.assertEqual(response.status_code,200,response.data)
             self.assertEqual(response.data['count'],1)
             self.assertEqual(response.data['results'][0]['id'],str(product.pk))
+        # No Image lists every product without an image, whatever its row status (BR-MED-002).
+        response = self.list(audit_status='no_image')
+        self.assertEqual({row['id'] for row in response.data['results']},{str(row.pk) for row in (review,no_devices,no_image)})
+        self.assertEqual({row['audit_status'] for row in response.data['results']},{'review','no_devices','no_image'})
+        self.assertTrue(all(row['has_image'] is False for row in response.data['results']))
 
     def test_invalid_ids_and_request_limits_are_400(self):
         self.assertEqual(self.client.get(self.base+'vendor-audit/').status_code,400)

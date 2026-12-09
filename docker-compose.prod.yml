@@ -40,6 +40,8 @@ services:
       - RESEND_API_KEY=${RESEND_API_KEY:-}
       - DEFAULT_FROM_EMAIL=${DEFAULT_FROM_EMAIL:-noreply@cixci.com}
       - VENDOR_CATALOG_ENCRYPTION_KEYS=${VENDOR_CATALOG_ENCRYPTION_KEYS:-}
+      - GLITCHTIP_DSN=${GLITCHTIP_DSN:-}
+      - GLITCHTIP_ENVIRONMENT=${ENV_NAME}
     healthcheck:
       test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/health/')\""]
       interval: 15s
@@ -80,6 +82,8 @@ services:
       - RESEND_API_KEY=${RESEND_API_KEY:-}
       - DEFAULT_FROM_EMAIL=${DEFAULT_FROM_EMAIL:-noreply@cixci.com}
       - VENDOR_CATALOG_ENCRYPTION_KEYS=${VENDOR_CATALOG_ENCRYPTION_KEYS:-}
+      - GLITCHTIP_DSN=${GLITCHTIP_DSN:-}
+      - GLITCHTIP_ENVIRONMENT=${ENV_NAME}
     depends_on:
       - redis
     restart: always
@@ -103,6 +107,8 @@ services:
       - SECRET_KEY=${SECRET_KEY}
       - DEBUG=False
       - VENDOR_CATALOG_ENCRYPTION_KEYS=${VENDOR_CATALOG_ENCRYPTION_KEYS:-}
+      - GLITCHTIP_DSN=${GLITCHTIP_DSN:-}
+      - GLITCHTIP_ENVIRONMENT=${ENV_NAME}
     depends_on:
       - redis
     restart: always
@@ -113,6 +119,8 @@ services:
       dockerfile: Dockerfile
       args:
         - VITE_API_URL=${VITE_API_URL}
+        - VITE_GLITCHTIP_DSN=${VITE_GLITCHTIP_DSN:-}
+        - VITE_GLITCHTIP_ENVIRONMENT=${ENV_NAME}
     container_name: cixci_frontend_${ENV_NAME}
     ports:
       - "${FRONTEND_PORT}:80"

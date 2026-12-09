@@ -226,7 +226,17 @@ class ProductSerializerBase(serializers.ModelSerializer):
         instance.save(actor_id=actor_id)
         self._save_explicit_devices(instance, device_ids, update_type, request)
         self._link_media_assets(instance)
+        self._audit_activation_without_image(instance, False, actor_id)
         return instance
+
+    def _audit_activation_without_image(self, instance, was_active, actor_id):
+        """BR-MED-002: an admin's decision to activate a product that has no image is recorded."""
+        if (was_active or instance.status != "active" or instance.primary_image_reference
+                or self.context.get('update_source') == 'Vendor API Sync'):
+            return
+        from .services import ACTIVATED_WITHOUT_IMAGE, log_catalog_audit
+        log_catalog_audit(ACTIVATED_WITHOUT_IMAGE, f"Product {instance.sku} activated by an admin without an image.",
+                          instance.id, actor_id)
 
     @transaction.atomic
     def update(self, instance, validated_data):
@@ -234,6 +244,7 @@ class ProductSerializerBase(serializers.ModelSerializer):
         device_ids = validated_data.pop("device_ids", None)
         update_type = validated_data.pop("compatibility_update_type", "add")
         actor_id = request.user.id if request and request.user and request.user.is_authenticated else None
+        was_active = instance.status == "active"
         for attr, value in validated_data.items():
             setattr(instance, attr, value)
         if self.context.get('update_source'):
@@ -242,6 +253,7 @@ class ProductSerializerBase(serializers.ModelSerializer):
         instance.save(actor_id=actor_id)
         self._save_explicit_devices(instance, device_ids, update_type, request)
         self._link_media_assets(instance)
+        self._audit_activation_without_image(instance, was_active, actor_id)
         return instance
 
     def _save_explicit_devices(self, instance, device_ids, update_type, request):
@@ -439,6 +451,7 @@ class VendorAuditProductSerializer(ProductListSerializer):
     vendor_payload = serializers.SerializerMethodField()
     vendor_values = serializers.SerializerMethodField()
     audit_status = serializers.SerializerMethodField()
+    has_image = serializers.SerializerMethodField()
     review_errors = serializers.SerializerMethodField()
     device_assertions = serializers.SerializerMethodField()
     payload_devices = serializers.SerializerMethodField()
@@ -446,7 +459,7 @@ class VendorAuditProductSerializer(ProductListSerializer):
     payload_category = serializers.SerializerMethodField()
 
     class Meta(ProductListSerializer.Meta):
-        fields = ProductListSerializer.Meta.fields + ['vendor_payload','vendor_values','audit_status','review_errors',
+        fields = ProductListSerializer.Meta.fields + ['vendor_payload','vendor_values','audit_status','has_image','review_errors',
             'device_assertions','payload_devices','payload_images','payload_category','created_at','name_override','field_overrides',
             'compatible_watch_case_size']
 
@@ -461,6 +474,9 @@ class VendorAuditProductSerializer(ProductListSerializer):
 
     def get_audit_status(self, obj):
         return obj._audit_status
+
+    def get_has_image(self, obj):
+        return obj.primary_image_reference is not None
 
     def get_review_errors(self, obj):
         return self._source(obj).get('review_errors',[])
@@ -803,9 +819,10 @@ class ProductDetailSerializer(ProductSerializerBase):
         # A product may be saved as Draft without media, but cannot become
         # Active without a valid, transparent PNG primary image.
         # Vendor API Sync bypasses this gate: images are processed separately.
+        # A CIXCI admin may activate a product without an image (BR-MED-002); update() records it.
         from apps.catalog.models import ProductStatus
         new_status = attrs.get("status", self.instance.status if self.instance else None)
-        if new_status == ProductStatus.ACTIVE and self.context.get('update_source') != 'Vendor API Sync':
+        if new_status == ProductStatus.ACTIVE and not is_admin and self.context.get('update_source') != 'Vendor API Sync':
             gate_instance = self.instance
             if gate_instance is None:
                 gate_instance = self.Meta.model(**{
@@ -2017,7 +2034,10 @@ class ProductViewSet(CheckAccessMixin, viewsets.ModelViewSet):
 
     @action(detail=False, methods=['post'], url_path='bulk-activate')
     def bulk_activate(self, request):
-        """Activate Draft products; required answers, media and price rules still apply."""
+        """Activate Draft products; required answers and price rules still apply.
+
+        An admin may activate a Draft that has no image (BR-MED-002).
+        """
         from django.core.exceptions import ValidationError as DjangoValidationError
         from .vendor_audit import BulkActivateSerializer, record_action, validated
         from apps.integration.catalog_import import first_message

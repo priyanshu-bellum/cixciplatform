@@ -3,6 +3,53 @@
 Generated from Django metadata using test settings. No database queried.
 This describes checked-in definitions, not applied/deployed schema.
 
+## pricing.AgreementNoticeRecipient
+
+Table: `pricing_agreement_notice_recipient`. Source: [backend/apps/pricing/models.py](../../../../backend/apps/pricing/models.py).
+
+| Field / column | Django type | Constraints / defaults | Relationship |
+|---|---|---|---|
+| `id` / `id` | `UUIDField` | `PK; unique; NOT NULL; length=32; default="uuid.uuid4 (callable; not evaluated)"` | `—` |
+| `user` / `user_id` | `OneToOneField` | `unique; indexed; NOT NULL; default="<not set>"` | `tenant.User; CASCADE; reverse=agreement_notice_recipient` |
+| `added_by` / `added_by` | `UUIDField` | `NULL; blank allowed; length=32; default="<not set>"` | `—` |
+| `created_at` / `created_at` | `DateTimeField` | `NOT NULL; default="django.utils.timezone.now (callable; not evaluated)"` | `—` |
+
+Indexes: `[]`.
+
+Constraints: `[]`.
+
+Unique together: `[]`. Ordering: `[]`.
+
+## pricing.BuyerCommissionAgreement
+
+Table: `pricing_buyer_commission_agreement`. Source: [backend/apps/pricing/models.py](../../../../backend/apps/pricing/models.py).
+
+| Field / column | Django type | Constraints / defaults | Relationship |
+|---|---|---|---|
+| `id` / `id` | `UUIDField` | `PK; unique; NOT NULL; length=32; default="uuid.uuid4 (callable; not evaluated)"` | `—` |
+| `buyer_company_reference` / `buyer_company_reference` | `UUIDField` | `indexed; NOT NULL; length=32; default="<not set>"` | `—` |
+| `commission_percentage` / `commission_percentage` | `DecimalField` | `NOT NULL; precision=5, scale=2; default="<not set>"` | `—` |
+| `start_date` / `start_date` | `DateField` | `NOT NULL; default="<not set>"` | `—` |
+| `end_date` / `end_date` | `DateField` | `NOT NULL; default="<not set>"` | `—` |
+| `status` / `status` | `CharField` | `NOT NULL; length=30; default="pending_approval"` | `—` |
+| `note` / `note` | `TextField` | `NOT NULL; blank allowed; default="<not set>"` | `—` |
+| `approved_at` / `approved_at` | `DateTimeField` | `NULL; blank allowed; default="<not set>"` | `—` |
+| `approved_by` / `approved_by` | `UUIDField` | `NULL; blank allowed; length=32; default="<not set>"` | `—` |
+| `created_by` / `created_by` | `UUIDField` | `NOT NULL; length=32; default="<not set>"` | `—` |
+| `expiry_notice_sent_at` / `expiry_notice_sent_at` | `DateTimeField` | `NULL; blank allowed; default="<not set>"` | `—` |
+| `created_at` / `created_at` | `DateTimeField` | `NOT NULL; default="django.utils.timezone.now (callable; not evaluated)"` | `—` |
+| `updated_at` / `updated_at` | `DateTimeField` | `NOT NULL; blank allowed; auto_now; default="<not set>"` | `—` |
+
+Choices (stored value → display label):
+
+- `status`: `[["draft","Draft"],["pending_approval","Pending Approval"],["approved","Approved"],["rejected","Rejected"],["terminated","Terminated"]]`
+
+Indexes: `[["django.db.models.Index",[],{"name":"pricing_buy_buyer_c_a4472f_idx","fields":["buyer_company_reference","status","end_date"]}]]`.
+
+Constraints: `[]`.
+
+Unique together: `[]`. Ordering: `["-start_date","-created_at"]`.
+
 ## pricing.BuyerFacingPricingVisibilityEvidence
 
 Table: `pricing_visibility_evidence`. Source: [backend/apps/pricing/models.py](../../../../backend/apps/pricing/models.py).
@@ -294,3 +341,4 @@ Unique together: `[]`. Ordering: `[]`.
 - [backend/apps/pricing/migrations/0003_mapexception.py](../../../../backend/apps/pricing/migrations/0003_mapexception.py)
 - [backend/apps/pricing/migrations/0004_vendorregionalshippingfee_shippingfeesnapshot_and_more.py](../../../../backend/apps/pricing/migrations/0004_vendorregionalshippingfee_shippingfeesnapshot_and_more.py)
 - [backend/apps/pricing/migrations/0005_standard_commission_rate.py](../../../../backend/apps/pricing/migrations/0005_standard_commission_rate.py)
+- [backend/apps/pricing/migrations/0006_buyer_commission_agreement.py](../../../../backend/apps/pricing/migrations/0006_buyer_commission_agreement.py)

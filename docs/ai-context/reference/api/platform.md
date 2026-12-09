@@ -12,7 +12,7 @@ Declared permissions: `rest_framework.permissions.IsAuthenticated`. Authenticati
 
 Throttles: `rest_framework.throttling.AnonRateThrottle`, `rest_framework.throttling.UserRateThrottle`. Required capability: `none`.
 
-Action capability map: `{"list":"invoicing.invoice.list","retrieve":"invoicing.invoice.read","lines":"invoicing.invoice.read","responses":"invoicing.statement.respond"}`.
+Action capability map: `{"list":"invoicing.invoice.list","retrieve":"invoicing.invoice.read","lines":"invoicing.invoice.read","adjustments":"invoicing.invoice.read","responses":"invoicing.statement.respond"}`.
 
 These are declarations, not a complete access proof: read custom permission,
 queryset and action checks in the handler and its mixins. Plain Django views may
@@ -20,17 +20,19 @@ implement signature or session validation instead of DRF policies.
 
 Serializer: `apps.invoicing.vendor_finance.StatementSerializer` at [backend/apps/invoicing/vendor_finance.py](../../../../backend/apps/invoicing/vendor_finance.py).
 
-Serializer fields: `["id","status","period_start","period_end","currency","subtotal","vendor_commission_total","adjustment_total","grand_total","issued_at","line_count","latest_response"]`. Read-only fields: `["id","status","period_start","period_end","currency","subtotal","vendor_commission_total","adjustment_total","grand_total","issued_at","line_count","latest_response"]`. Excluded: `[]`. Validation methods: none declared.
+Serializer fields: `["id","invoice_number","status","period_start","period_end","currency","subtotal","vendor_commission_total","adjustment_total","grand_total","issued_at","line_count","latest_response"]`. Read-only fields: `["id","invoice_number","status","period_start","period_end","currency","subtotal","vendor_commission_total","adjustment_total","grand_total","issued_at","line_count","latest_response"]`. Excluded: `[]`. Validation methods: none declared.
 
 | Method | Endpoint | Action |
 |---|---|---|
 | GET | `/api/v1/vendor-finance/statements/` | `list` |
 | GET | `/api/v1/vendor-finance/statements/{pk}/` | `retrieve` |
+| GET | `/api/v1/vendor-finance/statements/{pk}/adjustments/` | `adjustments` |
 | GET | `/api/v1/vendor-finance/statements/{pk}/lines/` | `lines` |
 | POST | `/api/v1/vendor-finance/statements/{pk}/responses/` | `responses` |
 
 - `list`: `rest_framework.mixins.ListModelMixin.list` in framework/dynamic (inspect handler). Direct request/query keys: none declared. Direct Response dictionary keys: none declared. Local service imports: none declared.
 - `retrieve`: `rest_framework.mixins.RetrieveModelMixin.retrieve` in framework/dynamic (inspect handler). Direct request/query keys: none declared. Direct Response dictionary keys: none declared. Local service imports: none declared.
+- `adjustments`: `apps.invoicing.vendor_finance.VendorStatementViewSet.adjustments` in [backend/apps/invoicing/vendor_finance.py](../../../../backend/apps/invoicing/vendor_finance.py). Direct request/query keys: none declared. Direct Response dictionary keys: none declared. Local service imports: none declared.
 - `lines`: `apps.invoicing.vendor_finance.VendorStatementViewSet.lines` in [backend/apps/invoicing/vendor_finance.py](../../../../backend/apps/invoicing/vendor_finance.py). Direct request/query keys: none declared. Direct Response dictionary keys: none declared. Local service imports: none declared.
 - `responses`: `apps.invoicing.vendor_finance.VendorStatementViewSet.responses` in [backend/apps/invoicing/vendor_finance.py](../../../../backend/apps/invoicing/vendor_finance.py). Direct request/query keys: none declared. Direct Response dictionary keys: none declared. Local service imports: `apps.audit.models.AuditRecord`.
 

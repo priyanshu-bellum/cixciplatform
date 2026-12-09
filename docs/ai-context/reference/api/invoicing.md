@@ -38,7 +38,7 @@ Serializer fields: `["id","run","invoice","exception_kind","description","source
 - `update`: `rest_framework.mixins.UpdateModelMixin.update` in framework/dynamic (inspect handler). Direct request/query keys: none declared. Direct Response dictionary keys: none declared. Local service imports: none declared.
 - `partial_update`: `rest_framework.mixins.UpdateModelMixin.partial_update` in framework/dynamic (inspect handler). Direct request/query keys: none declared. Direct Response dictionary keys: none declared. Local service imports: none declared.
 - `destroy`: `rest_framework.mixins.DestroyModelMixin.destroy` in framework/dynamic (inspect handler). Direct request/query keys: none declared. Direct Response dictionary keys: none declared. Local service imports: none declared.
-- `resolve`: `apps.invoicing.api.InvoiceExceptionRecordViewSet.resolve` in [backend/apps/invoicing/api.py](../../../../backend/apps/invoicing/api.py). Direct request/query keys: none declared. Direct Response dictionary keys: `error`. Local service imports: none declared.
+- `resolve`: `apps.invoicing.api.InvoiceExceptionRecordViewSet.resolve` in [backend/apps/invoicing/api.py](../../../../backend/apps/invoicing/api.py). Direct request/query keys: none declared. Direct Response dictionary keys: `error`. Local service imports: `apps.audit.models.AuditRecord`.
 
 Request/response key extraction is static and partial; inherited CRUD uses the
 serializer above. Action-specific serializers, nested schemas, validations,
@@ -98,7 +98,7 @@ Declared permissions: `rest_framework.permissions.IsAuthenticated`. Authenticati
 
 Throttles: `rest_framework.throttling.AnonRateThrottle`, `rest_framework.throttling.UserRateThrottle`. Required capability: `none`.
 
-Action capability map: `{"list":"invoicing.invoice.list","retrieve":"invoicing.invoice.read","create":"invoicing.invoice.create","create_manual":"invoicing.invoice.create","update":"invoicing.invoice.update","partial_update":"invoicing.invoice.update","destroy":"invoicing.invoice.manage","lines":"invoicing.invoice.read","adjustments":"invoicing.invoice.read","reconciliation":"invoicing.reconciliation.read","issue":"invoicing.invoice.issue"}`.
+Action capability map: `{"list":"invoicing.invoice.list","retrieve":"invoicing.invoice.read","create":"invoicing.invoice.create","create_manual":"invoicing.invoice.create","update":"invoicing.invoice.update","partial_update":"invoicing.invoice.update","destroy":"invoicing.invoice.manage","lines":"invoicing.invoice.read","adjustments":"invoicing.invoice.read","reconciliation":"invoicing.reconciliation.read","issue":"invoicing.invoice.issue","export_csv":"invoicing.invoice.read","generate_month":"invoicing.invoice.create"}`.
 
 These are declarations, not a complete access proof: read custom permission,
 queryset and action checks in the handler and its mixins. Plain Django views may
@@ -112,6 +112,7 @@ Serializer: `none` at framework/dynamic (inspect handler).
 | POST | `/api/v1/invoicing/invoices/` | `create` |
 | POST | `/api/v1/invoicing/invoices/create-from-orders/` | `create_from_orders` |
 | POST | `/api/v1/invoicing/invoices/create-manual/` | `create_manual` |
+| POST | `/api/v1/invoicing/invoices/generate-month/` | `generate_month` |
 | GET | `/api/v1/invoicing/invoices/preview-from-orders/` | `preview_from_orders` |
 | GET | `/api/v1/invoicing/invoices/{pk}/` | `retrieve` |
 | PUT | `/api/v1/invoicing/invoices/{pk}/` | `update` |
@@ -119,6 +120,7 @@ Serializer: `none` at framework/dynamic (inspect handler).
 | DELETE | `/api/v1/invoicing/invoices/{pk}/` | `destroy` |
 | GET | `/api/v1/invoicing/invoices/{pk}/adjustments/` | `adjustments` |
 | POST | `/api/v1/invoicing/invoices/{pk}/adjustments/` | `adjustments` |
+| GET | `/api/v1/invoicing/invoices/{pk}/export-csv/` | `export_csv` |
 | POST | `/api/v1/invoicing/invoices/{pk}/issue/` | `issue` |
 | GET | `/api/v1/invoicing/invoices/{pk}/lines/` | `lines` |
 | GET | `/api/v1/invoicing/invoices/{pk}/reconciliation/` | `reconciliation` |
@@ -129,12 +131,14 @@ Serializer: `none` at framework/dynamic (inspect handler).
 - `create`: `rest_framework.mixins.CreateModelMixin.create` in framework/dynamic (inspect handler). Direct request/query keys: none declared. Direct Response dictionary keys: none declared. Local service imports: none declared.
 - `create_from_orders`: `apps.invoicing.api.InvoiceViewSet.create_from_orders` in [backend/apps/invoicing/api.py](../../../../backend/apps/invoicing/api.py). Direct request/query keys: `currency`, `run_label`. Direct Response dictionary keys: `error`, `exceptions`. Local service imports: none declared.
 - `create_manual`: `apps.invoicing.api.InvoiceViewSet.create_manual` in [backend/apps/invoicing/api.py](../../../../backend/apps/invoicing/api.py). Direct request/query keys: none declared. Direct Response dictionary keys: `error`, `errors`. Local service imports: none declared.
+- `generate_month`: `apps.invoicing.api.InvoiceViewSet.generate_month` in [backend/apps/invoicing/api.py](../../../../backend/apps/invoicing/api.py). Direct request/query keys: `month`. Direct Response dictionary keys: `created`, `error`, `errors`, `period_end`, `period_start`, `results`. Local service imports: none declared.
 - `preview_from_orders`: `apps.invoicing.api.InvoiceViewSet.preview_from_orders` in [backend/apps/invoicing/api.py](../../../../backend/apps/invoicing/api.py). Direct request/query keys: none declared. Direct Response dictionary keys: `buyer`, `error`, `errors`, `invoice_type`, `period_end`, `period_start`. Local service imports: `apps.tenant.models.Company`.
 - `retrieve`: `rest_framework.mixins.RetrieveModelMixin.retrieve` in framework/dynamic (inspect handler). Direct request/query keys: none declared. Direct Response dictionary keys: none declared. Local service imports: none declared.
 - `update`: `rest_framework.mixins.UpdateModelMixin.update` in framework/dynamic (inspect handler). Direct request/query keys: none declared. Direct Response dictionary keys: none declared. Local service imports: none declared.
 - `partial_update`: `rest_framework.mixins.UpdateModelMixin.partial_update` in framework/dynamic (inspect handler). Direct request/query keys: none declared. Direct Response dictionary keys: none declared. Local service imports: none declared.
 - `destroy`: `rest_framework.mixins.DestroyModelMixin.destroy` in framework/dynamic (inspect handler). Direct request/query keys: none declared. Direct Response dictionary keys: none declared. Local service imports: none declared.
 - `adjustments`: `apps.invoicing.api.InvoiceViewSet.adjustments` in [backend/apps/invoicing/api.py](../../../../backend/apps/invoicing/api.py). Direct request/query keys: none declared. Direct Response dictionary keys: `error`. Local service imports: none declared.
+- `export_csv`: `apps.invoicing.api.InvoiceViewSet.export_csv` in [backend/apps/invoicing/api.py](../../../../backend/apps/invoicing/api.py). Direct request/query keys: none declared. Direct Response dictionary keys: none declared. Local service imports: none declared.
 - `issue`: `apps.invoicing.api.InvoiceViewSet.issue` in [backend/apps/invoicing/api.py](../../../../backend/apps/invoicing/api.py). Direct request/query keys: none declared. Direct Response dictionary keys: `error`. Local service imports: none declared.
 - `lines`: `apps.invoicing.api.InvoiceViewSet.lines` in [backend/apps/invoicing/api.py](../../../../backend/apps/invoicing/api.py). Direct request/query keys: none declared. Direct Response dictionary keys: none declared. Local service imports: none declared.
 - `reconciliation`: `apps.invoicing.api.InvoiceViewSet.reconciliation` in [backend/apps/invoicing/api.py](../../../../backend/apps/invoicing/api.py). Direct request/query keys: none declared. Direct Response dictionary keys: `error`. Local service imports: none declared.

@@ -58,7 +58,7 @@ def record_request(request, response, token, started):
     key = getattr(request, "auth", None)
     if not isinstance(key, CompanyAPIKey):
         # Rejected or inactive keys are still attributed when the token is known.
-        key = CompanyAPIKey.objects.filter(token=token).first()
+        key = CompanyAPIKey.for_token(token).first()
     company_id = key.company_scope_reference if key else None
     user = getattr(request, "user", None)
     authenticated = bool(user and getattr(user, "is_authenticated", False))

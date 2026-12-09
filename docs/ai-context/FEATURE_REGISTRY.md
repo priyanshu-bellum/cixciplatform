@@ -124,7 +124,7 @@ backend_files: ["backend/apps/shared_api.py", "backend/apps/media/validation.py"
 database_entities: ["media.MediaAsset", "media.UploadSession", "media.MediaAssetVersion", "media.Rendition"]
 api_endpoints: ["GET /api/v1/media/assets/", "GET /api/v1/media/buyer-product-images/"]
 dependencies: ["TEN-001", "CAT-001", "AUD-001"]
-business_rules: ["BR-MED-001", "BR-SRC-001"]
+business_rules: ["BR-MED-001", "BR-MED-002", "BR-SRC-001"]
 related_tests: ["backend/tests/test_media.py", "backend/tests/test_media_validation.py", "backend/tests/test_bulk_image_scope_regressions.py", "backend/tests/test_buyer_product_images.py"]
 known_issues: ["ISSUE-011"]
 ```
@@ -184,7 +184,7 @@ backend_files: ["backend/apps/catalog/api.py", "backend/apps/catalog/vendor_audi
 database_entities: ["catalog.Product", "catalog.ProductCompatibilityAssertion", "catalog.VendorColorMapping", "integration.VendorCatalogItem", "notification.InAppNotification", "audit.AuditRecord"]
 api_endpoints: ["GET /api/v1/catalog/products/vendor-audit/", "GET /api/v1/catalog/products/vendor-audit-stats/", "POST /api/v1/catalog/products/{pk}/map-devices/", "POST /api/v1/catalog/products/{pk}/resolve-review/", "POST /api/v1/catalog/products/bulk-map-devices/", "POST /api/v1/catalog/products/bulk-resolve-review/", "GET /api/v1/catalog/products/vendor-audit-unimported/", "POST /api/v1/catalog/products/vendor-audit-retry-import/", "POST /api/v1/catalog/products/bulk-activate/", "POST /api/v1/catalog/products/{pk}/audit-set-name/", "POST /api/v1/catalog/products/{pk}/audit-set-colors/", "POST /api/v1/catalog/products/vendor-audit-import-check/", "POST /api/v1/catalog/products/{pk}/audit-clear-overrides/"]
 dependencies: ["CAT-001", "CMP-001", "INT-002", "NTF-001", "AUD-001", "AUTH-001"]
-business_rules: ["BR-CAT-002", "BR-CAT-003", "BR-CAT-005", "BR-CAT-006", "BR-CAT-007", "BR-TEN-001", "BR-AUD-001", "BR-SRC-001"]
+business_rules: ["BR-CAT-002", "BR-CAT-003", "BR-CAT-005", "BR-CAT-006", "BR-CAT-007", "BR-MED-002", "BR-TEN-001", "BR-AUD-001", "BR-SRC-001"]
 related_tests: ["backend/tests/test_vendor_audit_api.py", "backend/tests/test_vendor_audit_followups.py", "frontend/src/pages/catalog/__tests__/VendorAuditTab.test.tsx", "scripts/run-vendor-audit-tests.mjs"]
 known_issues: ["ISSUE-013"]
 ```
@@ -255,12 +255,12 @@ feature_name: Buyer/vendor commission and pricing snapshots
 status: implemented
 description: Buyer-facing prices, vendor agreements and immutable effective price/bindability evidence.
 frontend_files: ["frontend/src/pages/PricingPage.tsx"]
-backend_files: ["backend/apps/pricing/models.py", "backend/apps/pricing/services.py", "backend/apps/pricing/api.py"]
-database_entities: ["pricing.PricingProfile", "pricing.EffectivePriceSnapshot", "pricing.VendorCommissionAgreement", "pricing.POPricingBindability"]
-api_endpoints: ["GET /api/v1/pricing/buyer-prices/"]
+backend_files: ["backend/apps/pricing/models.py", "backend/apps/pricing/services.py", "backend/apps/pricing/api.py", "backend/apps/pricing/agreements.py", "backend/apps/pricing/tasks.py"]
+database_entities: ["pricing.PricingProfile", "pricing.EffectivePriceSnapshot", "pricing.VendorCommissionAgreement", "pricing.POPricingBindability", "pricing.BuyerCommissionAgreement", "pricing.AgreementNoticeRecipient"]
+api_endpoints: ["GET /api/v1/pricing/buyer-prices/", "GET /api/v1/pricing/buyer-agreements/", "GET /api/v1/pricing/agreement-notice-recipients/"]
 dependencies: ["TEN-001", "CAT-001", "PRC-002"]
-business_rules: ["BR-PRC-001", "BR-PRC-002"]
-related_tests: ["backend/tests/test_buyer_facing_pricing.py", "backend/tests/test_models_immutable.py"]
+business_rules: ["BR-PRC-001", "BR-PRC-002", "BR-PRC-006", "BR-PRC-007"]
+related_tests: ["backend/tests/test_buyer_facing_pricing.py", "backend/tests/test_models_immutable.py", "backend/tests/test_buyer_commission_agreements.py"]
 known_issues: []
 ```
 
@@ -349,8 +349,8 @@ backend_files: ["backend/apps/fulfillment/api.py", "backend/apps/fulfillment/mod
 database_entities: ["fulfillment.ReturnRequest", "fulfillment.VendorReturnImportLog", "pricing.ReturnAdjustmentPricingEvidence"]
 api_endpoints: ["GET /api/v1/fulfillment/return-requests/", "POST /api/v1/fulfillment/return-requests/"]
 dependencies: ["FUL-001", "PRC-001", "AUD-001"]
-business_rules: ["BR-PRC-001", "BR-TEN-001", "BR-AUD-001"]
-related_tests: ["backend/tests/test_returns_request_creation.py", "backend/tests/test_returns_import.py"]
+business_rules: ["BR-PRC-001", "BR-TEN-001", "BR-AUD-001", "BR-FUL-003"]
+related_tests: ["backend/tests/test_returns_request_creation.py", "backend/tests/test_returns_import.py", "backend/tests/test_admin_followup_answers.py"]
 known_issues: []
 ```
 
@@ -360,12 +360,12 @@ feature_name: Invoice generation, transitions and reconciliation records
 status: implemented
 description: Runs/periods, manual/from-order invoices, adjustments, exceptions and match records; no claim of complete payment settlement.
 frontend_files: ["frontend/src/pages/InvoicingPage.tsx"]
-backend_files: ["backend/apps/invoicing/api.py", "backend/apps/invoicing/models.py", "backend/apps/invoicing/generation.py", "backend/apps/invoicing/vendor_finance.py"]
+backend_files: ["backend/apps/invoicing/api.py", "backend/apps/invoicing/models.py", "backend/apps/invoicing/generation.py", "backend/apps/invoicing/numbering.py", "backend/apps/invoicing/vendor_finance.py"]
 database_entities: ["invoicing.InvoiceRun", "invoicing.InvoicePeriod", "invoicing.Invoice", "invoicing.InvoiceLine", "invoicing.InvoiceAdjustment", "invoicing.VendorReconciliationMatchResult"]
 api_endpoints: ["GET /api/v1/invoicing/invoices/", "POST /api/v1/invoicing/invoices/create-from-orders/", "GET /api/v1/vendor-finance/statements/"]
 dependencies: ["PRO-001", "FUL-001", "RET-001", "PRC-001", "AUD-001"]
-business_rules: ["BR-INV-001", "BR-INV-002", "BR-INV-003", "BR-PRC-001"]
-related_tests: ["backend/tests/test_invoice_auto_generation.py", "backend/tests/test_vendor_finance_api.py", "backend/tests/test_finance_access_fixes.py", "backend/tests/test_models_immutable.py"]
+business_rules: ["BR-INV-001", "BR-INV-002", "BR-INV-003", "BR-INV-004", "BR-INV-005", "BR-INV-006", "BR-INV-007", "BR-PRC-001"]
+related_tests: ["backend/tests/test_invoice_auto_generation.py", "backend/tests/test_vendor_finance_api.py", "backend/tests/test_finance_access_fixes.py", "backend/tests/test_models_immutable.py", "backend/tests/test_admin_followup_answers.py"]
 known_issues: []
 ```
 
@@ -394,7 +394,7 @@ backend_files: ["backend/apps/integration/catalog_api.py", "backend/apps/integra
 database_entities: ["integration.VendorCatalogConnection", "integration.VendorCatalogSyncRun", "integration.VendorCatalogItem", "integration.VendorCatalogBudget"]
 api_endpoints: ["GET /api/v1/integration/vendor-catalog-connections/", "POST /api/v1/integration/vendor-catalog-connections/{pk}/sync/"]
 dependencies: ["CAT-001", "CMP-002", "MED-001", "TEN-001", "AUD-001"]
-business_rules: ["BR-INT-001", "BR-INT-002", "BR-SRC-001", "BR-MED-001"]
+business_rules: ["BR-INT-001", "BR-INT-002", "BR-SRC-001", "BR-MED-001", "BR-MED-002"]
 related_tests: ["backend/tests/test_vendor_catalog_sync.py", "backend/tests/test_vendor_catalog_media.py", "backend/tests/test_vendor_manual_import_regressions.py", "backend/tests/test_vendor_import_phase1.py"]
 known_issues: ["ISSUE-011"]
 ```

@@ -4,6 +4,78 @@ Generated from the active Django URL resolver using test settings. HEAD/OPTIONS,
 format suffix aliases, router roots and Django admin internals are omitted.
 See [API_REGISTRY](../../API_REGISTRY.md) for lifecycle, errors and contract notes.
 
+## apps.pricing.api.AgreementNoticeRecipientsView
+
+Handler: [backend/apps/pricing/api.py](../../../../backend/apps/pricing/api.py). Declared queryset model: `dynamic/undeclared; inspect handler`.
+
+Declared permissions: `rest_framework.permissions.IsAuthenticated`. Authentication: `apps.integration.authentication.CompanyAPIKeyAuthentication`, `rest_framework_simplejwt.authentication.JWTAuthentication`, `rest_framework.authentication.SessionAuthentication`.
+
+Throttles: `rest_framework.throttling.AnonRateThrottle`, `rest_framework.throttling.UserRateThrottle`. Required capability: `none`.
+
+Action capability map: `{}`.
+
+These are declarations, not a complete access proof: read custom permission,
+queryset and action checks in the handler and its mixins. Plain Django views may
+implement signature or session validation instead of DRF policies.
+
+Serializer: `none` at framework/dynamic (inspect handler).
+
+| Method | Endpoint | Action |
+|---|---|---|
+| GET | `/api/v1/pricing/agreement-notice-recipients/` | `list` |
+| PUT | `/api/v1/pricing/agreement-notice-recipients/` | `put` |
+
+- `list`: `apps.pricing.api.AgreementNoticeRecipientsView.list` in [backend/apps/pricing/api.py](../../../../backend/apps/pricing/api.py). Direct request/query keys: none declared. Direct Response dictionary keys: none declared. Local service imports: none declared.
+- `put`: `apps.pricing.api.AgreementNoticeRecipientsView.put` in [backend/apps/pricing/api.py](../../../../backend/apps/pricing/api.py). Direct request/query keys: `user_ids`. Direct Response dictionary keys: `user_ids`. Local service imports: `apps.audit.models.AuditRecord`, `apps.tenant.models.User`.
+
+Request/response key extraction is static and partial; inherited CRUD uses the
+serializer above. Action-specific serializers, nested schemas, validations,
+service calls and conditional response redaction must be read in source.
+
+Frontend consumers (resource-path text matches; confirm action callers): [frontend/src/pages/settings/BuyerAgreementsPanel.tsx](../../../../frontend/src/pages/settings/BuyerAgreementsPanel.tsx).
+
+## apps.pricing.api.BuyerCommissionAgreementViewSet
+
+Handler: [backend/apps/pricing/api.py](../../../../backend/apps/pricing/api.py). Declared queryset model: `pricing.BuyerCommissionAgreement`.
+
+Declared permissions: `rest_framework.permissions.IsAuthenticated`. Authentication: `apps.integration.authentication.CompanyAPIKeyAuthentication`, `rest_framework_simplejwt.authentication.JWTAuthentication`, `rest_framework.authentication.SessionAuthentication`.
+
+Throttles: `rest_framework.throttling.AnonRateThrottle`, `rest_framework.throttling.UserRateThrottle`. Required capability: `none`.
+
+Action capability map: `{}`.
+
+These are declarations, not a complete access proof: read custom permission,
+queryset and action checks in the handler and its mixins. Plain Django views may
+implement signature or session validation instead of DRF policies.
+
+Serializer: `apps.pricing.api.BuyerCommissionAgreementSerializer` at [backend/apps/pricing/api.py](../../../../backend/apps/pricing/api.py).
+
+Serializer fields: `["id","buyer_company_reference","buyer_company_name","commission_percentage","start_date","end_date","status","note","in_force","days_left","approved_at","approved_by","created_by","expiry_notice_sent_at","created_at","updated_at"]`. Read-only fields: `["id","status","approved_at","approved_by","created_by","expiry_notice_sent_at","created_at","updated_at"]`. Excluded: `[]`. Validation methods: `validate_commission_percentage`, `validate`.
+
+| Method | Endpoint | Action |
+|---|---|---|
+| GET | `/api/v1/pricing/buyer-agreements/` | `list` |
+| POST | `/api/v1/pricing/buyer-agreements/` | `create` |
+| GET | `/api/v1/pricing/buyer-agreements/buyers/` | `buyers` |
+| GET | `/api/v1/pricing/buyer-agreements/{pk}/` | `retrieve` |
+| POST | `/api/v1/pricing/buyer-agreements/{pk}/approve/` | `approve` |
+| POST | `/api/v1/pricing/buyer-agreements/{pk}/reject/` | `reject` |
+| POST | `/api/v1/pricing/buyer-agreements/{pk}/terminate/` | `terminate` |
+
+- `list`: `rest_framework.mixins.ListModelMixin.list` in framework/dynamic (inspect handler). Direct request/query keys: none declared. Direct Response dictionary keys: none declared. Local service imports: none declared.
+- `create`: `apps.pricing.api.BuyerCommissionAgreementViewSet.create` in [backend/apps/pricing/api.py](../../../../backend/apps/pricing/api.py). Direct request/query keys: none declared. Direct Response dictionary keys: none declared. Local service imports: none declared.
+- `buyers`: `apps.pricing.api.BuyerCommissionAgreementViewSet.buyers` in [backend/apps/pricing/api.py](../../../../backend/apps/pricing/api.py). Direct request/query keys: none declared. Direct Response dictionary keys: `buyers`. Local service imports: `apps.tenant.models.Company`.
+- `retrieve`: `rest_framework.mixins.RetrieveModelMixin.retrieve` in framework/dynamic (inspect handler). Direct request/query keys: none declared. Direct Response dictionary keys: none declared. Local service imports: none declared.
+- `approve`: `apps.pricing.api.BuyerCommissionAgreementViewSet.approve` in [backend/apps/pricing/api.py](../../../../backend/apps/pricing/api.py). Direct request/query keys: none declared. Direct Response dictionary keys: none declared. Local service imports: none declared.
+- `reject`: `apps.pricing.api.BuyerCommissionAgreementViewSet.reject` in [backend/apps/pricing/api.py](../../../../backend/apps/pricing/api.py). Direct request/query keys: none declared. Direct Response dictionary keys: none declared. Local service imports: none declared.
+- `terminate`: `apps.pricing.api.BuyerCommissionAgreementViewSet.terminate` in [backend/apps/pricing/api.py](../../../../backend/apps/pricing/api.py). Direct request/query keys: none declared. Direct Response dictionary keys: none declared. Local service imports: none declared.
+
+Request/response key extraction is static and partial; inherited CRUD uses the
+serializer above. Action-specific serializers, nested schemas, validations,
+service calls and conditional response redaction must be read in source.
+
+Frontend consumers (resource-path text matches; confirm action callers): [frontend/src/pages/settings/BuyerAgreementsPanel.tsx](../../../../frontend/src/pages/settings/BuyerAgreementsPanel.tsx).
+
 ## apps.pricing.api.BuyerFacingPriceViewSet
 
 Handler: [backend/apps/pricing/api.py](../../../../backend/apps/pricing/api.py). Declared queryset model: `dynamic/undeclared; inspect handler`.

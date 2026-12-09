@@ -76,3 +76,12 @@ Tests: [catalog](../../../backend/tests/test_catalog.py),
 [backend verification](../../../scripts/verify-compatibility-backend.ps1).
 Known issues: ISSUE-007 logging-only notification intent; ISSUE-012 coupling/performance
 debt. Check all entry forms/import paths when modifying a compatibility field.
+
+TASK-068 (BR-MED-002): the activation media gate in `ProductDetailSerializer.validate` does not apply to a CIXCI admin;
+`_audit_activation_without_image` records `catalog.product.activated_without_image`. `services.draft_products_without_image`
+moves Active products without a primary image to Draft (audited `catalog.product.drafted_without_image`); callers are the
+vendor sync image step (new products only) and the `draft_products_without_image` command. Vendor Audit: `audit_status=no_image`
+filters on a missing primary image, rows carry `has_image`, the row shows Draft and No Image chips.
+`services.activate_drafts_with_image` (called from the sync image step and the hourly retry) activates a Draft whose newest
+image/activation audit event is `drafted_without_image`; `record_drafted_without_image` writes that marker.
+Tests: [without image](../../../backend/tests/test_products_without_image_draft.py).

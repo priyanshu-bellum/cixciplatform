@@ -80,6 +80,15 @@ interface InvoiceListItem {
   currency: string
   issued_at: string | null
   created_at: string
+  // Given when the document is issued; a draft has none.
+  invoice_number: number | null
+}
+
+interface MonthRunResult {
+  period_start: string
+  period_end: string
+  created: number
+  results: { company_id: string; company_name: string; side: string; invoice_id: string | null; outcome: string; detail: string; exceptions: number }[]
 }
 
 interface InvoiceDetail extends InvoiceListItem {
@@ -191,6 +200,8 @@ export default function InvoicingPage() {
   const [filterStatus, setFilterStatus] = useState<string>('all')
   const [searchQuery, setSearchQuery] = useState<string>('')
   const [issueDialogOpen, setIssueDialogOpen] = useState(false)
+  const [monthDialogOpen, setMonthDialogOpen] = useState(false)
+  const [monthResult, setMonthResult] = useState<MonthRunResult | null>(null)
   const [transitionDialogOpen, setTransitionDialogOpen] = useState(false)
   const [transitionTarget, setTransitionTarget] = useState<string>('')
 
@@ -338,6 +349,34 @@ export default function InvoicingPage() {
     },
   })
 
+  // Drafts for every active buyer and vendor for the month that just ended (US Eastern).
+  const monthMutation = useMutation({
+    mutationFn: () => api.post('/invoicing/invoices/generate-month/', {}).then(r => r.data as MonthRunResult),
+    onSuccess: (data) => {
+      setMonthResult(data)
+      queryClient.invalidateQueries({ queryKey: ['invoices'] })
+      queryClient.invalidateQueries({ queryKey: ['invoice-runs'] })
+    },
+    onError: (err: unknown) => showSnackbar(errorText(err, 'Failed to generate the month'), 'error'),
+  })
+
+  const handleExportCsv = async () => {
+    if (!selectedInvoiceId) return
+    try {
+      const resp = await api.get(`/invoicing/invoices/${selectedInvoiceId}/export-csv/`, { responseType: 'blob' })
+      const url = URL.createObjectURL(new Blob([resp.data], { type: 'text/csv;charset=utf-8;' }))
+      const link = document.createElement('a')
+      link.href = url
+      link.download = invoiceDetail?.invoice_number != null ? `invoice_${invoiceDetail.invoice_number}.csv` : 'invoice_draft.csv'
+      document.body.appendChild(link)
+      link.click()
+      document.body.removeChild(link)
+      URL.revokeObjectURL(url)
+    } catch (err: unknown) {
+      showSnackbar(errorText(err, 'Failed to export the invoice.'), 'error')
+    }
+  }
+
   const issueMutation = useMutation({
     mutationFn: async (invoiceId: string) => {
       const detail = await api.get(`/invoicing/invoices/${invoiceId}/`).then(r => r.data)
@@ -479,14 +518,25 @@ export default function InvoicingPage() {
         title="Invoice Management"
         subtitle="Platform billing, vendor statements, and buyer invoicing across all counterparties"
         actions={isCixciAdmin ? (
-          <Button
-            variant="contained"
-            startIcon={<AddIcon />}
-            onClick={() => setCreateOpen(true)}
-            size="small"
-          >
-            Create Invoice
-          </Button>
+          <Stack direction="row" spacing={1}>
+            <Button
+              variant="outlined"
+              startIcon={monthMutation.isPending ? <CircularProgress size={16} /> : <ReceiptLongIcon />}
+              onClick={() => setMonthDialogOpen(true)}
+              disabled={monthMutation.isPending}
+              size="small"
+            >
+              Generate Last Month
+            </Button>
+            <Button
+              variant="contained"
+              startIcon={<AddIcon />}
+              onClick={() => setCreateOpen(true)}
+              size="small"
+            >
+              Create Invoice
+            </Button>
+          </Stack>
         ) : undefined}
       />
 
@@ -622,7 +672,7 @@ export default function InvoicingPage() {
                       variant="body2"
                       sx={{ fontFamily: 'monospace', color: 'primary.main', fontWeight: 500, fontSize: 12 }}
                     >
-                      {inv.id.slice(0, 8)}...
+                      {inv.invoice_number != null ? `#${inv.invoice_number}` : `Draft ${inv.id.slice(0, 8)}`}
                     </Typography>
                   </TableCell>
                   <TableCell>
@@ -701,7 +751,7 @@ export default function InvoicingPage() {
         >
           <Box>
             <Typography variant="h6" sx={{ fontWeight: 600, mb: 0.5 }}>
-              Invoice Details
+              {invoiceDetail?.invoice_number != null ? `Invoice #${invoiceDetail.invoice_number}` : 'Invoice Details (not issued, no number yet)'}
             </Typography>
             <Typography variant="caption" color="text.secondary" sx={{ fontFamily: 'monospace' }}>
               {selectedInvoiceId}
@@ -739,6 +789,13 @@ export default function InvoicingPage() {
           </Box>
         ) : (
           <>
+            {invoiceDetail && (
+              <Box sx={{ mb: 1.5 }}>
+                <Button variant="outlined" size="small" startIcon={<DescriptionIcon />} onClick={handleExportCsv}>
+                  Download CSV
+                </Button>
+              </Box>
+            )}
             {/* Action Buttons */}
             {isCixciAdmin && invoiceDetail && (
               <Stack direction="row" spacing={1} sx={{ mb: 3 }}>
@@ -1101,6 +1158,65 @@ export default function InvoicingPage() {
         </DialogActions>
       </Dialog>
 
+      {/* ─── Monthly generation ────────────────────────────────────────── */}
+      <Dialog open={monthDialogOpen} onClose={() => { setMonthDialogOpen(false); setMonthResult(null) }} maxWidth="sm" fullWidth>
+        <DialogTitle>Generate last month</DialogTitle>
+        <DialogContent>
+          {!monthResult ? (
+            <Typography variant="body2" sx={{ mt: 1 }}>
+              Creates one draft Buyer Invoice for every active buyer and one draft Vendor Statement for every active vendor,
+              from orders delivered in the calendar month that just ended (US Eastern time), with any return adjustments.
+              Nothing is issued: review and issue each draft. Lines already invoiced are not billed again.
+            </Typography>
+          ) : (
+            <Box sx={{ mt: 1 }}>
+              <Typography variant="body2" sx={{ mb: 1 }}>
+                {monthResult.period_start} to {monthResult.period_end}: {monthResult.created} draft(s) created.
+              </Typography>
+              <TableContainer sx={{ maxHeight: 320 }}>
+                <Table size="small" stickyHeader>
+                  <TableHead>
+                    <TableRow>
+                      <TableCell>Company</TableCell>
+                      <TableCell>Document</TableCell>
+                      <TableCell>Result</TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {monthResult.results.map(row => (
+                      <TableRow key={row.company_id}>
+                        <TableCell>{row.company_name}</TableCell>
+                        <TableCell>{row.side === 'buyer' ? 'Buyer Invoice' : 'Vendor Statement'}</TableCell>
+                        <TableCell>
+                          {row.outcome === 'created'
+                            ? `Draft created, ${row.detail}${row.exceptions ? `, ${row.exceptions} to review` : ''}`
+                            : row.outcome === 'failed' ? `Failed: ${row.detail}` : 'Nothing to bill'}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            </Box>
+          )}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => { setMonthDialogOpen(false); setMonthResult(null) }} disabled={monthMutation.isPending}>
+            {monthResult ? 'Close' : 'Cancel'}
+          </Button>
+          {!monthResult && (
+            <Button
+              variant="contained"
+              startIcon={monthMutation.isPending ? <CircularProgress size={16} /> : <CheckCircleIcon />}
+              onClick={() => monthMutation.mutate()}
+              disabled={monthMutation.isPending}
+            >
+              Generate drafts
+            </Button>
+          )}
+        </DialogActions>
+      </Dialog>
+
       {/* ─── Transition Confirmation Dialog ────────────────────────────── */}
       <Dialog open={transitionDialogOpen} onClose={() => setTransitionDialogOpen(false)} maxWidth="xs" fullWidth>
         <DialogTitle>Change Invoice Status</DialogTitle>
@@ -1283,6 +1399,16 @@ export default function InvoicingPage() {
                         ${orderPreview.estimated_total?.toLocaleString('en-US', { minimumFractionDigits: 2 })}
                       </Typography>
                     </Box>
+                    {orderPreview.return_adjustments?.length > 0 && (
+                      <Box>
+                        <Typography variant="caption" color="text.secondary">
+                          Return adjustments ({orderPreview.return_adjustments.length})
+                        </Typography>
+                        <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                          {formatCurrency(orderPreview.adjustment_total)}
+                        </Typography>
+                      </Box>
+                    )}
                   </Stack>
                   {orderPreview.orders?.length > 0 && (
                     <TableContainer sx={{ maxHeight: 200 }}>

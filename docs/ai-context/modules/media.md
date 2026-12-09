@@ -41,3 +41,5 @@ Tests: [validation](../../../backend/tests/test_media_validation.py),
 [buyer images](../../../backend/tests/test_buyer_product_images.py).
 Test settings disable some runtime media gates for fixtures: enable them explicitly
 when validating buyer visibility. Live storage signing/upload was not exercised.
+
+TASK-068 (BR-MED-002): a CIXCI admin may activate a product without an image; buyer visibility/export still need one.

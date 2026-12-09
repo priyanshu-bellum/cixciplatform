@@ -197,6 +197,17 @@ export default function OrdersPage() {
   }
 
   // Fetch lines/items for selected order
+  // A line totals at the viewer's own wholesale price x quantity (the order's price
+  // snapshot), never MSRP x quantity.
+  type PricedLine = {
+    quantity: number; line_total?: number | string | null; msrp_snapshot?: number | string | null
+    vendor_wholesale_price?: number | null; buyer_wholesale_price?: number | null; unit_price_snapshot?: number | null
+  }
+  const orderLineTotal = (line: PricedLine): number => {
+    const unit = isVendor ? line.vendor_wholesale_price : (line.buyer_wholesale_price ?? line.unit_price_snapshot)
+    return unit != null ? Number(unit) * line.quantity : Number(line.line_total) || 0
+  }
+
   const { data: orderLines, isLoading: isLoadingLines } = useQuery({
     queryKey: ['order-lines', selectedOrderId],
     queryFn: () => api.get(`/routing/orders/${selectedOrderId}/lines/`).then(r => r.data),
@@ -1420,11 +1431,23 @@ export default function OrdersPage() {
                         </TableCell>
                         <TableCell align="right">
                           <Typography variant="body2" color="text.primary" sx={{ fontWeight: 500 }}>
-                            {formatCurrency(line.msrp_snapshot ? line.msrp_snapshot * line.quantity : line.line_total)}
+                            {formatCurrency(orderLineTotal(line))}
                           </Typography>
                         </TableCell>
                       </TableRow>
                     ))}
+                    <TableRow>
+                      <TableCell colSpan={5} align="right" sx={{ fontWeight: 600 }}>Order Total</TableCell>
+                      <TableCell align="right" sx={{ fontWeight: 600 }} data-testid="order-total">
+                        {formatCurrency(orderLines.reduce((sum: number, line: PricedLine) => sum + orderLineTotal(line), 0))}
+                      </TableCell>
+                    </TableRow>
+                    <TableRow>
+                      <TableCell colSpan={5} align="right" sx={{ color: 'text.secondary', borderBottom: 0 }}>MSRP total (reference)</TableCell>
+                      <TableCell align="right" sx={{ color: 'text.secondary', borderBottom: 0 }}>
+                        {formatCurrency(orderLines.reduce((sum: number, line: PricedLine) => sum + (Number(line.msrp_snapshot) || 0) * line.quantity, 0))}
+                      </TableCell>
+                    </TableRow>
                   </TableBody>
                 </Table>
               </TableContainer>

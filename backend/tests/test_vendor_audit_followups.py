@@ -58,6 +58,15 @@ class FeedTestCase(TestCase):
         values.update(changes)
         return values
 
+    def stored_images(self):
+        """Vendor image downloads succeed, so a row that lists an image is not held as a Draft (BR-MED-002)."""
+        import contextlib, tempfile
+        stack = contextlib.ExitStack()
+        stack.enter_context(self.settings(MEDIA_ROOT=tempfile.mkdtemp()))
+        stack.enter_context(patch('apps.integration.catalog_media.download_vendor_image',
+            side_effect=lambda url, timeout=15: (b'\xff\xd8\xff\xe0' + url.encode(), url.rsplit('/', 1)[-1], 'image/jpeg')))
+        return stack
+
     def ingest(self, rows):
         run = VendorCatalogSyncRun.objects.create(connection=self.connection, requested_by=self.admin,
             trigger='manual', config_version=self.connection.config_version)
@@ -143,7 +152,8 @@ class RequiredAnswerImportTests(FeedTestCase):
         self.assertEqual(self.client.get(BASE + 'vendor-audit-unimported/', {'vendor': str(self.vendor.pk)}).data['count'], 0)
 
     def held_price_row(self, sku='CCK-9'):
-        self.ingest([self.row(sku, category='Other Accessories', unit_price_cents=17000, msrp_cents=17000, map_price_cents=17000)])
+        self.ingest([self.row(sku, category='Other Accessories', unit_price_cents=17000, msrp_cents=17000, map_price_cents=17000,
+                              image_urls=['https://supplier.example/' + sku + '.jpg'])])
         return self.source(sku)
 
     def test_import_check_is_a_step_by_step_dry_run(self):
@@ -165,7 +175,8 @@ class RequiredAnswerImportTests(FeedTestCase):
         self.assertEqual(VendorCatalogSyncRun.objects.filter(trigger='import_check').count(), 0)
 
     def test_answers_given_at_import_create_an_active_product(self):
-        self.ingest([self.row('SPK-7', unit_price_cents=17000, msrp_cents=17000, map_price_cents=17000)])
+        self.ingest([self.row('SPK-7', unit_price_cents=17000, msrp_cents=17000, map_price_cents=17000,
+                              image_urls=['https://supplier.example/spk-7.jpg'])])
         source = self.source('SPK-7')
         check = self.client.post(BASE + 'vendor-audit-import-check/', {'source_id': str(source.pk)}, format='json')
         steps = {step['key']: step for step in check.data['steps']}
@@ -176,7 +187,8 @@ class RequiredAnswerImportTests(FeedTestCase):
         corrections = {'compatible_charging_interface': 'type-c', 'bluetooth_compatibility': 'Yes', 'vendor_wholesale_price_amount': '30.60'}
         ready = self.client.post(BASE + 'vendor-audit-import-check/', {'source_id': str(source.pk), 'corrections': corrections}, format='json')
         self.assertEqual((ready.data['would_create'], ready.data['status_after_import']), (True, 'active'), ready.data)
-        imported = self.client.post(BASE + 'vendor-audit-retry-import/', {'source_id': str(source.pk), 'corrections': corrections}, format='json')
+        with self.stored_images():
+            imported = self.client.post(BASE + 'vendor-audit-retry-import/', {'source_id': str(source.pk), 'corrections': corrections}, format='json')
         self.assertEqual(imported.data['status'], 'active', imported.data)
         product = Product.objects.get(sku='SPK-7')
         self.assertEqual((product.compatible_charging_interface, product.bluetooth_compatibility, product.selling_status),
@@ -189,8 +201,9 @@ class RequiredAnswerImportTests(FeedTestCase):
         # A queued full sync must not block a one-row import (catalog_one_active_run).
         queued = VendorCatalogSyncRun.objects.create(connection=self.connection, requested_by=self.admin, trigger='manual',
             status='queued', config_version=self.connection.config_version)
-        response = self.client.post(BASE + 'vendor-audit-retry-import/', {'source_id': str(source.pk),
-            'corrections': {'vendor_wholesale_price_amount': '90.00', 'product_category': 'Cases', 'map_price': ''}}, format='json')
+        with self.stored_images():
+            response = self.client.post(BASE + 'vendor-audit-retry-import/', {'source_id': str(source.pk),
+                'corrections': {'vendor_wholesale_price_amount': '90.00', 'product_category': 'Cases', 'map_price': ''}}, format='json')
         self.assertEqual(response.status_code, 200, response.data)
         VendorCatalogSyncRun.objects.filter(pk=queued.pk).update(status='completed')
         product = Product.objects.get(sku='CCK-9')
@@ -336,8 +349,9 @@ class ConfigurationFollowupTests(FeedTestCase):
         self.ingest([self.row('SPK-W1'), self.row('CCK-W1', category='Other Accessories', unit_price_cents=17000, msrp_cents=17000, map_price_cents=17000),
                      self.row('CASE-W1', category='Phone Cases', compatible_devices=[{'name': 'Unknown Phone Z'}])])
         counts = self.client.get(BASE + 'admin-work-counts/').data
-        # SPK-W1: Draft with review; CCK-W1: not imported; CASE-W1: review (media + missing device).
-        self.assertEqual(counts['vendor_audit'], {'not_imported': 1, 'review': 2, 'draft': 1, 'total': 4})
+        # SPK-W1: Draft with review; CCK-W1: not imported; CASE-W1: review (media + missing device) and,
+        # as its row lists no image, a Draft too (BR-MED-002).
+        self.assertEqual(counts['vendor_audit'], {'not_imported': 1, 'review': 2, 'draft': 2, 'total': 5})
         self.assertEqual(counts['missing_devices'], {'missing': 1, 'total': 1})
         other = User.objects.create_user(email='counts@cixci.test', password='test-only', entity=CompanyEntity.objects.filter(company=self.vendor).first())
         self.client.force_authenticate(other)
@@ -400,7 +414,8 @@ class WatchBandTests(FeedTestCase):
         self.connection.save()
 
     def band(self, sku, name='Nimbus9 Woven Loop Band for Apple Watch 38/40/41/42mm', series='Watch Bands'):
-        return self.row(sku, name=name, series=series, category='Other Accessories', brand='Nimbus9')
+        return self.row(sku, name=name, series=series, category='Other Accessories', brand='Nimbus9',
+                        image_urls=['https://supplier.example/' + sku + '.jpg'])
 
     def matched(self, product):
         return set(product.compatibility_assertions.filter(is_compatible=True, is_excluded=False).values_list('device_reference', flat=True))

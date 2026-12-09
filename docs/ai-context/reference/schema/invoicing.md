@@ -25,6 +25,7 @@ Table: `invoice_invoice`. Source: [backend/apps/invoicing/models.py](../../../..
 | `quickbooks_handoff_request_reference` / `quickbooks_handoff_request_reference` | `UUIDField` | `NULL; blank allowed; length=32; default="<not set>"` | `—` |
 | `quickbooks_payment_status_reference` / `quickbooks_payment_status_reference` | `CharField` | `NOT NULL; blank allowed; length=100; default="<not set>"` | `—` |
 | `auto_payment_submitted` / `auto_payment_submitted` | `BooleanField` | `NOT NULL; default=false` | `—` |
+| `invoice_number` / `invoice_number` | `PositiveIntegerField` | `unique; NULL; blank allowed; default="<not set>"` | `—` |
 | `issued_at` / `issued_at` | `DateTimeField` | `NULL; blank allowed; default="<not set>"` | `—` |
 | `created_at` / `created_at` | `DateTimeField` | `NOT NULL; default="django.utils.timezone.now (callable; not evaluated)"` | `—` |
 | `updated_at` / `updated_at` | `DateTimeField` | `NOT NULL; blank allowed; auto_now; default="<not set>"` | `—` |
@@ -117,6 +118,21 @@ Indexes: `[]`.
 Constraints: `[]`.
 
 Unique together: `[["invoice","idempotency_key"]]`. Ordering: `[]`.
+
+## invoicing.InvoiceNumberSequence
+
+Table: `invoice_number_sequence`. Source: [backend/apps/invoicing/models.py](../../../../backend/apps/invoicing/models.py).
+
+| Field / column | Django type | Constraints / defaults | Relationship |
+|---|---|---|---|
+| `id` / `id` | `PositiveSmallIntegerField` | `PK; unique; NOT NULL; default=1` | `—` |
+| `next_number` / `next_number` | `PositiveIntegerField` | `NOT NULL; default=1000` | `—` |
+
+Indexes: `[]`.
+
+Constraints: `[]`.
+
+Unique together: `[]`. Ordering: `[]`.
 
 ## invoicing.InvoicePeriod
 
@@ -278,3 +294,4 @@ Unique together: `[]`. Ordering: `[]`.
 - [backend/apps/invoicing/migrations/0001_initial.py](../../../../backend/apps/invoicing/migrations/0001_initial.py)
 - [backend/apps/invoicing/migrations/0002_invoiceline_order_trace.py](../../../../backend/apps/invoicing/migrations/0002_invoiceline_order_trace.py)
 - [backend/apps/invoicing/migrations/0003_vendorstatementresponse.py](../../../../backend/apps/invoicing/migrations/0003_vendorstatementresponse.py)
+- [backend/apps/invoicing/migrations/0004_invoice_number.py](../../../../backend/apps/invoicing/migrations/0004_invoice_number.py)

@@ -92,9 +92,9 @@ sequenceDiagram
 
     Note over Buyer, CIXCI: 4. Returns (RMA & Confirmations)
     Buyer->>CIXCI: POST /api/v1/fulfillment/return-requests/
-    Vendor->>CIXCI: Inspects return, records restocking fee & condition
+    Vendor->>CIXCI: Inspects return, records the outcome (received, refunded or rejected)
     Buyer->>CIXCI: GET /api/v1/fulfillment/return-requests/{id}/
-    CIXCI-->>Buyer: Confirmation ID, RAN, Restocking fee, Condition, Refund status
+    CIXCI-->>Buyer: Confirmation ID, RAN, Condition, Refund status, vendor outcome
 ```
 
 ---
@@ -375,7 +375,8 @@ CIXCI handles returns initiated by customers through the buyer's platform. Once 
 - **Order Reference**: Suborder Number (`suborder_reference`), `buyer_order_number`
 - **Product Details**: `sku`, `upc`, `return_quantity`
 - **Reason**: Customer return reason
-- **Restocking Fee**: Fee deducted from refund (`restocking_fee`)
+- **Restocking Fee**: CIXCI does not support restocking fees. `restocking_fee` is always `null` and a value sent for it is refused.
+- **Vendor outcome** (read-only for the buyer): `status`, `return_received_date`, `return_refunded_amount`, `rejected_reason`. The vendor reports these; a buyer request that tries to set them is refused with `400`, and the vendor outcome file (`import-returns`) is refused with `403`.
 - **Item Condition**: Physical condition upon vendor inspection (`unopened`, `like_new`, `used`, `damaged`, `defective`, `other`)
 - **Refund Status**: Current refund stage (`pending`, `processed`, `rejected`, `partial`)
 - **Vendor Return Address**: Structured vendor return address for physical return shipment (on the product record)
@@ -411,7 +412,7 @@ List all return requests and inspect confirmations from vendors. Filter with `st
     "return_quantity": 1,
     "reason": "Customer ordered incorrect size",
     "status": "return_received",
-    "restocking_fee": "5.0000",
+    "restocking_fee": null,
     "item_condition": "like_new",
     "refund_status": "processed",
     "return_received_date": "2026-09-14T10:15:00Z"

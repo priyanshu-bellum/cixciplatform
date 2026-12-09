@@ -4,6 +4,52 @@ Historical implementation changes belong in Git history and existing release gui
 they are not reconstructed as newly verified facts here. Add meaningful entries
 chronologically with task, reason, files/features/contracts, verification and risk.
 
+## 2026-12-09 — TASK-069 — The CIXCI admin's second follow-up answers
+
+- Reason: client decisions (BR-ORD-005, BR-PRC-006 amended; BR-PRC-007, BR-INV-007 new). Contract changes for vendor
+  callers only: order lines (`order_lines`, `/orders/{id}/lines/`, suborder `routing_snapshot`) no longer carry
+  `unit_price_snapshot` or `buyer_wholesale_price` and their `line_total` is Vendor Wholesale x quantity; purchase
+  order reads carry no `total_amount`, `unit_price_snapshot` or `line_total`. The agreement expiry notice is also an
+  email and is not sent while an approved renewal follows. No migration, no dependency.
+  Verification: backend 1,304 passed; frontend tsc clean. New user file docs/CIXCI_Vendor_Evidence_Format_Proposal.docx
+  (proposal for the admin, nothing built from it). Risk: a vendor integration that read the buyer's price from order
+  lines loses it (intended); the email needs the mail service configured on the environment.
+
+## 2026-12-09 — TASK-068 — Products without an image are Drafts by default
+
+- Reason: user instruction (BR-MED-002). Behaviour changes: a new vendor-sync product without a stored image is a Draft;
+  a CIXCI admin may activate without an image (audited); Vendor Audit `audit_status=no_image` now filters on a missing
+  primary image and rows gain `has_image`. New command `draft_products_without_image`. No migration.
+  A Draft held only for its image activates by itself when sync or the hourly retry stores one (second user message).
+  Risk: the hold is read from audit records; removing those records would leave such Drafts waiting for an admin.
+
+## 2026-12-09 — TASK-067 — Key hashing, invoice CSV, monthly run
+
+- Reason: user instruction (BR-INT-008, BR-INV-006). Contract changes: `integration/api-keys/` returns `token` only in
+  the create answer (null afterwards) and a new `token_prefix`; new `invoicing/invoices/{id}/export-csv/` and
+  `invoicing/invoices/generate-month/`. Migration integration 0015 (data migration, drops `token`; not reversible).
+  Verification: backend 1,287 passed; all pending migrations applied on the local PostgreSQL copy; headless Chrome walk
+  as admin, buyer and vendor. Risk: deploy must migrate and switch code together.
+
+## 2026-12-09 — TASK-066 — The CIXCI admin's nine answers
+
+- Reason: client decisions (BR-INV-004, BR-INV-005, BR-FUL-003, BR-ORD-005, BR-PRC-006). Contract changes: invoice and
+  statement amounts are cents; `invoice_number` (null until issued) on invoices and vendor statements; generated documents
+  can carry return adjustments and can be adjustment-only; new `vendor-finance/statements/{id}/adjustments/`; buyer-side
+  `import-returns` is 403 and buyer writes of the vendor return outcome are 400; `restocking_fee` is refused; order lines
+  `line_total` is unit price x quantity with a new `msrp_total`; purchase order totals are unit price x quantity; new
+  `pricing/buyer-agreements/` and `pricing/agreement-notice-recipients/`; a Custom buyer with agreements but none in force
+  is priced at Standard; new daily beat task. Migrations invoicing 0004, pricing 0006 (additive). Files: see
+  SESSION_HANDOFF. Verification: backend 1,283 passed; frontend tsc clean. Risk: not browser-checked, not run on PostgreSQL.
+
+## 2026-12-09 — TASK-065 — GlitchTip error tracking
+
+- Reason: user request for self-hosted error tracking covering test and live in one panel. New dependencies approved by
+  the user: sentry-sdk 2.77.0, @sentry/react 11.24.0. Files: deploy/glitchtip/{docker-compose.yml,.env.example,README.md},
+  nginx/cixci.conf, backend config/{error_reporting.py,settings.py}, requirements.txt, tests/test_error_reporting.py,
+  docker-compose.prod.yml, frontend Dockerfile, package.json, package-lock.json, src/main.tsx, src/lib/errorReporting.ts,
+  test.env.example, live.env.example. No migration. Reporting is off until the DSNs are set on the server.
+
 ## 2026-12-09 — TASK-063 — Finance evidence and the commission rate setting
 
 - Reason: items left open in TASK-062 and BR-PRC-005. Contract changes: the hourly finance sync needs

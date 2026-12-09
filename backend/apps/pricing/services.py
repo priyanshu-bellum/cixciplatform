@@ -51,14 +51,70 @@ def buyer_commission_terms(buyer_company=None):
 
     No company, or a company on Standard, gets the standard rate (client decision
     2026-12-08: a buyer is Standard unless set otherwise). No Buyer Commission is 0.
-    Custom uses the percentage saved on the company.
+    Custom uses the approved agreement in force today. When the buyer's agreements have
+    all ended (expired, terminated) or none has started, ordering continues at the
+    Standard rate (client decision 2026-12-09).
     """
     mode = getattr(buyer_company, "buyer_pricing_mode", "standard") if buyer_company else "standard"
     if mode == "no_commission":
         return "no_commission", Decimal("0.00")
     if mode == "custom":
+        has_records, percentage = _buyer_agreement_state(getattr(buyer_company, "id", None))
+        if percentage is not None:
+            return "custom", percentage
+        if has_records:
+            return "standard", standard_buyer_commission_percentage()
+        # A Custom buyer set up before agreement records existed has none at all: it
+        # keeps the percentage saved on the company, so existing prices do not change
+        # until an agreement is recorded for it.
         return "custom", getattr(buyer_company, "commission_percentage", standard_buyer_commission_percentage())
     return "standard", standard_buyer_commission_percentage()
+
+
+def eastern_today():
+    import pytz
+    return timezone.now().astimezone(pytz.timezone("US/Eastern")).date()
+
+
+# Catalog pages ask for a buyer's terms once per product, so the agreement lookup is
+# remembered per company for a few seconds, like the Standard rate above.
+_agreement_memo = {}
+
+
+def reset_buyer_agreement_cache():
+    _agreement_memo.clear()
+
+
+def buyer_agreement_in_force(buyer_company_id, on_date=None):
+    """The approved agreement whose dates include the day (US Eastern today by default), or None."""
+    from .models import BuyerCommissionAgreement
+    day = on_date or eastern_today()
+    return (BuyerCommissionAgreement.objects
+            .filter(buyer_company_reference=buyer_company_id, status="approved", start_date__lte=day, end_date__gte=day)
+            .order_by("-start_date", "-approved_at").first())
+
+
+def _buyer_agreement_state(buyer_company_id):
+    """(the buyer has agreement records, percentage of the agreement in force or None)."""
+    if buyer_company_id is None:
+        return False, None
+    import time
+    now = time.monotonic()
+    cached = _agreement_memo.get(buyer_company_id)
+    if cached is not None and now < cached[0]:
+        return cached[1], cached[2]
+    from .models import BuyerCommissionAgreement
+    agreement = buyer_agreement_in_force(buyer_company_id)
+    if agreement is not None:
+        state = (True, agreement.commission_percentage)
+    else:
+        # Drafts, pending and rejected records are not agreements the buyer ever had.
+        state = (BuyerCommissionAgreement.objects.filter(
+            buyer_company_reference=buyer_company_id, status__in=("approved", "terminated")).exists(), None)
+    if len(_agreement_memo) > 5000:
+        _agreement_memo.clear()
+    _agreement_memo[buyer_company_id] = (now + _RATE_MEMO_SECONDS, state[0], state[1])
+    return state
 
 
 def buyer_commission_amount(msrp, buyer_company=None):

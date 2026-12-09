@@ -485,6 +485,8 @@ export default function FulfillmentPage() {
             {selectedReturnIds.length ? `Export Selected (${selectedReturnIds.length})` : 'Export Returns (CSV)'}
           </Button>
           {selectedReturnIds.length > 0 && <Button variant="text" onClick={() => setSelectedReturnIds([])}>Clear selection</Button>}
+          {/* The outcome file is the vendor's report: buyers read the outcome, they do not upload it. */}
+          {!isBuyer && (
           <Button
             variant="contained"
             startIcon={<CloudUploadIcon />}
@@ -497,6 +499,7 @@ export default function FulfillmentPage() {
           >
             Import Returns (CSV)
           </Button>
+          )}
         </Box>
       )}
       {(tab === 'handoffs' || tab === 'shippingLogs') && (

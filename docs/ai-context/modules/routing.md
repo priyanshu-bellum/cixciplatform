@@ -53,3 +53,15 @@ calls `fulfillment/vendor_shipment_events.py`; any new shipment-changing path mu
 through sync_order_progress or the buyer is not told.
 Trace fulfillment/invoice and integration retries before modifying order status or
 delivery confirmation. Do not merge legacy orchestration with dispatch by assumption.
+
+TASK-066 (BR-ORD-005): `/routing/orders/{id}/lines/` returns `line_total` = unit price snapshot x quantity and
+`msrp_total` as a reference; `vendor_wholesale_price` is the accepted line's snapshot for accepted orders. The Orders page
+totals each line at the viewer's own wholesale price and shows Order Total and MSRP total rows. Purchase order
+serializers return totals as unit price x quantity; rows stored before 2026-12-09 keep their MSRP-based stored values.
+
+TASK-069 (BR-ORD-005): a vendor caller never receives the buyer's price. `buyer_view.hides_buyer_price` and
+`strip_buyer_price_keys` remove `unit_price_snapshot` and `buyer_wholesale_price` from the order's `order_lines`,
+`/orders/{id}/lines/` and the `routing_snapshot` lines of `/orders/{id}/suborders/`; `line_total` becomes Vendor Wholesale
+x quantity (text, 4 places) or is left out when no vendor price is recorded. Purchase order reads drop `total_amount`,
+and their lines drop `unit_price_snapshot` and `line_total`, for a vendor. Buyers and admins are unchanged.
+Tests: [vendor price](../../../backend/tests/test_vendor_sees_only_vendor_price.py).

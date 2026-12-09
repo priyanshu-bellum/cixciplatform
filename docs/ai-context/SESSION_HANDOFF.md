@@ -2,6 +2,49 @@
 
 Active task: TASK-019 — in_progress.
 
+Commit state (2026-12-09): TASK-065 to TASK-069 were committed together and pushed to main at the user request;
+notes below that say uncommitted for these tasks predate that commit. The Word files in docs/ stay untracked.
+
+TASK-069 (2026-12-09, uncommitted on main): routing/{buyer_view,api}.py, shared_api.py (purchase order reads),
+pricing/agreements.py, frontend settings/BuyerAgreementsPanel.tsx (text); tests test_vendor_sees_only_vendor_price.py
+(new), test_buyer_commission_agreements.py (+4); docs/CIXCI_Vendor_Evidence_Format_Proposal.docx (user file, built by
+a throwaway script from the earlier question document's styles). Gaps are ISSUE-021 to ISSUE-025. Next: the user sends the proposal and
+docs/CIXCI_Admin_Third_Follow_Up_Questions_..._Vendor_Finance.docx (three questions) to the admin;
+build the evidence routes after approval; shipping after 8 (a); partial refunds after the vendor's answer; commit on
+request.
+
+TASK-068 (2026-12-09, uncommitted on main): BR-MED-002. catalog/{api,services,vendor_audit}.py, new command
+catalog/management/commands/draft_products_without_image.py, integration/{catalog_import,catalog_sync}.py; frontend
+catalog/{VendorAuditTab.tsx,vendorAuditData.ts}; tests test_products_without_image_draft.py (new),
+test_vendor_audit_followups.py, test_vendor_audit_api.py. Deploy note: existing Active products without an image stay
+Active until `python manage.py draft_products_without_image --apply` is run on that environment (the user decides).
+A Draft held only for its image activates by itself when sync or the hourly retry stores one (audit-record based, see
+BR-MED-002). Open questions for the owner: buyer visibility of an admin-activated product without an image; activation
+after a hand-attached image; Draft instead of Inactive for file uploads without media.
+
+TASK-067 (2026-12-09, uncommitted on main): integration/{models,authentication,api_activity}.py + migration 0015;
+shared_api.py (key serializer); invoicing/{api,generation}.py; frontend IntegrationPage, InvoicingPage; tests
+test_company_api_key_hash.py, test_admin_followup_answers.py; docs/VENDOR_FINANCE_API_GUIDE.md. Deploy note: integration
+0015 drops the plain key column, so run migrate together with the new backend (old code cannot read keys afterwards).
+Next: commit on request; second question document to the client; TASK-054 decisions.
+
+TASK-066 (2026-12-09, uncommitted on main, together with TASK-065): invoicing/{generation,api,models,vendor_finance}.py,
+numbering.py (new), migration invoicing 0004; fulfillment/api.py; routing/api.py; shared_api.py; pricing/{models,services,
+api}.py, agreements.py and tasks.py (new), migration pricing 0006; config/settings.py (beat entry); frontend OrdersPage,
+ProcurementPage, InvoicingPage, FulfillmentPage, StubPages, settings/BuyerAgreementsPanel.tsx (new); tests
+test_admin_followup_answers.py, test_buyer_commission_agreements.py; docs/BUYER_API_INTEGRATION_GUIDE.md (returns).
+Next: user sends the second question document to the CIXCI admin; commit/push on request; deploy needs migrate
+(invoicing 0004, pricing 0006, plus the earlier pending ones) and a recreated celery-beat for the new daily task;
+then MAP, shipping, partial refunds and vendor evidence after the answers.
+
+TASK-065 (2026-12-09, uncommitted on main, after 3d60890): deploy/glitchtip/ (new),
+nginx/cixci.conf, backend config/error_reporting.py (new), config/settings.py,
+requirements.txt (sentry-sdk), tests/test_error_reporting.py, docker-compose.prod.yml,
+frontend Dockerfile, package.json/package-lock.json (@sentry/react), src/main.tsx,
+src/lib/errorReporting.ts (new), test.env.example, live.env.example. Local image
+cixci-backend:latest was rebuilt with the new requirement. Next: user adds DNS and asks for
+commit/push; server steps in deploy/glitchtip/README.md.
+
 TASK-063 (2026-12-09, pushed to main 2026-12-09): integration/{commerce_models,
 finance_sync,webhook_handlers,webhook_receiver,commerce_api,models}.py + migration 0014;
 pricing/{models,services,api}.py + migration 0005; frontend IntegrationPage.tsx, StubPages.tsx,

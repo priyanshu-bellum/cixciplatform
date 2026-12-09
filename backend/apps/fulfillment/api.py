@@ -279,11 +279,26 @@ class ReturnRequestSerializer(serializers.ModelSerializer):
             ret.pop("vendor_wholesale_price", None)
         return ret
 
+    # What the vendor reports about a return. Buyers read it and never write it
+    # (client decision 2026-12-09).
+    VENDOR_OUTCOME_FIELDS = ("return_received_date", "return_refunded_amount", "rejected_reason")
+    VENDOR_OUTCOME_STATUSES = ("return_received", "return_refunded", "return_rejected")
+
     def validate(self, attrs):
         buyer_side = self._buyer_side()
         if buyer_side:
             # The price comes from the order (perform_create), never from the buyer.
             attrs.pop("vendor_wholesale_price", None)
+            errors = {}
+            for field in self.VENDOR_OUTCOME_FIELDS:
+                if field in attrs and attrs[field] != getattr(self.instance, field, None) and attrs[field] not in (None, ""):
+                    errors[field] = "The vendor reports the outcome of a return; a buyer cannot enter it."
+            if attrs.get("status") in self.VENDOR_OUTCOME_STATUSES and attrs["status"] != getattr(self.instance, "status", None):
+                errors["status"] = "The vendor reports the outcome of a return; a buyer cannot set it."
+            if errors:
+                raise serializers.ValidationError(errors)
+        if attrs.get("restocking_fee"):
+            raise serializers.ValidationError({"restocking_fee": "CIXCI does not support restocking fees."})
         if self.instance is not None:
             if "ran" in attrs and attrs["ran"] != self.instance.ran:
                 raise serializers.ValidationError({"ran": "Return Authorization Number (RAN) is immutable."})
@@ -1318,6 +1333,12 @@ class ReturnRequestViewSet(CheckAccessMixin, viewsets.ModelViewSet):
         Import vendor return outcome CSV file.
         Supports two-step preview and confirm workflow.
         """
+        from apps.routing.buyer_view import hides_vendor_identity
+        if hides_vendor_identity(request.user):
+            # The outcome file is the vendor's report (client decision 2026-12-09).
+            return Response({"detail": "The vendor's return outcome file is uploaded by the vendor or by CIXCI. "
+                                       "Buyers can read the outcome on each return."}, status=403)
+
         file_obj = request.FILES.get("file") or request.data.get("file")
         if not file_obj:
             return Response({

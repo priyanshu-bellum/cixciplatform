@@ -181,10 +181,15 @@ class CompanyAPIKey(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     company_scope_reference = models.UUIDField(db_index=True)
     label = models.CharField(max_length=255)
-    token = models.CharField(max_length=128, unique=True, db_index=True)
+    # Only the SHA-256 of the key is stored (user decision 2026-12-09). The key itself is
+    # shown once, when it is generated; the prefix is what lists and logs display.
+    token_hash = models.CharField(max_length=64, unique=True)
+    token_prefix = models.CharField(max_length=20, blank=True)
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(default=timezone.now)
     last_used_at = models.DateTimeField(null=True, blank=True)
+
+    PREFIX_LENGTH = 14
 
     class Meta:
         db_table = "integration_company_api_key"
@@ -192,8 +197,26 @@ class CompanyAPIKey(models.Model):
         verbose_name_plural = "Company API Keys"
         ordering = ["-created_at"]
 
+    def __init__(self, *args, token=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        # The full key exists only on the instance that was created with it.
+        self.token = token
+        if token:
+            self.token_hash = self.hash_token(token)
+            self.token_prefix = token[:self.PREFIX_LENGTH]
+
+    @staticmethod
+    def hash_token(token):
+        import hashlib
+        return hashlib.sha256(str(token).encode("utf-8")).hexdigest()
+
+    @classmethod
+    def for_token(cls, token):
+        """Keys matching a presented key (a queryset, so callers add their own filters)."""
+        return cls.objects.filter(token_hash=cls.hash_token(token))
+
     def __str__(self):
-        return f"{self.label} ({self.token[:12]}...)"
+        return f"{self.label} ({self.token_prefix}...)"
 
 
 class VendorCatalogConnection(models.Model):

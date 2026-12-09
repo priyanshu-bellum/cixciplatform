@@ -538,7 +538,7 @@ implement signature or session validation instead of DRF policies.
 
 Serializer: `apps.shared_api.CompanyAPIKeySerializer` at [backend/apps/shared_api.py](../../../../backend/apps/shared_api.py).
 
-Serializer fields: `["id","company_scope_reference","company_name","label","token","is_active","created_at","last_used_at"]`. Read-only fields: `["id","token","created_at","last_used_at"]`. Excluded: `[]`. Validation methods: `validate_company_scope_reference`.
+Serializer fields: `["id","company_scope_reference","company_name","label","token","token_prefix","is_active","created_at","last_used_at"]`. Read-only fields: `["id","token","token_prefix","created_at","last_used_at"]`. Excluded: `[]`. Validation methods: `validate_company_scope_reference`.
 
 | Method | Endpoint | Action |
 |---|---|---|

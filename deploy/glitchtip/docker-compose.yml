@@ -1,0 +1,81 @@
+# GlitchTip (self-hosted error tracking) for CIXCI — one instance for the test and
+# live environments. Runs beside the application on the same VM, with its own
+# PostgreSQL and its own data volumes; it shares nothing with the CIXCI database.
+#
+# Based on the official sample: https://glitchtip.com/assets/compose.sample.yml
+# Setup and upgrade steps: deploy/glitchtip/README.md
+#
+#   cp .env.example .env   # then fill in the two secrets
+#   docker compose up -d
+
+name: cixci-glitchtip
+
+x-environment: &default-environment
+  DATABASE_URL: postgres://glitchtip:${GLITCHTIP_DB_PASSWORD:?set GLITCHTIP_DB_PASSWORD in .env}@postgres:5432/glitchtip
+  VALKEY_URL: redis://valkey:6379
+  SECRET_KEY: ${GLITCHTIP_SECRET_KEY:?set GLITCHTIP_SECRET_KEY in .env}
+  GLITCHTIP_DOMAIN: ${GLITCHTIP_DOMAIN:-https://errors.cixci.com}
+  # Host names GlitchTip answers to: the public one (nginx passes it on) and this machine.
+  ALLOWED_HOSTS: ${GLITCHTIP_ALLOWED_HOSTS:-errors.cixci.com,localhost,127.0.0.1}
+  # Behind nginx on another host name, the browser origin must be trusted explicitly.
+  CSRF_TRUSTED_ORIGINS: ${GLITCHTIP_DOMAIN:-https://errors.cixci.com}
+  # No mail server: emails (invitations, alerts, password resets) are written to the
+  # container log instead of being sent. Replace with an SMTP URL to send them.
+  EMAIL_URL: ${GLITCHTIP_EMAIL_URL:-consolemail://}
+  DEFAULT_FROM_EMAIL: ${GLITCHTIP_FROM_EMAIL:-errors@cixci.com}
+  # Closed: GlitchTip still lets the very first account register and create the first
+  # organization; everybody after that is invited from inside GlitchTip.
+  ENABLE_USER_REGISTRATION: ${GLITCHTIP_ENABLE_USER_REGISTRATION:-False}
+  ENABLE_ORGANIZATION_CREATION: ${GLITCHTIP_ENABLE_ORGANIZATION_CREATION:-False}
+  # Events older than this many days are deleted.
+  GLITCHTIP_RETENTION_DAYS: ${GLITCHTIP_RETENTION_DAYS:-90}
+  ENABLE_ADMIN: "False"
+  ENABLE_OPENAPI: "False"
+  GLITCHTIP_ENABLE_MCP: "False"
+  GLITCHTIP_ENABLE_DUCKDB: "False"
+  # Error tracking only; uptime checks and log ingestion are not used.
+  GLITCHTIP_ENABLE_UPTIME: "False"
+  GLITCHTIP_ENABLE_LOGS: "False"
+
+services:
+  postgres:
+    image: postgres:18
+    command: -c max_locks_per_transaction=512
+    environment:
+      POSTGRES_DB: glitchtip
+      POSTGRES_USER: glitchtip
+      POSTGRES_PASSWORD: ${GLITCHTIP_DB_PASSWORD:?set GLITCHTIP_DB_PASSWORD in .env}
+    restart: unless-stopped
+    volumes:
+      - pg-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U glitchtip -d glitchtip"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  valkey:
+    image: valkey/valkey:9
+    restart: unless-stopped
+
+  web:
+    image: glitchtip/glitchtip:6
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_started
+    # Reached only through nginx on this machine (errors.cixci.com), never directly.
+    ports:
+      - "127.0.0.1:${GLITCHTIP_PORT:-8010}:8000"
+    environment:
+      <<: *default-environment
+      # Web server and background worker in one container (small-instance setup).
+      SERVER_ROLE: all_in_one
+    restart: unless-stopped
+    volumes:
+      - uploads:/code/uploads
+
+volumes:
+  pg-data:
+  uploads:
