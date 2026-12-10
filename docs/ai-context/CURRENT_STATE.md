@@ -2,7 +2,7 @@
 
 Active task: TASK-019 — in_progress.
 
-TASK-072 to TASK-076 (2026-12-10, completed, not committed): client videos: pending invitations count, admin Product
+TASK-072 to TASK-076 (2026-12-10, completed, pushed in 99985ee): client videos: pending invitations count, admin Product
 Images, Vendor Audit No Image/No Devices filters, reload after a deploy, color mapping dropdown. No migration.
 TASK-077 (pending): synced products Draft until approved (rule change), data cleanup and admin accounts on the servers.
 
