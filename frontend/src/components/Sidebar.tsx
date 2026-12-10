@@ -121,7 +121,7 @@ export default function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
   const filteredNav = NAV.map(section => {
     const items = section.items.filter(item => {
       if (isCixciAdmin) {
-        return ['/', '/devices', '/catalog', '/orders', '/fulfillment', '/invoicing', '/integration', '/analytics', '/notifications', '/regions', '/media'].includes(item.to)
+        return ['/', '/devices', '/catalog', '/orders', '/fulfillment', '/invoicing', '/integration', '/analytics', '/notifications', '/regions', '/media', '/product-images'].includes(item.to)
       }
       if (isBuyer) {
         return ['/', '/devices', '/catalog', '/orders', '/fulfillment', '/invoicing', '/notifications', '/integration', '/product-images'].includes(item.to)

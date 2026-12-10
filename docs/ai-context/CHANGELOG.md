@@ -4,6 +4,13 @@ Historical implementation changes belong in Git history and existing release gui
 they are not reconstructed as newly verified facts here. Add meaningful entries
 chronologically with task, reason, files/features/contracts, verification and risk.
 
+## 2026-12-10 — TASK-072 to TASK-076 — Client videos
+
+- Pending invitations count only open invitations and resend/revoke refuse accepted ones; admin Product Images for every
+  product; Vendor Audit No Image / No Devices filters list every matching product; one reload after a stale code chunk;
+  color mapping picks CIXCI colors from the active palette.
+- Verification: backend 1,330 passed; new tests (7) and updated audit test; build; headless Chrome on the local copy.
+
 ## 2026-12-10 — TASK-071 — Vendor evidence: invoices, credit memos, comparison, admin resolution
 
 - Reason: the CIXCI admin's reply to the vendor evidence format proposal and the user's instruction to build on best

@@ -1909,7 +1909,15 @@ class BuyerProductImagesViewSet(CheckAccessMixin, viewsets.ViewSet):
         "download_all": "media.buyer_images.download",
     }
 
+    def _is_admin(self, request):
+        user = request.user
+        company = getattr(user, "company", None) or getattr(getattr(user, "entity", None), "company", None)
+        return getattr(user, "is_cixci_admin", False) or getattr(company, "company_type", None) == "cixci_internal"
+
     def _assert_buyer(self, request):
+        """The buyer company, or None for a CIXCI admin, who sees every product's images (TASK-073)."""
+        if self._is_admin(request):
+            return None
         company = getattr(request.user, "company", None)
         if not company:
             entity = getattr(request.user, "entity", None)
@@ -1922,6 +1930,10 @@ class BuyerProductImagesViewSet(CheckAccessMixin, viewsets.ViewSet):
     def _buyer_product_queryset(self, request, company):
         from apps.catalog.models import Product, BuyerProductExportDate
         from django.db.models import Q
+
+        if company is None:
+            # CIXCI admin: every product in the platform, no export needed (TASK-073).
+            return Product.objects.all().order_by("name")
 
         exported_product_ids = BuyerProductExportDate.objects.filter(
             company_scope_reference=company.id,
@@ -1956,9 +1968,23 @@ class BuyerProductImagesViewSet(CheckAccessMixin, viewsets.ViewSet):
             from rest_framework.exceptions import NotFound
             raise NotFound("Product not found in your authorized assortment.")
 
+    def _admin_vendor_filter(self, request, qs):
+        """Admins only: filter by vendor company ID. Buyers never see vendor names (TASK-052)."""
+        vendor_id = request.query_params.get("vendor_company", "").strip()
+        if vendor_id:
+            import uuid as _uuid
+            try:
+                qs = qs.filter(vendor_company_reference=_uuid.UUID(vendor_id))
+            except ValueError:
+                from rest_framework.exceptions import ValidationError
+                raise ValidationError({"vendor_company": "Must be a company ID."})
+        return qs
+
     def list(self, request):
         company = self._assert_buyer(request)
         qs = self._buyer_product_queryset(request, company)
+        if company is None:
+            qs = self._admin_vendor_filter(request, qs)
 
         search = request.query_params.get("search", "").strip()
         if search:
@@ -2011,6 +2037,8 @@ class BuyerProductImagesViewSet(CheckAccessMixin, viewsets.ViewSet):
                 "status": p.status,
                 "primary_image_url": media_short_url(p.primary_image_reference) if p.primary_image_reference else "",
                 "image_count": image_counts.get(p.id, 0),
+                **({"vendor_company_reference": str(p.vendor_company_reference),
+                    "vendor_name": vendor_names.get(p.vendor_company_reference, "")} if company is None else {}),
             })
 
         if page is not None:
@@ -2072,7 +2100,13 @@ class BuyerProductImagesViewSet(CheckAccessMixin, viewsets.ViewSet):
             .values_list("product_category", flat=True)
             if c and c.strip()
         })
-        return Response({"brands": brands, "categories": categories})
+        options = {"brands": brands, "categories": categories}
+        if company is None:
+            from apps.tenant.models import Company
+            vendor_ids = set(qs.values_list("vendor_company_reference", flat=True))
+            options["vendors"] = [{"id": str(c.id), "name": c.name}
+                                  for c in Company.objects.filter(id__in=vendor_ids).order_by("name")]
+        return Response(options)
 
     @action(detail=True, methods=["get"], url_path="download-image/(?P<asset_id>[0-9a-f-]+)")
     def download_image(self, request, pk=None, asset_id=None):
@@ -2119,7 +2153,7 @@ class BuyerProductImagesViewSet(CheckAccessMixin, viewsets.ViewSet):
                         event_code="media.buyer_image.downloaded",
                         description=f"Buyer downloaded image {asset.id} for product {product.id}",
                         asset_id=asset.id,
-                        company_id=company.id,
+                        company_id=getattr(company, "id", None),
                         actor_id=request.user.id,
                     )
                     response = FileResponse(open(full_path, "rb"), content_type=asset.mime_type or "image/png")
@@ -2134,7 +2168,7 @@ class BuyerProductImagesViewSet(CheckAccessMixin, viewsets.ViewSet):
                 event_code="media.buyer_image.downloaded",
                 description=f"Buyer downloaded image {asset.id} for product {product.id}",
                 asset_id=asset.id,
-                company_id=company.id,
+                company_id=getattr(company, "id", None),
                 actor_id=request.user.id,
             )
             from django.http import HttpResponse
@@ -2204,7 +2238,7 @@ class BuyerProductImagesViewSet(CheckAccessMixin, viewsets.ViewSet):
             event_code="media.buyer_images.zip_downloaded",
             description=f"Buyer downloaded all images ({len(assets)}) for product {product.id}",
             asset_id=assets[0].id if assets else None,
-            company_id=company.id,
+            company_id=getattr(company, "id", None),
             actor_id=request.user.id,
         )
         zip_filename = f"{product.sku}_images.zip"

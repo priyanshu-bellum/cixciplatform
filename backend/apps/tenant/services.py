@@ -1164,6 +1164,10 @@ def resend_user_invitation(actor, invitation_id):
     if not res.granted:
         raise ValidationError(f"ACCESS_DENIED: {res.reason}")
 
+    if invitation.status not in (InvitationStatus.PENDING, InvitationStatus.EXPIRED):
+        # An accepted invitation must not turn back into a pending one (TASK-072).
+        raise ValidationError(f"INVITATION_NOT_OPEN: this invitation is {invitation.status}.")
+
     invitation.token = secrets.token_urlsafe(32)
     invitation.expires_at = timezone.now() + timedelta(days=7)
     invitation.status = InvitationStatus.PENDING
@@ -1184,6 +1188,9 @@ def revoke_user_invitation(actor, invitation_id):
     res = check_access(actor, "company_user_management.manage_invitations", company_id=invitation.target_company_id)
     if not res.granted:
         raise ValidationError(f"ACCESS_DENIED: {res.reason}")
+
+    if invitation.status not in (InvitationStatus.PENDING, InvitationStatus.EXPIRED):
+        raise ValidationError(f"INVITATION_NOT_OPEN: this invitation is {invitation.status}.")
 
     invitation.status = InvitationStatus.REVOKED
     invitation.save()

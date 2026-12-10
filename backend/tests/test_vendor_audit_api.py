@@ -148,14 +148,19 @@ class VendorAuditAPITests(TestCase):
         review = self.product('REVIEW');self.source(review)
         no_devices = self.product('NO-DEVICES')
         no_image = self.product('NO-IMAGE')
-        ok = self.product('OK',primary_image_reference=uuid.uuid4())
+        ok = self.product('OK')
+        from tests.assortment import give_ready_image
+        give_ready_image(ok)
         for product in (no_image,ok):
             update_explicit_selections(product,[str(self.device.pk)],self.admin,vendor_import=True)
-        for status,product in [('review',review),('no_devices',no_devices),('ok',ok)]:
+        for status,product in [('review',review),('ok',ok)]:
             response = self.list(audit_status=status,page_size=1)
             self.assertEqual(response.status_code,200,response.data)
             self.assertEqual(response.data['count'],1)
             self.assertEqual(response.data['results'][0]['id'],str(product.pk))
+        # No Devices lists every product without a device, also one under review (TASK-074).
+        response = self.list(audit_status='no_devices')
+        self.assertEqual({row['id'] for row in response.data['results']},{str(review.pk),str(no_devices.pk)})
         # No Image lists every product without an image, whatever its row status (BR-MED-002).
         response = self.list(audit_status='no_image')
         self.assertEqual({row['id'] for row in response.data['results']},{str(row.pk) for row in (review,no_devices,no_image)})

@@ -2,6 +2,10 @@
 
 Active task: TASK-019 — in_progress.
 
+TASK-072 to TASK-076 (2026-12-10, completed, not committed): client videos: pending invitations count, admin Product
+Images, Vendor Audit No Image/No Devices filters, reload after a deploy, color mapping dropdown. No migration.
+TASK-077 (pending): synced products Draft until approved (rule change), data cleanup and admin accounts on the servers.
+
 TASK-071 (2026-12-10, completed, pushed to main 2026-12-10): vendor evidence is built. A vendor sends its own
 invoices and credit memos by API or CSV; each line is compared with its statement line (order reference + SKU,
 exact to the cent); differences are listed and a CIXCI admin resolves them; a statement with an open difference

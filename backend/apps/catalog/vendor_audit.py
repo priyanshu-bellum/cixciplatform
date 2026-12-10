@@ -132,11 +132,16 @@ def audit_products(params):
         connection__vendor_company_id=vendor.pk, review_required=True)
     matches = ProductCompatibilityAssertion.objects.filter(product_id=OuterRef('pk'),
         is_compatible=True, is_excluded=False, device_reference__in=Device.objects.values('pk'))
-    qs = qs.annotate(_audit_review=Exists(reviewed), _audit_has_device=Exists(matches)).annotate(
+    from apps.media.models import MediaAsset
+    # An image counts only when its file is stored and ready: a row whose image is still
+    # processing or missing reads as "no image", so the No Image filter must list it (TASK-074).
+    shown_image = MediaAsset.objects.filter(pk=OuterRef('primary_image_reference'), status='ready')
+    qs = qs.annotate(_audit_review=Exists(reviewed), _audit_has_device=Exists(matches),
+                     _audit_has_image=Exists(shown_image)).annotate(
         _audit_status=Case(
             When(_audit_review=True, then=Value('review')),
             When(compatibility_mode='direct_device', _audit_has_device=False, then=Value('no_devices')),
-            When(primary_image_reference__isnull=True, then=Value('no_image')),
+            When(_audit_has_image=False, then=Value('no_image')),
             default=Value('ok'), output_field=CharField()))
     if query.get('audit_status'):
         if query['audit_status'] == 'new':
@@ -146,7 +151,10 @@ def audit_products(params):
         elif query['audit_status'] == 'no_image':
             # Every product without an image, whatever its row status, so a Draft
             # held for its image is listed under both filters (BR-MED-002).
-            qs = qs.filter(primary_image_reference__isnull=True)
+            qs = qs.filter(_audit_has_image=False)
+        elif query['audit_status'] == 'no_devices':
+            # Same for devices: a product under review is still listed when it has no device (TASK-074).
+            qs = qs.filter(compatibility_mode='direct_device', _audit_has_device=False)
         else:
             qs = qs.filter(_audit_status=query['audit_status'])
     ordering = query.get('ordering', '-updated_at')

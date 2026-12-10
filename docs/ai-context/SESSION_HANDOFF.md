@@ -2,6 +2,11 @@
 
 Active task: TASK-019 — in_progress.
 
+TASK-072..076 (2026-12-10, uncommitted on main): tenant/services.py, CompanyUsersPage.tsx; shared_api.py,
+BuyerProductImagesPage.tsx, Sidebar.tsx; catalog/{vendor_audit,api}.py; main.tsx; VendorCatalogConsole.tsx; tests
+test_invitation_status_guards, test_admin_product_images, test_vendor_audit_filter_gaps (+ test_vendor_audit_api updated).
+Next: user review, commit/push on request; TASK-077 decisions.
+
 TASK-071 (2026-12-10, pushed to main 2026-12-10): invoicing/{models,evidence,tasks,vendor_evidence_api,
 vendor_finance,api}.py + migration 0005; integration/models.py + migration 0016; shared_api.py (key serializer);
 frontend pages/invoicing/VendorEvidencePanel.tsx (new), InvoicingPage.tsx, IntegrationPage.tsx; tests

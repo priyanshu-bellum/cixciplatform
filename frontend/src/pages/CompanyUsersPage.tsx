@@ -138,15 +138,13 @@ export default function CompanyUsersPage() {
   const fetchData = async () => {
     setLoading(true)
     try {
-      if (activeTab === 'members') {
-        const res = await api.get('/tenant/memberships/')
-        const data = res.data
-        setMemberships(data.results || data)
-      } else {
-        const res = await api.get('/tenant/invitations/')
-        const data = res.data
-        setInvitations(data.results || data)
-      }
+      // Both lists load together so each tab's count is right before it is opened (TASK-072).
+      const [membersRes, invitationsRes] = await Promise.all([
+        api.get('/tenant/memberships/'),
+        api.get('/tenant/invitations/'),
+      ])
+      setMemberships(membersRes.data.results || membersRes.data)
+      setInvitations(invitationsRes.data.results || invitationsRes.data)
     } catch (err: any) {
       console.error(err)
       showSnackbar('Failed to load user management records', 'error')
@@ -330,7 +328,11 @@ export default function CompanyUsersPage() {
     m.company_name?.toLowerCase().includes(searchTerm.toLowerCase())
   )
 
-  const filteredInvitations = invitations.filter(i =>
+  // Accepted and revoked invitations are history, not pending (TASK-072).
+  const invitationExpired = (i: Invitation) => i.status === 'expired' ||
+    (i.status === 'pending' && !!i.expires_at && new Date(i.expires_at) < new Date())
+  const openInvitations = invitations.filter(i => i.status === 'pending' || i.status === 'expired')
+  const filteredInvitations = openInvitations.filter(i =>
     i.email?.toLowerCase().includes(searchTerm.toLowerCase()) ||
     i.first_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
     i.last_name?.toLowerCase().includes(searchTerm.toLowerCase())
@@ -377,7 +379,7 @@ export default function CompanyUsersPage() {
           }}
         >
           <Tab label={`Active Members (${memberships.length})`} value="members" />
-          <Tab label={`Pending Invitations (${invitations.length})`} value="invitations" />
+          <Tab label={`Pending Invitations (${openInvitations.length})`} value="invitations" />
         </Tabs>
 
         <SearchBar
@@ -627,7 +629,7 @@ export default function CompanyUsersPage() {
                       </TableCell>
 
                       <TableCell>
-                        <StatusChip status={inv.status} />
+                        <StatusChip status={invitationExpired(inv) ? 'expired' : inv.status} />
                       </TableCell>
 
                       <TableCell>

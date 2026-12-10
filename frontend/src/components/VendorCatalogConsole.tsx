@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Alert, Box, Button, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, MenuItem, Paper, Tab, Tabs, TextField, Tooltip, Typography } from '@mui/material'
+import { Alert, Autocomplete, Box, Button, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, MenuItem, Paper, Tab, Tabs, TextField, Tooltip, Typography } from '@mui/material'
 import api from '../lib/apiClient'
 import { apiError } from '../hooks/useCompatibilityOptions'
 import WatchSizeMappings from './WatchSizeMappings'
@@ -69,7 +69,8 @@ export default function VendorCatalogConsole({ company, initialTab = 'config', i
   const [relationship, setRelationship] = useState('owned')
   const [inspected, setInspected] = useState<any>(null)
   const [colorVendor, setColorVendor] = useState('')
-  const [colorSystem, setColorSystem] = useState('')
+  // CIXCI colors picked from the active System Color palette, first = primary (TASK-076).
+  const [colorSystem, setColorSystem] = useState<string[]>([])
   const [editingColor, setEditingColor] = useState<any>(null)
   const metadata = useQuery({ queryKey: ['vendor-catalog-template', template], enabled,
     queryFn: async () => (await api.get(`${base}template/`, { params: { provider: template } })).data })
@@ -90,6 +91,17 @@ export default function VendorCatalogConsole({ company, initialTab = 'config', i
     queryFn: async () => list((await api.get('/integration/vendor-brand-relationships/', { params: { vendor_company: company.id, paginate: 'false' } })).data) })
   const colorMappings = useQuery({ queryKey: ['vendor-color-mappings', company.id], enabled: tab === 'colors',
     queryFn: async () => list((await api.get('/catalog/vendor-color-mappings/', { params: { vendor_company_reference: company.id } })).data) })
+  const palette = useQuery({ queryKey: ['dropdown-configs', 'system_color'], enabled: tab === 'colors',
+    queryFn: () => api.get('/catalog/dropdown-configs/', { params: { field_name: 'system_color', paginate: 'false' } })
+      .then(r => ((r.data.results || r.data) as { field_name: string; status: string; value: string }[])
+        .filter(item => item.field_name === 'system_color' && item.status === 'active').map(item => item.value)) })
+  const activeColors = palette.data || []
+  const suggestColors = (vendorColor: string) => {
+    const guess = _suggestSystem(vendorColor)
+    return activeColors.includes(guess) ? [guess] : []
+  }
+  const mappedColors = (row: { system_colors?: unknown; system_color?: string }) =>
+    Array.isArray(row.system_colors) && row.system_colors.length ? (row.system_colors as string[]) : (row.system_color ? [row.system_color] : [])
   const unresolvedColors = useQuery({ queryKey: ['vendor-unresolved-colors', company.id], enabled: tab === 'colors',
     queryFn: async () => (await api.get('/catalog/vendor-color-mappings/unresolved/', { params: { vendor_company_reference: company.id } })).data })
   useEffect(() => {
@@ -228,21 +240,30 @@ export default function VendorCatalogConsole({ company, initialTab = 'config', i
               {unresolvedColors.data.unresolved.map((row: any) =>
                 <Tooltip key={row.vendor_color} title={`${row.product_count} product(s) — click to map`}>
                   <Chip label={`${row.vendor_color} (${row.product_count})`} size="small" color="warning" variant="outlined"
-                    onClick={() => { setColorVendor(row.vendor_color); setColorSystem(_suggestSystem(row.vendor_color)); setEditingColor(null) }}/>
+                    onClick={() => { setColorVendor(row.vendor_color); setColorSystem(suggestColors(row.vendor_color)); setEditingColor(null) }}/>
                 </Tooltip>
               )}
             </Box>
           </Box>}
           <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>{editingColor ? 'Edit mapping' : 'Add new mapping'}</Typography>
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr auto' }, gap: 1.5, alignItems: 'start' }}>
-            <TextField label="Vendor color" value={colorVendor} onChange={e => setColorVendor(e.target.value)} size="small"
-              disabled={!!editingColor} helperText={editingColor ? 'Editing existing mapping' : 'Color name from vendor feed'}/>
-            <TextField label="System colors" value={colorSystem} onChange={e => setColorSystem(e.target.value)} size="small"
-              helperText="Canonical CIXCI colors, comma-separated when one vendor color has several (e.g. Gunmetal → Gray, Black). The first is primary."/>
+            <Autocomplete freeSolo size="small" disabled={!!editingColor} value={colorVendor}
+              options={(unresolvedColors.data?.unresolved || []).map((row: { vendor_color: string }) => row.vendor_color)}
+              onInputChange={(_e, value) => setColorVendor(value)}
+              onChange={(_e, value) => { const next = value || ''; setColorVendor(next); if (next && !colorSystem.length) setColorSystem(suggestColors(next)) }}
+              renderInput={params => <TextField {...params} label="Vendor color"
+                helperText={editingColor ? 'Editing existing mapping' : 'Pick an unmapped color from the vendor feed or type one'} />}/>
+            <TextField select label="CIXCI colors" size="small" value={colorSystem}
+              helperText="Choose one or more active CIXCI colors (e.g. Gunmetal → Gray, Black). The first chosen is primary."
+              slotProps={{ select: { multiple: true, renderValue: selected => (selected as string[]).join(', ') || 'Select colors' } }}
+              onChange={event => { const value = event.target.value as unknown; setColorSystem(typeof value === 'string' ? value.split(',') : value as string[]) }}>
+              {colorSystem.filter(value => !activeColors.includes(value)).map(value => <MenuItem key={value} value={value} disabled>{value} (not active)</MenuItem>)}
+              {activeColors.map(value => <MenuItem key={value} value={value}><Checkbox size="small" checked={colorSystem.includes(value)} sx={{ p: .25, mr: 1 }} />{value}</MenuItem>)}
+            </TextField>
             <Box sx={{ display: 'flex', gap: 1, pt: 0.5 }}>
-              <Button variant="contained" size="small" disabled={busy || !colorVendor.trim() || !colorSystem.trim()}
+              <Button variant="contained" size="small" disabled={busy || !colorVendor.trim() || !colorSystem.length || colorSystem.some(value => !activeColors.includes(value))}
                 onClick={() => perform(async () => {
-                  const systemColors = colorSystem.split(',').map(value => value.trim()).filter(Boolean)
+                  const systemColors = colorSystem
                   if (editingColor) {
                     await api.patch(`/catalog/vendor-color-mappings/${editingColor.id}/`, { system_colors: systemColors, status: 'active' })
                   } else {
@@ -251,11 +272,11 @@ export default function VendorCatalogConsole({ company, initialTab = 'config', i
                       system_colors: systemColors, status: 'active',
                     })
                   }
-                  setColorVendor(''); setColorSystem(''); setEditingColor(null)
+                  setColorVendor(''); setColorSystem([]); setEditingColor(null)
                   await colorMappings.refetch(); await unresolvedColors.refetch()
                 }, editingColor ? 'Color mapping updated. Products reprocessed.' : 'Color mapping created. Products reprocessed.')}
               >{editingColor ? 'Update' : 'Save'}</Button>
-              {editingColor && <Button size="small" onClick={() => { setEditingColor(null); setColorVendor(''); setColorSystem('') }}>Cancel</Button>}
+              {editingColor && <Button size="small" onClick={() => { setEditingColor(null); setColorVendor(''); setColorSystem([]) }}>Cancel</Button>}
             </Box>
           </Box>
           {(colorMappings.data || []).length > 0 && <>
@@ -264,12 +285,12 @@ export default function VendorCatalogConsole({ company, initialTab = 'config', i
               {(colorMappings.data || []).map((row: any) =>
                 <Box key={row.id} sx={{ display: 'flex', alignItems: 'center', gap: 1.5, p: 1, border: 1, borderColor: 'divider', borderRadius: 1 }}>
                   <Typography sx={{ flex: 1, fontWeight: 500 }}>
-                    {row.vendor_color} <Typography component="span" color="text.secondary">→</Typography> {(row.system_colors?.length ? row.system_colors : [row.system_color]).join(', ')}
+                    {row.vendor_color} <Typography component="span" color="text.secondary">→</Typography> {mappedColors(row).join(', ')}
                   </Typography>
                   <Chip label={row.status} size="small" color={row.status === 'active' ? 'success' : 'default'} variant="outlined"/>
                   <Typography variant="caption" color="text.secondary">{row.affected_product_count} products</Typography>
                   <Button size="small" disabled={busy} onClick={() => {
-                    setEditingColor(row); setColorVendor(row.vendor_color); setColorSystem((row.system_colors?.length ? row.system_colors : [row.system_color]).join(', '))
+                    setEditingColor(row); setColorVendor(row.vendor_color); setColorSystem(mappedColors(row))
                   }}>Edit</Button>
                   <Button size="small" color="error" disabled={busy} onClick={() => perform(async () => {
                     await api.delete(`/catalog/vendor-color-mappings/${row.id}/`)

@@ -33,6 +33,7 @@ import StarIcon from '@mui/icons-material/Star'
 import JSZip from 'jszip'
 import api from '../lib/apiClient'
 import { getImageUrl } from '../lib/formatters'
+import { useAuthStore } from '../stores/authStore'
 import { Pagination } from '../components/Pagination'
 
 const PAGE_SIZE = 25
@@ -43,7 +44,7 @@ interface ProductRow {
   sku: string
   upc: string
   brand: string
-  vendor_name: string
+  vendor_name?: string  // CIXCI admins only; buyers never see vendor names (TASK-052)
   product_category: string
   selling_status: string
   status: string
@@ -65,6 +66,10 @@ interface ImageItem {
 }
 
 export default function BuyerProductImagesPage() {
+  // A CIXCI admin sees every product's images without exporting them (TASK-073).
+  const { user } = useAuthStore()
+  const isAdmin = !!user?.is_cixci_admin || user?.company_type === 'cixci_internal'
+  const [filterVendor, setFilterVendor] = useState('')
   const [search, setSearch] = useState('')
   const [debouncedSearch, setDebouncedSearch] = useState('')
   const [page, setPage] = useState(1)
@@ -79,15 +84,16 @@ export default function BuyerProductImagesPage() {
     return () => clearTimeout(t)
   }, [search])
 
-  useEffect(() => { setPage(1) }, [debouncedSearch, filterBrand, filterCategory])
+  useEffect(() => { setPage(1) }, [debouncedSearch, filterBrand, filterCategory, filterVendor])
 
   const params = useMemo(() => ({
     search: debouncedSearch || undefined,
     brand: filterBrand || undefined,
     product_category: filterCategory || undefined,
+    vendor_company: filterVendor || undefined,
     page,
     page_size: PAGE_SIZE,
-  }), [debouncedSearch, filterBrand, filterCategory, page])
+  }), [debouncedSearch, filterBrand, filterCategory, filterVendor, page])
 
   const { data: filterOptionsData } = useQuery({
     queryKey: ['buyer-product-images-filter-options'],
@@ -95,6 +101,7 @@ export default function BuyerProductImagesPage() {
   })
   const brandOptions: string[] = filterOptionsData?.brands ?? []
   const categoryOptions: string[] = filterOptionsData?.categories ?? []
+  const vendorOptions: { id: string; name: string }[] = filterOptionsData?.vendors ?? []
 
   const { data, isLoading } = useQuery({
     queryKey: ['buyer-product-images', params],
@@ -231,6 +238,15 @@ export default function BuyerProductImagesPage() {
             {categoryOptions.map(c => <MenuItem key={c} value={c}>{c}</MenuItem>)}
           </Select>
         </FormControl>
+        {isAdmin && (
+          <FormControl size="small" sx={{ minWidth: 160 }}>
+            <InputLabel>Vendor</InputLabel>
+            <Select value={filterVendor} label="Vendor" onChange={e => setFilterVendor(e.target.value)}>
+              <MenuItem value="">All</MenuItem>
+              {vendorOptions.map(v => <MenuItem key={v.id} value={v.id}>{v.name}</MenuItem>)}
+            </Select>
+          </FormControl>
+        )}
       </Box>
 
       {/* Table */}
@@ -242,6 +258,7 @@ export default function BuyerProductImagesPage() {
               <TableCell>Product</TableCell>
               <TableCell>SKU</TableCell>
               <TableCell>Brand</TableCell>
+              {isAdmin && <TableCell>Vendor</TableCell>}
               <TableCell>Category</TableCell>
               <TableCell align="center">Images</TableCell>
               <TableCell align="center">Actions</TableCell>
@@ -255,6 +272,7 @@ export default function BuyerProductImagesPage() {
                   <TableCell><Skeleton width="70%" /></TableCell>
                   <TableCell><Skeleton width="60%" /></TableCell>
                   <TableCell><Skeleton width="50%" /></TableCell>
+                  {isAdmin && <TableCell><Skeleton width="50%" /></TableCell>}
                   <TableCell><Skeleton width="50%" /></TableCell>
                   <TableCell align="center"><Skeleton width={30} sx={{ mx: 'auto' }} /></TableCell>
                   <TableCell />
@@ -262,7 +280,7 @@ export default function BuyerProductImagesPage() {
               ))
             ) : products.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={7} sx={{ textAlign: 'center', py: 6 }}>
+                <TableCell colSpan={isAdmin ? 8 : 7} sx={{ textAlign: 'center', py: 6 }}>
                   <ImageIcon sx={{ fontSize: 48, color: 'text.disabled', mb: 1 }} />
                   <Typography color="text.secondary">
                     {debouncedSearch ? 'No products match your search.' : 'No products available.'}
@@ -295,6 +313,7 @@ export default function BuyerProductImagesPage() {
                     <Typography variant="caption" sx={{ fontFamily: 'monospace' }}>{p.sku}</Typography>
                   </TableCell>
                   <TableCell>{p.brand}</TableCell>
+                  {isAdmin && <TableCell>{p.vendor_name || '—'}</TableCell>}
                   <TableCell>{p.product_category || '—'}</TableCell>
                   <TableCell align="center">
                     <Chip label={p.image_count} size="small" variant="outlined" />

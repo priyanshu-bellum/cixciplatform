@@ -476,7 +476,9 @@ class VendorAuditProductSerializer(ProductListSerializer):
         return obj._audit_status
 
     def get_has_image(self, obj):
-        return obj.primary_image_reference is not None
+        # Same test as the No Image filter: a stored, ready image (TASK-074).
+        shown = getattr(obj, '_audit_has_image', None)
+        return obj.primary_image_reference is not None if shown is None else bool(shown)
 
     def get_review_errors(self, obj):
         return self._source(obj).get('review_errors',[])
@@ -1792,8 +1794,8 @@ class ProductViewSet(CheckAccessMixin, viewsets.ModelViewSet):
         vendor, products = audit_products({'vendor':request.query_params.get('vendor')})
         new_cutoff = tz.now() - timedelta(days=NEW_PRODUCT_DAYS)
         stats = products.aggregate(total=Count('id'),active=Count('id',filter=Q(status='active')),
-            with_image=Count('id',filter=Q(primary_image_reference__isnull=False)),
-            no_image=Count('id',filter=Q(primary_image_reference__isnull=True)),
+            with_image=Count('id',filter=Q(_audit_has_image=True)),
+            no_image=Count('id',filter=Q(_audit_has_image=False)),
             mapped=Count('id',filter=Q(compatibility_mode='direct_device',_audit_has_device=True)),
             unmapped=Count('id',filter=Q(compatibility_mode='direct_device',_audit_has_device=False)),
             review_products=Count('id',filter=Q(_audit_review=True)),

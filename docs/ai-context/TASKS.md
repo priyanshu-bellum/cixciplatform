@@ -1,8 +1,71 @@
 # Persistent tasks
 
 Latest completion: TASK-053 (admin MSRP filter back); TASK-052 (buyers never see vendor names); TASK-051 (per-vendor shipping updates to the buyer); TASK-050 (Orders page search and filters per role); TASK-049 (multi-vendor Shipping Information card); TASK-048 (ZIP/state check at intake; buyer API schema); TASK-047 (buyers see vendor refusals, correct address and resend); TASK-046 (activity tabs scroll; unsent orders logged); TASK-045 (vendor that is its own brand: filter and registry); TASK-044 (client videos: price format, MSRP filter, returns, handoffs); TASK-043 (Vendor Activity log and order trace); TASK-042 (keep supplier error message and request id); TASK-041 (commerce config editor, generic webhook registration); TASK-040 (Balaji commerce profile per Balaji API doc); TASK-039 (commerce profile connection list and webhook URL); TASK-038 (client video: search, counts, device categories, dropdown order, template export); TASK-037 (vendor side of API orders, no placeholder addresses); TASK-036 (API orders: lines, vendor CSV, export); TASK-035 (maintenance mode); TASK-034 (API Activity: admin page of API-key requests); TASK-033 (category rule changes refresh Vendor Audit); TASK-032 (Universal type chips show names, not IDs); TASK-031 (watch bands: series mapping, watch size mapping); TASK-030 (client video fixes: colors, labels, eligible types, supported categories); TASK-029 (Balaji products held by required answers; Vendor Audit/Missing Devices client follow-ups); TASK-028 (BeQuick plan); TASK-027 (Telco key removal).
-Latest: TASK-071 (vendor evidence: invoices and credit memos by API or CSV, comparison with the statement, admin resolution, finance permissions per API key); TASK-070 (MAP enforced only while the vendor switch is on; no Buyer Wholesale in vendor upload errors); TASK-069 (admin's ten second follow-up answers: vendors no longer receive Buyer Wholesale, expiry notice by email and none after an approved renewal, vendor evidence format proposal written); TASK-068 (products without an image start as Draft; admin may activate; Vendor Audit lists them under Draft and No Image); TASK-067 (API key hashing, invoice CSV export, monthly run, vendor finance guide draft, local browser check of all three roles); TASK-066 (admin's nine answers: invoice cents and numbers, return adjustments, buyer return limits, order totals, buyer commission agreements; second question document written); TASK-065 (GlitchTip error tracking: files and app integration built, not deployed); TASK-063 (finance sync switch, stated currency, finance record history, webhook retry, admin-set commission rate); TASK-062 (finance hardening: price audit, null prices, approvals, vendor+SKU, PO facts, issued-only visibility, finance sync); TASK-061 (vendor finance statements API); TASK-060 (invoices and vendor statements from delivered orders); TASK-059 (one price calculation, catalog price by buyer mode); TASK-058 (client reply recorded; invoice lines at Buyer Wholesale; six follow-up questions open); TASK-057 (every vendor image kept; hourly top-up; migration media 0003). Open follow-up: TASK-064 (answers arrived 2026-12-09; what still waits is in TASK-066 "Still open"); TASK-058 (nine follow-up questions with the CIXCI admin; TASK-056 to TASK-063 pushed to main 2026-12-09); TASK-055 (pricing/invoicing/vendor finance comparison with the client documents: gaps listed, nothing built); TASK-054 (pending user decisions: vendor name in brand/export/shipping fees, SKU/quantity rules, phone); ISSUE-018 (revoke the exposed Telco key on every environment); TASK-014 (provider mappings/images and remote test diagnostics).
+Latest: TASK-076 (color mapping dropdown); TASK-075 (reload after a deploy); TASK-074 (Vendor Audit image/device filters); TASK-073 (admin Product Images); TASK-072 (pending invitations); TASK-071 (vendor evidence: invoices and credit memos by API or CSV, comparison with the statement, admin resolution, finance permissions per API key); TASK-070 (MAP enforced only while the vendor switch is on; no Buyer Wholesale in vendor upload errors); TASK-069 (admin's ten second follow-up answers: vendors no longer receive Buyer Wholesale, expiry notice by email and none after an approved renewal, vendor evidence format proposal written); TASK-068 (products without an image start as Draft; admin may activate; Vendor Audit lists them under Draft and No Image); TASK-067 (API key hashing, invoice CSV export, monthly run, vendor finance guide draft, local browser check of all three roles); TASK-066 (admin's nine answers: invoice cents and numbers, return adjustments, buyer return limits, order totals, buyer commission agreements; second question document written); TASK-065 (GlitchTip error tracking: files and app integration built, not deployed); TASK-063 (finance sync switch, stated currency, finance record history, webhook retry, admin-set commission rate); TASK-062 (finance hardening: price audit, null prices, approvals, vendor+SKU, PO facts, issued-only visibility, finance sync); TASK-061 (vendor finance statements API); TASK-060 (invoices and vendor statements from delivered orders); TASK-059 (one price calculation, catalog price by buyer mode); TASK-058 (client reply recorded; invoice lines at Buyer Wholesale; six follow-up questions open); TASK-057 (every vendor image kept; hourly top-up; migration media 0003). Open follow-up: TASK-077 (client videos 2026-12-10: synced products Draft until approved, data cleanup, admin accounts); TASK-064 (answers arrived 2026-12-09; what still waits is in TASK-066 "Still open"); TASK-058 (nine follow-up questions with the CIXCI admin; TASK-056 to TASK-063 pushed to main 2026-12-09); TASK-055 (pricing/invoicing/vendor finance comparison with the client documents: gaps listed, nothing built); TASK-054 (pending user decisions: vendor name in brand/export/shipping fees, SKU/quantity rules, phone); ISSUE-018 (revoke the exposed Telco key on every environment); TASK-014 (provider mappings/images and remote test diagnostics).
 TASK-002–008 record earlier discoveries. IDs are permanent.
+
+## TASK-077 — Client videos 2026-12-10: items waiting for a user decision or a server action
+
+- Status: pending
+- Date: 2026-12-10. Do not implement until the user decides.
+- H (rule change): synced products that are "Review required" are Active and listed in admin All Products. Code and rules
+  do this on purpose: a new synced row is Active unless a holding code exists (catalog_import.py NON_HOLDING_CODES), BR-CAT-005
+  imports held rows Active, BR-MED-002 auto-activates a Draft once its image is stored. The client wants every new synced
+  product Draft until an admin approves it, and All Products to hide unapproved ones. Needs a new/changed BR-CAT/BR-MED rule.
+  Related: every new synced row gets MEDIA_REVIEW_REQUIRED before images are tried (catalog_import.py) and the note stays on
+  Active products until the next sync. Existing Active products without an image change only with
+  `manage.py draft_products_without_image --apply` (never run on test/live).
+- B (data, server): remove vendors Apple, New Vendor, vendor and brand CCK from test/live lists (deferred since TASK-044).
+- D (data, server): remove the users the client pointed at; create named CIXCI admin accounts for the client and the user
+  instead of the shared admin login. Needs the user list and e-mail addresses.
+- C (Vendor Catalog API crash on test): not reproduced on the local copy (every vendor and tab opens; the local copy has no
+  Balaji). TASK-075 reloads once on a stale code chunk after a deploy; if the crash continues, read the browser console
+  ("ErrorBoundary caught:") or GlitchTip once it is set up.
+
+## TASK-076 — Color mapping picks CIXCI colors from a dropdown
+
+- Status: completed
+- Date: 2026-12-10. Client video: color mapping should be a dropdown of CIXCI colors mapped to the vendor (Balaji) color.
+- Vendor Integrations > Color Mappings: "CIXCI colors" is a multi-select of the active System Color palette (first = primary,
+  inactive values shown disabled), the vendor color is a combobox of the feed's unmapped colors (free text allowed). Same
+  pattern as Vendor Audit's color section. Save is blocked for colors outside the active palette. Rows with a non-list
+  `system_colors` no longer break the list.
+- Checks: tsc clean; eslint = HEAD; headless Chrome on the local copy lists the palette.
+
+## TASK-075 — Screen error after a deploy (stale code chunk)
+
+- Status: completed
+- Date: 2026-12-10. Client video: Vendor Catalog API screen showed "ran into a problem". Pages are loaded as code chunks;
+  a page opened before a deploy asks for chunk files that no longer exist. main.tsx reloads once on `vite:preloadError`
+  (at most once a minute). Not proven to be the client's cause (see TASK-077 C).
+
+## TASK-074 — Vendor Audit No Image / No Devices filters missed products
+
+- Status: completed
+- Date: 2026-12-10. Client video: rows said "no image" (image still processing) or "no devices", the filters said "No
+  products match".
+- vendor_audit.py: an image counts only when its MediaAsset is `ready` (`_audit_has_image`), used by the row status, the No
+  Image filter, the stats tiles and `has_image`. The No Devices filter lists every direct-device product without a device,
+  also one under review (same approach as No Image in TASK-068). Row status precedence (BR-CAT-002) unchanged.
+- Tests: test_vendor_audit_filter_gaps.py (2), test_vendor_audit_api.py audit_status test updated to the new rule.
+
+## TASK-073 — Admin Product Images page
+
+- Status: completed
+- Date: 2026-12-10. Client video: admin should have the buyer Product Images page for every product, without exports.
+- /media/buyer-product-images/ (shared_api.py): a CIXCI admin gets every product (any status) with `vendor_name`, a
+  `vendor_company` filter and vendor filter options; buyers unchanged (exported products only, no vendor names). Page shows a
+  Vendor column and filter for admins; sidebar lists Product Images for admins. Vendors still 403.
+- Tests: test_admin_product_images.py (2); buyer images and TASK-052 tests pass. Headless Chrome: admin sees 25 rows.
+
+## TASK-072 — "Pending invitations" counted accepted invitations
+
+- Status: completed
+- Date: 2026-12-10. Client video: Pending invitations showed 0, then 4 after opening, though all 4 were accepted.
+- Users page loads members and invitations together; the tab counts and lists only pending/expired invitations (expired
+  shown as expired). resend/revoke refuse an accepted or revoked invitation (INVITATION_NOT_OPEN), so Resend can no longer
+  turn an accepted invitation back into a pending one.
+- Tests: test_invitation_status_guards.py (3). Headless Chrome: "Pending Invitations (0)" before opening the tab.
 
 ## TASK-071 — Vendor evidence: invoices, credit memos, comparison and admin resolution
 
