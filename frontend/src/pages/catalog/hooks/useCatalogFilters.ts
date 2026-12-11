@@ -9,10 +9,11 @@ const paramKeys = (prefix: Prefix) => ({
   category: prefix === 'all' ? 'all_category' : 'compatibility_category',
   brand: prefix === 'all' ? 'all_brand' : 'compatibility_brand',
   color: prefix === 'all' ? 'all_color' : 'compatibility_color',
-  msrp: 'all_msrp',
+  msrp: `${prefix}_msrp`,
   vendor: 'all_vendor',
-  mapPrice: 'all_map_price',
+  mapPrice: `${prefix}_map_price`,
   wholesalePrice: 'all_wholesale_price',
+  wholesaleRange: `${prefix}_wholesale_range`,
 })
 
 export function useCatalogFilters(prefix: Prefix) {
@@ -31,6 +32,7 @@ export function useCatalogFilters(prefix: Prefix) {
   const [filterVendor, setFilterVendorState] = useState(readStr(keys.vendor))
   const [filterMapPrice, setFilterMapPriceState] = useState(readStr(keys.mapPrice))
   const [filterWholesalePrice, setFilterWholesalePriceState] = useState(readStr(keys.wholesalePrice))
+  const [filterWholesaleRanges, setFilterWholesaleRangesState] = useState<string[]>(readList(keys.wholesaleRange))
   const [filterStatus, setFilterStatus] = useState('')
   const [filterSellingStatus, setFilterSellingStatus] = useState('')
   const [sort, setSort] = useState('')
@@ -55,6 +57,7 @@ export function useCatalogFilters(prefix: Prefix) {
   const setFilterVendor = useCallback((v: string) => { setFilterVendorState(v); syncParam(keys.vendor, v) }, [syncParam, keys.vendor])
   const setFilterMapPrice = useCallback((v: string) => { setFilterMapPriceState(v); syncParam(keys.mapPrice, v) }, [syncParam, keys.mapPrice])
   const setFilterWholesalePrice = useCallback((v: string) => { setFilterWholesalePriceState(v); syncParam(keys.wholesalePrice, v) }, [syncParam, keys.wholesalePrice])
+  const setFilterWholesaleRanges = useCallback((v: string[]) => { setFilterWholesaleRangesState(v); syncParam(keys.wholesaleRange, v) }, [syncParam, keys.wholesaleRange])
 
   const clearAll = useCallback(() => {
     setSearchState('')
@@ -66,6 +69,7 @@ export function useCatalogFilters(prefix: Prefix) {
     setFilterVendorState('')
     setFilterMapPriceState('')
     setFilterWholesalePriceState('')
+    setFilterWholesaleRangesState([])
     setFilterStatus('')
     setFilterSellingStatus('')
     setSort('')
@@ -77,7 +81,7 @@ export function useCatalogFilters(prefix: Prefix) {
   const hasActiveFilters = Boolean(
     search || filterDeviceId || filterCategories.length > 0 ||
     filterBrands.length > 0 || filterColors.length > 0 || filterMsrps.length > 0 ||
-    filterVendor || filterMapPrice || filterWholesalePrice ||
+    filterVendor || filterMapPrice || filterWholesalePrice || filterWholesaleRanges.length > 0 ||
     filterStatus || filterSellingStatus
   )
 
@@ -93,6 +97,7 @@ export function useCatalogFilters(prefix: Prefix) {
     filterVendor, setFilterVendor,
     filterMapPrice, setFilterMapPrice,
     filterWholesalePrice, setFilterWholesalePrice,
+    filterWholesaleRanges, setFilterWholesaleRanges,
     sort, setSort,
     clearAll,
     hasActiveFilters,

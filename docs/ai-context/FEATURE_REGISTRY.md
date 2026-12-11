@@ -259,8 +259,8 @@ backend_files: ["backend/apps/pricing/models.py", "backend/apps/pricing/services
 database_entities: ["pricing.PricingProfile", "pricing.EffectivePriceSnapshot", "pricing.VendorCommissionAgreement", "pricing.POPricingBindability", "pricing.BuyerCommissionAgreement", "pricing.AgreementNoticeRecipient"]
 api_endpoints: ["GET /api/v1/pricing/buyer-prices/", "GET /api/v1/pricing/buyer-agreements/", "GET /api/v1/pricing/agreement-notice-recipients/"]
 dependencies: ["TEN-001", "CAT-001", "PRC-002"]
-business_rules: ["BR-PRC-001", "BR-PRC-002", "BR-PRC-006", "BR-PRC-007"]
-related_tests: ["backend/tests/test_buyer_facing_pricing.py", "backend/tests/test_models_immutable.py", "backend/tests/test_buyer_commission_agreements.py"]
+business_rules: ["BR-PRC-001", "BR-PRC-002", "BR-PRC-006", "BR-PRC-007", "BR-PRC-008"]
+related_tests: ["backend/tests/test_buyer_facing_pricing.py", "backend/tests/test_models_immutable.py", "backend/tests/test_buyer_commission_agreements.py", "backend/tests/test_buyer_profit_estimate.py"]
 known_issues: []
 ```
 

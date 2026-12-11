@@ -2,6 +2,10 @@
 
 Active task: TASK-019 — in_progress.
 
+TASK-078 (2026-12-11, uncommitted on main): pricing/services.py, integration/authentication.py, catalog/api.py,
+schema.yml; frontend catalog/{profitEstimate.ts, ProductFilterBar, AllProductsTab, CompatibilityTab, ProductCard, types,
+hooks/useCatalogFilters, dialogs/ManageProductDialog}; tests/test_buyer_profit_estimate.py. Next: user review, push on request.
+
 TASK-072..076 (2026-12-10, pushed to main in 99985ee): tenant/services.py, CompanyUsersPage.tsx; shared_api.py,
 BuyerProductImagesPage.tsx, Sidebar.tsx; catalog/{vendor_audit,api}.py; main.tsx; VendorCatalogConsole.tsx; tests
 test_invitation_status_guards, test_admin_product_images, test_vendor_audit_filter_gaps (+ test_vendor_audit_api updated).

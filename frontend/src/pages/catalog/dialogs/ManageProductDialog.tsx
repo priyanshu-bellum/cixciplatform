@@ -28,6 +28,7 @@ import TextField from '@mui/material/TextField'
 import MenuItem from '@mui/material/MenuItem'
 import { useCompatibilityOptions, apiError } from '../../../hooks/useCompatibilityOptions'
 import { errorText } from '../../../lib/apiErrors'
+import { BASIS_LABEL, MARGIN_LABEL, PROFIT_HELPER, PROFIT_LABEL, marginText, profitText } from '../profitEstimate'
 
 interface ManageProductDialogProps {
   open: boolean
@@ -674,6 +675,20 @@ export default function ManageProductDialog({
                           color="success.main"
                           value={formatCurrency(product.sale_price, product.vendor_wholesale_price_currency)}
                         />
+                      )}
+
+                      {isBuyer && product.estimated_profit && (
+                        <>
+                          <PriceTile label={PROFIT_LABEL} color="success.main"
+                            value={profitText(product.estimated_profit, product.vendor_wholesale_price_currency)} />
+                          <PriceTile label={MARGIN_LABEL} color="success.main" value={marginText(product.estimated_profit)} />
+                          <Typography sx={{ flex: '1 1 100%', fontSize: 12, color: 'text.secondary' }}>
+                            {product.estimated_profit.reason
+                              ? `Not available: ${product.estimated_profit.reason}`
+                              : `${BASIS_LABEL} (${formatCurrency(product.estimated_profit.retail_price, product.vendor_wholesale_price_currency)}): MSRP minus your Wholesale Price. `}
+                            {PROFIT_HELPER}
+                          </Typography>
+                        </>
                       )}
                     </Box>
                   </SectionCard>

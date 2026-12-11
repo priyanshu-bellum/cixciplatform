@@ -11,6 +11,7 @@ import CheckIcon from '@mui/icons-material/Check'
 import { getColorSwatchBg, formatExportedDate } from './utils'
 import { getImageUrl, formatCurrency } from '../../lib/formatters'
 import './productCatalog.css'
+import { BASIS_LABEL, PROFIT_HELPER, marginText, profitText } from './profitEstimate'
 
 // ---------------------------------------------------------------------------
 // Status label / tone maps
@@ -109,7 +110,8 @@ export default function ProductCard({
   const showVendorWholesale = (isCixciAdmin || isVendor) && p.vendor_wholesale_price_amount != null
   const showMap = !!p.map_price && Number(p.map_price) > 0
   const showSale = !!p.sale_price && Number(p.sale_price) > 0
-  const showPricePanel = showWholesale || showVendorWholesale || showMap || showSale || inv !== null
+  const showProfit = isBuyer && !!p.estimated_profit
+  const showPricePanel = showWholesale || showVendorWholesale || showMap || showSale || showProfit || inv !== null
 
   // ---- Is this product already exported? ---------------------------------
   const alreadyExported = exportedProductIds?.has(String(p.id)) ?? false
@@ -265,6 +267,18 @@ export default function ProductCard({
                   )}
                 </span>
               </div>
+            )}
+            {showProfit && (
+              <>
+                <div className="pc-price-row" title={p.estimated_profit.reason || `${BASIS_LABEL}. ${PROFIT_HELPER}`}>
+                  <span>Est. Profit / Unit</span>
+                  <span>{profitText(p.estimated_profit, currency)}</span>
+                </div>
+                <div className="pc-price-row" title={p.estimated_profit.reason || `${BASIS_LABEL}. ${PROFIT_HELPER}`}>
+                  <span>Est. Margin <small>(at MSRP)</small></span>
+                  <span>{marginText(p.estimated_profit)}</span>
+                </div>
+              </>
             )}
             {showVendorWholesale && (
               <div className="pc-price-row">

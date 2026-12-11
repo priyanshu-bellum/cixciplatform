@@ -30,6 +30,7 @@ export interface Product {
   vendor_wholesale_price_amount?: number | null
   vendor_wholesale_price_currency?: string
   buyer_wholesale_price?: number | null
+  estimated_profit?: import('./profitEstimate').ProfitEstimate  // buyer dashboard only (TASK-078)
   msrp?: number | null
   map_price?: number | null
   sale_price?: number | null

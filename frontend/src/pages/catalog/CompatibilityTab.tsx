@@ -21,6 +21,7 @@ import { useCatalogFilters } from './hooks/useCatalogFilters'
 import { useCatalogBrandOptions } from './hooks/useCatalogBrandOptions'
 import { useDebouncedValue } from '../../hooks/useDebouncedValue'
 import ProductCard, { ProductCardSkeleton } from './ProductCard'
+import { marginText, profitText } from './profitEstimate'
 import ProductFilterBar from './ProductFilterBar'
 import { Pagination } from '../../components/Pagination'
 import StatusChip from '../../components/data-display/StatusChip'
@@ -83,7 +84,8 @@ export default function CompatibilityTab({
 
   useEffect(() => { setServerPage(1) }, [
     debouncedSearch, filters.filterCategories, filters.filterBrands,
-    filters.filterColors, filters.filterDeviceId, projection,
+    filters.filterColors, filters.filterDeviceId, filters.filterMsrps, filters.filterWholesaleRanges,
+    filters.filterMapPrice, projection,
   ])
 
   const productsFilterParams = useMemo(() => ({
@@ -92,14 +94,17 @@ export default function CompatibilityTab({
     product_category: filters.filterCategories.length ? filters.filterCategories.join(',') : undefined,
     brand: filters.filterBrands.length ? filters.filterBrands.join(',') : undefined,
     color: filters.filterColors.length ? filters.filterColors.join(',') : undefined,
+    msrp_range: filters.filterMsrps.length ? filters.filterMsrps.join(',') : undefined,
+    wholesale_range: filters.filterWholesaleRanges.length ? filters.filterWholesaleRanges.join(',') : undefined,
+    has_map_price: filters.filterMapPrice === 'has' ? 'true' : filters.filterMapPrice === 'missing' ? 'false' : undefined,
     projection_scope: true,
   }), [debouncedSearch, filters.filterDeviceId, filters.filterCategories, filters.filterBrands,
-    filters.filterColors])
+    filters.filterColors, filters.filterMsrps, filters.filterWholesaleRanges, filters.filterMapPrice])
 
   const { data: productsPage, isLoading, isFetching } = useQuery<ProductsPageResponse>({
     queryKey: ['products', 'projection', debouncedSearch, filters.filterDeviceId,
-      filters.filterCategories, filters.filterBrands, filters.filterColors,
-      projection?.last_recalculated_at, serverPage],
+      filters.filterCategories, filters.filterBrands, filters.filterColors, filters.filterMsrps,
+      filters.filterWholesaleRanges, filters.filterMapPrice, projection?.last_recalculated_at, serverPage],
     queryFn: () => api.get('/catalog/products/', {
       params: { ...productsFilterParams, page: serverPage, page_size: SERVER_PAGE_SIZE },
     }).then(r => r.data),
@@ -309,6 +314,8 @@ export default function CompatibilityTab({
                 <TableCell>Category</TableCell>
                 <TableCell align="right">MSRP</TableCell>
                 <TableCell align="right">Wholesale</TableCell>
+                <TableCell align="right" title="Estimated at MSRP">Est. Profit / Unit</TableCell>
+                <TableCell align="right" title="Estimated at MSRP">Est. Margin</TableCell>
                 <TableCell>Status</TableCell>
               </TableRow>
             </TableHead>
@@ -330,6 +337,8 @@ export default function CompatibilityTab({
                   <TableCell>{p.product_category || '—'}</TableCell>
                   <TableCell align="right">{formatCurrency(p.msrp || 0, p.vendor_wholesale_price_currency)}</TableCell>
                   <TableCell align="right">{formatCurrency(p.buyer_wholesale_price ?? p.vendor_wholesale_price_amount ?? 0, p.vendor_wholesale_price_currency)}</TableCell>
+                  <TableCell align="right" title={p.estimated_profit?.reason || undefined}>{profitText(p.estimated_profit, p.vendor_wholesale_price_currency)}</TableCell>
+                  <TableCell align="right" title={p.estimated_profit?.reason || undefined}>{marginText(p.estimated_profit)}</TableCell>
                   <TableCell><StatusChip status={p.status ?? 'unknown'} size="small" /></TableCell>
                 </TableRow>
               ))}

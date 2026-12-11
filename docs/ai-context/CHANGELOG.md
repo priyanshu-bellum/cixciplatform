@@ -4,6 +4,14 @@ Historical implementation changes belong in Git history and existing release gui
 they are not reconstructed as newly verified facts here. Add meaningful entries
 chronologically with task, reason, files/features/contracts, verification and risk.
 
+## 2026-12-11 — TASK-078 — Buyer estimated profit / margin and price filters
+
+- Buyers see Estimated Gross Profit / Unit and Estimated Gross Margin (%) at MSRP in the catalog list, cards and details,
+  calculated once in the Pricing service; never returned to a company API key. Buyer catalog gets MSRP, Wholesale Price
+  (own Buyer Wholesale bands) and MAP filters; `wholesale_range` products filter.
+- Verification: test_buyer_profit_estimate.py (18) + pricing/pagination/API key suites; tsc, build; headless Chrome as a
+  No Buyer Commission buyer on the local copy ($19.99 - $6.83 = $13.16, 65.83%).
+
 ## 2026-12-10 — TASK-072 to TASK-076 — Client videos
 
 - Pending invitations count only open invitations and resend/revoke refuse accepted ones; admin Product Images for every

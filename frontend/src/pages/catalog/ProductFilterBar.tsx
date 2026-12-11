@@ -34,6 +34,8 @@ interface ProductFilterBarProps {
     setFilterMapPrice: (v: string) => void
     filterWholesalePrice: string
     setFilterWholesalePrice: (v: string) => void
+    filterWholesaleRanges: string[]
+    setFilterWholesaleRanges: (v: string[]) => void
     hasActiveFilters: boolean
     clearAll: () => void
   }
@@ -58,8 +60,9 @@ interface ProductFilterBarProps {
   onViewModeChange?: (mode: 'grid' | 'table') => void
 }
 
-// MSRP bands understood by the products API (msrp_range); admin catalog only (TASK-053).
-const MSRP_OPTIONS = [
+// Price bands understood by the products API (msrp_range, wholesale_range). Admins filter
+// by MSRP (TASK-053); buyers by MSRP and their own Buyer Wholesale Price (TASK-078).
+const PRICE_BAND_OPTIONS = [
   { value: '0-25', label: 'Under $25' },
   { value: '25-50', label: '$25 to $50' },
   { value: '50-100', label: '$50 to $100' },
@@ -317,13 +320,48 @@ export default function ProductFilterBar({
           sx={fieldSx}
         />
 
+        {isBuyer && !isCixciAdmin && (
+          <>
+            <MultiSelect
+              label="MSRP"
+              placeholder="All Prices"
+              value={filters.filterMsrps}
+              options={PRICE_BAND_OPTIONS}
+              onChange={filters.setFilterMsrps}
+              sx={fieldSx}
+            />
+
+            <MultiSelect
+              label="Wholesale Price"
+              placeholder="All Prices"
+              value={filters.filterWholesaleRanges}
+              options={PRICE_BAND_OPTIONS}
+              onChange={filters.setFilterWholesaleRanges}
+              sx={fieldSx}
+            />
+
+            <FormControl size="small" sx={{ minWidth: 130, ...fieldSx }}>
+              <InputLabel>MAP Price</InputLabel>
+              <Select
+                value={filters.filterMapPrice}
+                label="MAP Price"
+                onChange={(e) => filters.setFilterMapPrice(e.target.value as string)}
+              >
+                <MenuItem value="">All</MenuItem>
+                <MenuItem value="has">Has MAP</MenuItem>
+                <MenuItem value="missing">No MAP</MenuItem>
+              </Select>
+            </FormControl>
+          </>
+        )}
+
         {isCixciAdmin && (
           <>
             <MultiSelect
               label="MSRP"
               placeholder="All Prices"
               value={filters.filterMsrps}
-              options={MSRP_OPTIONS}
+              options={PRICE_BAND_OPTIONS}
               onChange={filters.setFilterMsrps}
               sx={fieldSx}
             />

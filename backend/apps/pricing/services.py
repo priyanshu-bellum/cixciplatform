@@ -135,6 +135,41 @@ def buyer_wholesale_price(vendor_wholesale_price, msrp, buyer_company=None):
     return wholesale + buyer_commission_amount(Decimal(str(msrp)), buyer_company)
 
 
+CENT = Decimal("0.01")
+
+
+def estimated_buyer_profit(msrp, buyer_price):
+    """Estimated gross profit per unit and gross margin for a buyer at MSRP (TASK-078).
+
+    Profit = MSRP - Buyer Wholesale Price; margin = profit / MSRP x 100 (retail is the
+    denominator, never the wholesale price). CIXCI stores no buyer selling price yet, so
+    the estimate is always "at MSRP". A missing or zero price gives a reason, not 0%.
+    Shown on the buyer dashboard only, never through a company API key.
+    """
+    from decimal import ROUND_HALF_UP, InvalidOperation
+
+    def amount(value):
+        try:
+            value = Decimal(str(value))
+        except (InvalidOperation, TypeError, ValueError):
+            return None
+        return value.quantize(CENT, rounding=ROUND_HALF_UP) if value.is_finite() else None
+
+    estimate = {"basis": "msrp", "retail_price": None, "profit_per_unit": None, "margin_percent": None, "reason": None}
+    retail = amount(msrp) if msrp is not None else None
+    cost = amount(buyer_price) if buyer_price is not None else None
+    if retail is None or retail <= 0:
+        estimate["reason"] = "This product has no MSRP."
+        return estimate
+    if cost is None or cost <= 0:
+        estimate["reason"] = "This product has no Buyer Wholesale Price."
+        return estimate
+    profit = retail - cost
+    estimate.update(retail_price=str(retail), profit_per_unit=str(profit),
+                    margin_percent=str((profit / retail * 100).quantize(CENT, rounding=ROUND_HALF_UP)))
+    return estimate
+
+
 def calculate_prices_and_commissions(product, buyer_company, channel):
     """
     Core commission calculation engine.

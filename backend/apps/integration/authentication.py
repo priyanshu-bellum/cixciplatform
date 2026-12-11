@@ -3,6 +3,13 @@ from rest_framework.exceptions import AuthenticationFailed
 from apps.integration.models import CompanyAPIKey
 from apps.tenant.models import User
 
+def is_api_key_request(request):
+    """True when the request was signed in with a company API key (an integration, not the portal)."""
+    from apps.integration.models import CompanyAPIKey
+    return isinstance(getattr(request, "auth", None), CompanyAPIKey) or isinstance(
+        getattr(request, "successful_authenticator", None), CompanyAPIKeyAuthentication)
+
+
 class CompanyAPIKeyAuthentication(BaseAuthentication):
     """
     Custom Django REST Framework authentication backend.

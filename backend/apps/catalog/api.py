@@ -146,6 +146,11 @@ class ProductSerializerBase(serializers.ModelSerializer):
                 ret["device_compatibility"] = [row for row in ret["device_compatibility"] if str(row.get("device_id")) in allowed_devices]
             if is_buyer and "buyer_wholesale_price" in ret:
                 ret["buyer_wholesale_price"] = instance.price_for_buyer(user.company)
+                # TASK-078: the profit estimate is for the buyer dashboard only, never an API-key integration.
+                from apps.integration.authentication import is_api_key_request
+                from apps.pricing.services import estimated_buyer_profit
+                if not is_api_key_request(request):
+                    ret["estimated_profit"] = estimated_buyer_profit(instance.msrp, ret["buyer_wholesale_price"])
             if is_buyer:
                 from .offer_services import mapping_reference
                 ret['export_mappings'] = [mapping_reference(mapping) for mapping in getattr(instance, '_buyer_export_mappings', [])]
@@ -1122,6 +1127,7 @@ class ProductFilterSet(django_filters.FilterSet):
     brand = CSVInFilter(method="filter_brand")
     color = CSVInFilter(method="filter_color")
     msrp_range = CSVInFilter(method="filter_msrp_range")
+    wholesale_range = CSVInFilter(method="filter_wholesale_range")
     projection_scope = django_filters.BooleanFilter(method="filter_projection_scope")
     product_ids = django_filters.CharFilter(method="filter_product_ids")
     vendor_name = django_filters.CharFilter(method="filter_vendor_name")
@@ -1154,46 +1160,54 @@ class ProductFilterSet(django_filters.FilterSet):
                 q |= Q(system_colors__icontains='"' + v + '"')
         return queryset.filter(q)
 
-    def filter_msrp_range(self, queryset, name, value):
-        """
-        MSRP band filter. Bands match the UI options:
-        0-25, 25-50, 50-100, 100-200, 200+ (values are inclusive of the
-        lower bound and the upper bound except for the open-ended top band).
-        """
-        if not value:
-            return queryset
+    PRICE_BANDS = {
+        "0-25": ("0", "25", False),
+        "25-50": ("25", "50", True),
+        "50-100": ("50", "100", True),
+        "100-200": ("100", "200", True),
+        "200+": ("200", None, True),
+    }
+
+    def _price_bands(self, queryset, field, value):
+        """Price band filter shared by MSRP and wholesale. Bands match the UI options:
+        0-25, 25-50, 50-100, 100-200, 200+ (values are inclusive of the lower bound
+        and the upper bound except for the open-ended top band)."""
         if isinstance(value, str):
             value = [v.strip() for v in value.split(",") if v.strip()]
-        if not value:
-            return queryset
-
         from decimal import Decimal
-        from django.db.models import Q
-
-        bands = {
-            "0-25": (Decimal("0"), Decimal("25"), False),
-            "25-50": (Decimal("25"), Decimal("50"), True),
-            "50-100": (Decimal("50"), Decimal("100"), True),
-            "100-200": (Decimal("100"), Decimal("200"), True),
-            "200+": (Decimal("200"), None, True),
-        }
-
         query = Q()
         matched = False
-        for band in value:
-            if band not in bands:
+        for band in value or []:
+            if band not in self.PRICE_BANDS:
                 continue
-            low, high, low_inclusive = bands[band]
-            if high is None:
-                cond = Q(msrp__gte=low) if low_inclusive else Q(msrp__gt=low)
-            else:
-                cond = Q(msrp__gte=low, msrp__lte=high) if low_inclusive else Q(msrp__gt=low, msrp__lte=high)
-            query = query | cond
+            low, high, low_inclusive = self.PRICE_BANDS[band]
+            cond = Q(**{f"{field}__{'gte' if low_inclusive else 'gt'}": Decimal(low)})
+            if high is not None:
+                cond &= Q(**{f"{field}__lte": Decimal(high)})
+            query |= cond
             matched = True
+        return queryset.filter(query) if matched else queryset
 
-        if not matched:
-            return queryset
-        return queryset.filter(query)
+    def filter_msrp_range(self, queryset, name, value):
+        return self._price_bands(queryset, "msrp", value)
+
+    def filter_wholesale_range(self, queryset, name, value):
+        """Wholesale price bands (TASK-078). A buyer filters on its own Buyer Wholesale Price,
+        computed like Product.price_for_buyer; admins and vendors on the Vendor Wholesale Price."""
+        user = getattr(self.request, "user", None)
+        company = getattr(user, "company", None)
+        if company is None or company.company_type != "buyer" or getattr(user, "is_cixci_admin", False):
+            return self._price_bands(queryset, "vendor_wholesale_price_amount", value)
+        from decimal import Decimal
+        from django.db.models import Case, DecimalField, ExpressionWrapper, F, When
+        from apps.pricing.services import buyer_commission_terms
+        _, percentage = buyer_commission_terms(company)
+        price = Case(
+            When(msrp__isnull=True, then=F("vendor_wholesale_price_amount")),
+            default=ExpressionWrapper(F("vendor_wholesale_price_amount") + F("msrp") * (Decimal(percentage) / Decimal("100")),
+                                      output_field=DecimalField(max_digits=14, decimal_places=4)),
+            output_field=DecimalField(max_digits=14, decimal_places=4))
+        return self._price_bands(queryset.annotate(_buyer_wholesale_filter=price), "_buyer_wholesale_filter", value)
 
     def filter_brand(self, queryset, name, value):
         values = [item.strip() for item in value if item and item.strip()]

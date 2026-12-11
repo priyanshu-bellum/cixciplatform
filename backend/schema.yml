@@ -1774,6 +1774,15 @@ paths:
         name: vendor_name
         schema:
           type: string
+      - in: query
+        name: wholesale_range
+        schema:
+          type: array
+          items:
+            type: string
+        description: Multiple values may be separated by commas.
+        explode: false
+        style: form
       tags:
       - v1
       security:
@@ -2418,8 +2427,10 @@ paths:
   /api/v1/catalog/products/bulk-activate/:
     post:
       operationId: v1_catalog_products_bulk_activate_create
-      description: Activate Draft products; required answers, media and price rules
-        still apply.
+      description: |-
+        Activate Draft products; required answers and price rules still apply.
+
+        An admin may activate a Draft that has no image (BR-MED-002).
       tags:
       - v1
       requestBody:
@@ -9007,6 +9018,30 @@ paths:
               schema:
                 $ref: '#/components/schemas/CommerceProfile'
           description: ''
+  /api/v1/integration/vendor-commerce-profiles/{id}/finance-record-history/:
+    get:
+      operationId: v1_integration_vendor_commerce_profiles_finance_record_history_retrieve
+      description: Every payload received for one record (kind + external_id), newest
+        first.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommerceProfile'
+          description: ''
   /api/v1/integration/vendor-commerce-profiles/{id}/finance-records/:
     get:
       operationId: v1_integration_vendor_commerce_profiles_finance_records_retrieve
@@ -10212,6 +10247,36 @@ paths:
               schema:
                 $ref: '#/components/schemas/InvoiceList'
           description: ''
+  /api/v1/invoicing/invoices/{id}/export-csv/:
+    get:
+      operationId: v1_invoicing_invoices_export_csv_retrieve
+      description: |-
+        The document as a CSV file: its lines, its adjustments and its totals.
+
+        The same scope as reading the document (a buyer or vendor gets only its own,
+        once issued). The column headers are the developer's proposal until the client
+        approves a final layout.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this invoice.
+        required: true
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvoiceList'
+          description: ''
   /api/v1/invoicing/invoices/{id}/issue/:
     post:
       operationId: v1_invoicing_invoices_issue_create
@@ -10380,10 +10445,14 @@ paths:
     post:
       operationId: v1_invoicing_invoices_create_from_orders_create
       description: |-
-        Auto-generate invoice from PurchaseOrders in a date range for a buyer.
+        Generate a draft Buyer Invoice or Vendor Statement from delivered order lines.
         CIXCI Admin only.
         Payload: { invoice_type, counterparty_reference, period_start, period_end, currency }
-        Lines are aggregated by product. Zero-price lines create exception records.
+
+        A line is billed when its shipment was delivered inside the period and it is not
+        already on a live document of the same type, so running a period again never
+        bills a line twice. One invoice line per order line, at the order's own price
+        snapshot (Buyer Wholesale for the buyer, Vendor Wholesale for the vendor).
       tags:
       - v1
       requestBody:
@@ -10455,13 +10524,46 @@ paths:
               schema:
                 $ref: '#/components/schemas/InvoiceList'
           description: ''
+  /api/v1/invoicing/invoices/generate-month/:
+    post:
+      operationId: v1_invoicing_invoices_generate_month_create
+      description: |-
+        Draft documents for every active buyer and vendor for one calendar month. CIXCI admin only.
+
+        Payload: { "month": "YYYY-MM" }; without it, the month before the current one in
+        US Eastern time. Nothing is issued: each draft is reviewed and issued by an admin.
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InvoiceListRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/InvoiceListRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/InvoiceListRequest'
+        required: true
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvoiceList'
+          description: ''
   /api/v1/invoicing/invoices/preview-from-orders/:
     get:
       operationId: v1_invoicing_invoices_preview_from_orders_retrieve
       description: |-
-        Preview eligible orders for auto-invoice generation.
-        GET params: buyer_id, period_start, period_end
-        Returns summary of matching POs and their lines.
+        Preview the delivered order lines create-from-orders would bill.
+        GET params: buyer_id (or counterparty_reference), period_start, period_end,
+        invoice_type (buyer_invoice by default, or vendor_statement).
       tags:
       - v1
       security:
@@ -10685,6 +10787,40 @@ paths:
       - cookieAuth: []
       responses:
         '204':
+          description: No response body
+  /api/v1/invoicing/reconciliation-exceptions/:
+    get:
+      operationId: v1_invoicing_reconciliation_exceptions_retrieve
+      description: 'CIXCI admin: every difference between vendor evidence and a statement,
+        and its resolution.'
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/v1/invoicing/reconciliation-exceptions/{id}/resolve/:
+    post:
+      operationId: v1_invoicing_reconciliation_exceptions_resolve_create
+      description: 'CIXCI admin: every difference between vendor evidence and a statement,
+        and its resolution.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
           description: No response body
   /api/v1/invoicing/runs/:
     get:
@@ -12999,14 +13135,38 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/v1/pricing/agreement-notice-recipients/:
+    get:
+      operationId: v1_pricing_agreement_notice_recipients_retrieve
+      description: 'The CIXCI admins who receive agreement notices. GET the list,
+        PUT {"user_ids": [...]} to replace it.'
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+    put:
+      operationId: v1_pricing_agreement_notice_recipients_update
+      description: 'The CIXCI admins who receive agreement notices. GET the list,
+        PUT {"user_ids": [...]} to replace it.'
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
   /api/v1/pricing/agreements/:
     get:
       operationId: v1_pricing_agreements_list
-      description: |-
-        Mixin that enforces check_access() before allowing any action.
-
-        Subclasses define `required_capability` (str) or
-        `action_capability_map` (dict mapping action name → capability_code).
+      description: An approved agreement or MAP exception is removed by a CIXCI admin
+        only.
       parameters:
       - name: cursor
         required: false
@@ -13041,11 +13201,8 @@ paths:
           description: ''
     post:
       operationId: v1_pricing_agreements_create
-      description: |-
-        Mixin that enforces check_access() before allowing any action.
-
-        Subclasses define `required_capability` (str) or
-        `action_capability_map` (dict mapping action name → capability_code).
+      description: An approved agreement or MAP exception is removed by a CIXCI admin
+        only.
       tags:
       - v1
       requestBody:
@@ -13074,11 +13231,8 @@ paths:
   /api/v1/pricing/agreements/{id}/:
     get:
       operationId: v1_pricing_agreements_retrieve
-      description: |-
-        Mixin that enforces check_access() before allowing any action.
-
-        Subclasses define `required_capability` (str) or
-        `action_capability_map` (dict mapping action name → capability_code).
+      description: An approved agreement or MAP exception is removed by a CIXCI admin
+        only.
       parameters:
       - in: path
         name: id
@@ -13102,11 +13256,8 @@ paths:
           description: ''
     put:
       operationId: v1_pricing_agreements_update
-      description: |-
-        Mixin that enforces check_access() before allowing any action.
-
-        Subclasses define `required_capability` (str) or
-        `action_capability_map` (dict mapping action name → capability_code).
+      description: An approved agreement or MAP exception is removed by a CIXCI admin
+        only.
       parameters:
       - in: path
         name: id
@@ -13142,11 +13293,8 @@ paths:
           description: ''
     patch:
       operationId: v1_pricing_agreements_partial_update
-      description: |-
-        Mixin that enforces check_access() before allowing any action.
-
-        Subclasses define `required_capability` (str) or
-        `action_capability_map` (dict mapping action name → capability_code).
+      description: An approved agreement or MAP exception is removed by a CIXCI admin
+        only.
       parameters:
       - in: path
         name: id
@@ -13181,11 +13329,8 @@ paths:
           description: ''
     delete:
       operationId: v1_pricing_agreements_destroy
-      description: |-
-        Mixin that enforces check_access() before allowing any action.
-
-        Subclasses define `required_capability` (str) or
-        `action_capability_map` (dict mapping action name → capability_code).
+      description: An approved agreement or MAP exception is removed by a CIXCI admin
+        only.
       parameters:
       - in: path
         name: id
@@ -13206,11 +13351,8 @@ paths:
   /api/v1/pricing/agreements/{id}/approve/:
     post:
       operationId: v1_pricing_agreements_approve_create
-      description: |-
-        Mixin that enforces check_access() before allowing any action.
-
-        Subclasses define `required_capability` (str) or
-        `action_capability_map` (dict mapping action name → capability_code).
+      description: An approved agreement or MAP exception is removed by a CIXCI admin
+        only.
       parameters:
       - in: path
         name: id
@@ -13243,6 +13385,253 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/VendorCommissionAgreement'
+          description: ''
+  /api/v1/pricing/buyer-agreements/:
+    get:
+      operationId: v1_pricing_buyer_agreements_list
+      description: |-
+        Custom Buyer Commission agreements. CIXCI admins manage them; a buyer reads its own company's.
+
+        An agreement is never edited or deleted: it is approved or rejected, renewed by a
+        new agreement, or ended early with terminate.
+      parameters:
+      - in: query
+        name: buyer_company_reference
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - approved
+          - draft
+          - pending_approval
+          - rejected
+          - terminated
+        description: |-
+          * `draft` - Draft
+          * `pending_approval` - Pending Approval
+          * `approved` - Approved
+          * `rejected` - Rejected
+          * `terminated` - Terminated
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/BuyerCommissionAgreement'
+          description: ''
+    post:
+      operationId: v1_pricing_buyer_agreements_create
+      description: |-
+        Custom Buyer Commission agreements. CIXCI admins manage them; a buyer reads its own company's.
+
+        An agreement is never edited or deleted: it is approved or rejected, renewed by a
+        new agreement, or ended early with terminate.
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BuyerCommissionAgreementRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/BuyerCommissionAgreementRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/BuyerCommissionAgreementRequest'
+        required: true
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BuyerCommissionAgreement'
+          description: ''
+  /api/v1/pricing/buyer-agreements/{id}/:
+    get:
+      operationId: v1_pricing_buyer_agreements_retrieve
+      description: |-
+        Custom Buyer Commission agreements. CIXCI admins manage them; a buyer reads its own company's.
+
+        An agreement is never edited or deleted: it is approved or rejected, renewed by a
+        new agreement, or ended early with terminate.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this buyer commission agreement.
+        required: true
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BuyerCommissionAgreement'
+          description: ''
+  /api/v1/pricing/buyer-agreements/{id}/approve/:
+    post:
+      operationId: v1_pricing_buyer_agreements_approve_create
+      description: |-
+        Custom Buyer Commission agreements. CIXCI admins manage them; a buyer reads its own company's.
+
+        An agreement is never edited or deleted: it is approved or rejected, renewed by a
+        new agreement, or ended early with terminate.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this buyer commission agreement.
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BuyerCommissionAgreementRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/BuyerCommissionAgreementRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/BuyerCommissionAgreementRequest'
+        required: true
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BuyerCommissionAgreement'
+          description: ''
+  /api/v1/pricing/buyer-agreements/{id}/reject/:
+    post:
+      operationId: v1_pricing_buyer_agreements_reject_create
+      description: |-
+        Custom Buyer Commission agreements. CIXCI admins manage them; a buyer reads its own company's.
+
+        An agreement is never edited or deleted: it is approved or rejected, renewed by a
+        new agreement, or ended early with terminate.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this buyer commission agreement.
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BuyerCommissionAgreementRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/BuyerCommissionAgreementRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/BuyerCommissionAgreementRequest'
+        required: true
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BuyerCommissionAgreement'
+          description: ''
+  /api/v1/pricing/buyer-agreements/{id}/terminate/:
+    post:
+      operationId: v1_pricing_buyer_agreements_terminate_create
+      description: |-
+        Custom Buyer Commission agreements. CIXCI admins manage them; a buyer reads its own company's.
+
+        An agreement is never edited or deleted: it is approved or rejected, renewed by a
+        new agreement, or ended early with terminate.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this buyer commission agreement.
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BuyerCommissionAgreementRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/BuyerCommissionAgreementRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/BuyerCommissionAgreementRequest'
+        required: true
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BuyerCommissionAgreement'
+          description: ''
+  /api/v1/pricing/buyer-agreements/buyers/:
+    get:
+      operationId: v1_pricing_buyer_agreements_buyers_retrieve
+      description: Buyer companies an agreement can be made for, with their Pricing
+        Mode. CIXCI admins only.
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BuyerCommissionAgreement'
           description: ''
   /api/v1/pricing/buyer-prices/:
     get:
@@ -13347,11 +13736,8 @@ paths:
   /api/v1/pricing/exceptions/:
     get:
       operationId: v1_pricing_exceptions_list
-      description: |-
-        Mixin that enforces check_access() before allowing any action.
-
-        Subclasses define `required_capability` (str) or
-        `action_capability_map` (dict mapping action name → capability_code).
+      description: An approved agreement or MAP exception is removed by a CIXCI admin
+        only.
       parameters:
       - name: cursor
         required: false
@@ -13401,11 +13787,8 @@ paths:
           description: ''
     post:
       operationId: v1_pricing_exceptions_create
-      description: |-
-        Mixin that enforces check_access() before allowing any action.
-
-        Subclasses define `required_capability` (str) or
-        `action_capability_map` (dict mapping action name → capability_code).
+      description: An approved agreement or MAP exception is removed by a CIXCI admin
+        only.
       tags:
       - v1
       requestBody:
@@ -13434,11 +13817,8 @@ paths:
   /api/v1/pricing/exceptions/{id}/:
     get:
       operationId: v1_pricing_exceptions_retrieve
-      description: |-
-        Mixin that enforces check_access() before allowing any action.
-
-        Subclasses define `required_capability` (str) or
-        `action_capability_map` (dict mapping action name → capability_code).
+      description: An approved agreement or MAP exception is removed by a CIXCI admin
+        only.
       parameters:
       - in: path
         name: id
@@ -13462,11 +13842,8 @@ paths:
           description: ''
     put:
       operationId: v1_pricing_exceptions_update
-      description: |-
-        Mixin that enforces check_access() before allowing any action.
-
-        Subclasses define `required_capability` (str) or
-        `action_capability_map` (dict mapping action name → capability_code).
+      description: An approved agreement or MAP exception is removed by a CIXCI admin
+        only.
       parameters:
       - in: path
         name: id
@@ -13502,11 +13879,8 @@ paths:
           description: ''
     patch:
       operationId: v1_pricing_exceptions_partial_update
-      description: |-
-        Mixin that enforces check_access() before allowing any action.
-
-        Subclasses define `required_capability` (str) or
-        `action_capability_map` (dict mapping action name → capability_code).
+      description: An approved agreement or MAP exception is removed by a CIXCI admin
+        only.
       parameters:
       - in: path
         name: id
@@ -13541,11 +13915,8 @@ paths:
           description: ''
     delete:
       operationId: v1_pricing_exceptions_destroy
-      description: |-
-        Mixin that enforces check_access() before allowing any action.
-
-        Subclasses define `required_capability` (str) or
-        `action_capability_map` (dict mapping action name → capability_code).
+      description: An approved agreement or MAP exception is removed by a CIXCI admin
+        only.
       parameters:
       - in: path
         name: id
@@ -14208,6 +14579,62 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/EffectivePriceSnapshot'
+          description: ''
+  /api/v1/pricing/standard-commission-rates/:
+    get:
+      operationId: v1_pricing_standard_commission_rates_list
+      description: The Standard Buyer Commission rate and its history. CIXCI admins
+        only; rows are never edited or deleted.
+      parameters:
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/StandardCommissionRate'
+          description: ''
+    post:
+      operationId: v1_pricing_standard_commission_rates_create
+      description: The Standard Buyer Commission rate and its history. CIXCI admins
+        only; rows are never edited or deleted.
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StandardCommissionRateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/StandardCommissionRateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/StandardCommissionRateRequest'
+        required: true
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StandardCommissionRate'
           description: ''
   /api/v1/procurement/purchase-orders/:
     get:
@@ -18454,6 +18881,271 @@ paths:
               schema:
                 $ref: '#/components/schemas/User'
           description: ''
+  /api/v1/vendor-finance/credit-memos/:
+    post:
+      operationId: v1_vendor_finance_credit_memos_create
+      description: Receives credit memos. Their status is read under reconciliation-submissions/{id}/.
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '201':
+          description: No response body
+  /api/v1/vendor-finance/credit-memos/csv/:
+    post:
+      operationId: v1_vendor_finance_credit_memos_csv_create
+      description: Receives credit memos. Their status is read under reconciliation-submissions/{id}/.
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/v1/vendor-finance/reconciliation-submissions/:
+    get:
+      operationId: v1_vendor_finance_reconciliation_submissions_retrieve
+      description: Receives credit memos. Their status is read under reconciliation-submissions/{id}/.
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+    post:
+      operationId: v1_vendor_finance_reconciliation_submissions_create
+      description: Receives credit memos. Their status is read under reconciliation-submissions/{id}/.
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '201':
+          description: No response body
+  /api/v1/vendor-finance/reconciliation-submissions/{id}/:
+    get:
+      operationId: v1_vendor_finance_reconciliation_submissions_retrieve_2
+      description: Receives credit memos. Their status is read under reconciliation-submissions/{id}/.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/v1/vendor-finance/reconciliation-submissions/csv/:
+    post:
+      operationId: v1_vendor_finance_reconciliation_submissions_csv_create
+      description: Receives credit memos. Their status is read under reconciliation-submissions/{id}/.
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/v1/vendor-finance/reconciliations/{id}/:
+    get:
+      operationId: v1_vendor_finance_reconciliations_retrieve
+      description: The comparison of one batch; its id is the batch id.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/v1/vendor-finance/reconciliations/{id}/exceptions/:
+    get:
+      operationId: v1_vendor_finance_reconciliations_exceptions_retrieve
+      description: The comparison of one batch; its id is the batch id.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/v1/vendor-finance/statements/:
+    get:
+      operationId: v1_vendor_finance_statements_list
+      description: |-
+        Mixin that enforces check_access() before allowing any action.
+
+        Subclasses define `required_capability` (str) or
+        `action_capability_map` (dict mapping action name → capability_code).
+      parameters:
+      - name: cursor
+        required: false
+        in: query
+        description: The pagination cursor value.
+        schema:
+          type: string
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedStatementList'
+          description: ''
+  /api/v1/vendor-finance/statements/{id}/:
+    get:
+      operationId: v1_vendor_finance_statements_retrieve
+      description: |-
+        Mixin that enforces check_access() before allowing any action.
+
+        Subclasses define `required_capability` (str) or
+        `action_capability_map` (dict mapping action name → capability_code).
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Statement'
+          description: ''
+  /api/v1/vendor-finance/statements/{id}/adjustments/:
+    get:
+      operationId: v1_vendor_finance_statements_adjustments_retrieve
+      description: |-
+        Mixin that enforces check_access() before allowing any action.
+
+        Subclasses define `required_capability` (str) or
+        `action_capability_map` (dict mapping action name → capability_code).
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Statement'
+          description: ''
+  /api/v1/vendor-finance/statements/{id}/lines/:
+    get:
+      operationId: v1_vendor_finance_statements_lines_retrieve
+      description: |-
+        Mixin that enforces check_access() before allowing any action.
+
+        Subclasses define `required_capability` (str) or
+        `action_capability_map` (dict mapping action name → capability_code).
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Statement'
+          description: ''
+  /api/v1/vendor-finance/statements/{id}/responses/:
+    post:
+      operationId: v1_vendor_finance_statements_responses_create
+      description: Confirm or dispute this statement. Nothing on the statement changes.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Statement'
+          description: ''
   /api/v1/vendor-schema/:
     get:
       operationId: v1_vendor_schema_retrieve
@@ -18859,6 +19551,111 @@ components:
           type: boolean
       required:
       - name
+    BuyerCommissionAgreement:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        buyer_company_reference:
+          type: string
+          format: uuid
+          description: Tenant Company buyer ID
+        buyer_company_name:
+          type: string
+          readOnly: true
+        commission_percentage:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+          description: Percent of MSRP
+        start_date:
+          type: string
+          format: date
+        end_date:
+          type: string
+          format: date
+        status:
+          allOf:
+          - $ref: '#/components/schemas/Status571Enum'
+          readOnly: true
+        note:
+          type: string
+        in_force:
+          type: string
+          readOnly: true
+        days_left:
+          type: string
+          readOnly: true
+        approved_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        approved_by:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        created_by:
+          type: string
+          format: uuid
+          readOnly: true
+        expiry_notice_sent_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - approved_at
+      - approved_by
+      - buyer_company_name
+      - buyer_company_reference
+      - commission_percentage
+      - created_at
+      - created_by
+      - days_left
+      - end_date
+      - expiry_notice_sent_at
+      - id
+      - in_force
+      - start_date
+      - status
+      - updated_at
+    BuyerCommissionAgreementRequest:
+      type: object
+      properties:
+        buyer_company_reference:
+          type: string
+          format: uuid
+          description: Tenant Company buyer ID
+        commission_percentage:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+          description: Percent of MSRP
+        start_date:
+          type: string
+          format: date
+        end_date:
+          type: string
+          format: date
+        note:
+          type: string
+      required:
+      - buyer_company_reference
+      - commission_percentage
+      - end_date
+      - start_date
     BuyerCompatibilityProjection:
       type: object
       properties:
@@ -19833,6 +20630,8 @@ components:
           type: boolean
         polling_enabled:
           type: boolean
+        finance_sync_enabled:
+          type: boolean
         outbound_enabled:
           type: boolean
         outbound_url:
@@ -19919,6 +20718,8 @@ components:
         webhook_enabled:
           type: boolean
         polling_enabled:
+          type: boolean
+        finance_sync_enabled:
           type: boolean
         outbound_enabled:
           type: boolean
@@ -20066,8 +20867,12 @@ components:
         token:
           type: string
           readOnly: true
+        token_prefix:
+          type: string
+          readOnly: true
         is_active:
           type: boolean
+        finance_permissions: {}
         created_at:
           type: string
           format: date-time
@@ -20084,6 +20889,7 @@ components:
       - label
       - last_used_at
       - token
+      - token_prefix
     CompanyAPIKeyRequest:
       type: object
       properties:
@@ -20097,6 +20903,7 @@ components:
           maxLength: 255
         is_active:
           type: boolean
+        finance_permissions: {}
       required:
       - label
     CompanyEntity:
@@ -22455,6 +23262,10 @@ components:
           readOnly: true
           description: 'ALWAYS False in Phase 1. Core no-auto-payment rule: CIXCI
             does not automatically submit vendor payment.'
+        invoice_number:
+          type: integer
+          readOnly: true
+          nullable: true
         issued_at:
           type: string
           format: date-time
@@ -22483,6 +23294,7 @@ components:
       - created_at
       - grand_total
       - id
+      - invoice_number
       - invoice_type
       - period
       - quickbooks_payment_status_reference
@@ -22574,6 +23386,10 @@ components:
           type: string
           format: uuid
           readOnly: true
+        invoice_number:
+          type: integer
+          readOnly: true
+          nullable: true
         invoice_type:
           $ref: '#/components/schemas/InvoiceTypeEnum'
         status:
@@ -22618,6 +23434,7 @@ components:
       - created_at
       - grand_total
       - id
+      - invoice_number
       - invoice_type
     InvoiceListRequest:
       type: object
@@ -25093,6 +25910,25 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ShippingFeeSnapshot'
+    PaginatedStatementList:
+      type: object
+      required:
+      - results
+      properties:
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?cursor=cD00ODY%3D"
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?cursor=cj0xJnA9NDg3
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Statement'
     PaginatedUploadSessionList:
       type: object
       required:
@@ -25528,6 +26364,8 @@ components:
           type: boolean
         polling_enabled:
           type: boolean
+        finance_sync_enabled:
+          type: boolean
         outbound_enabled:
           type: boolean
         outbound_url:
@@ -25560,6 +26398,7 @@ components:
           maxLength: 255
         is_active:
           type: boolean
+        finance_permissions: {}
     PatchedCompanyEntityRequest:
       type: object
       properties:
@@ -26966,16 +27805,7 @@ components:
           format: decimal
           pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
         status:
-          $ref: '#/components/schemas/VendorCommissionAgreementStatusEnum'
-        approved_at:
-          type: string
-          format: date-time
-          nullable: true
-        approved_by:
-          type: string
-          format: uuid
-          nullable: true
-          description: User ID of the CIXCI admin who approved the agreement
+          $ref: '#/components/schemas/Status571Enum'
     PatchedVendorExportScheduleRequest:
       type: object
       properties:
@@ -29258,6 +30088,49 @@ components:
       - routed_suborder_reference
       - source_fee
       - vendor_company_reference
+    StandardCommissionRate:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        percentage:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+        effective_from:
+          type: string
+          format: date-time
+        note:
+          type: string
+        created_by:
+          type: string
+          format: uuid
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - created_by
+      - id
+      - percentage
+    StandardCommissionRateRequest:
+      type: object
+      properties:
+        percentage:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+        effective_from:
+          type: string
+          format: date-time
+        note:
+          type: string
+      required:
+      - percentage
     StateEnum:
       enum:
       - sending
@@ -29274,6 +30147,77 @@ components:
         * `cancelled` - cancelled
         * `action_needed` - action_needed
         * `issue` - issue
+    Statement:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        invoice_number:
+          type: integer
+          readOnly: true
+          nullable: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/Status281Enum'
+          readOnly: true
+        period_start:
+          type: string
+          format: date
+          readOnly: true
+        period_end:
+          type: string
+          format: date
+          readOnly: true
+        currency:
+          type: string
+          readOnly: true
+        subtotal:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        vendor_commission_total:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        adjustment_total:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        grand_total:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        issued_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        line_count:
+          type: string
+          readOnly: true
+        latest_response:
+          type: string
+          readOnly: true
+      required:
+      - adjustment_total
+      - currency
+      - grand_total
+      - id
+      - invoice_number
+      - issued_at
+      - latest_response
+      - line_count
+      - period_end
+      - period_start
+      - status
+      - subtotal
+      - vendor_commission_total
     Status281Enum:
       enum:
       - draft
@@ -29332,6 +30276,20 @@ components:
         * `return_refunded` - Return Refunded
         * `return_rejected` - Return Rejected
         * `return_closed` - Return Closed
+    Status571Enum:
+      enum:
+      - draft
+      - pending_approval
+      - approved
+      - rejected
+      - terminated
+      type: string
+      description: |-
+        * `draft` - Draft
+        * `pending_approval` - Pending Approval
+        * `approved` - Approved
+        * `rejected` - Rejected
+        * `terminated` - Terminated
     Status920Enum:
       enum:
       - draft
@@ -29999,14 +30957,16 @@ components:
           format: decimal
           pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
         status:
-          $ref: '#/components/schemas/VendorCommissionAgreementStatusEnum'
+          $ref: '#/components/schemas/Status571Enum'
         approved_at:
           type: string
           format: date-time
+          readOnly: true
           nullable: true
         approved_by:
           type: string
           format: uuid
+          readOnly: true
           nullable: true
           description: User ID of the CIXCI admin who approved the agreement
         created_at:
@@ -30018,6 +30978,8 @@ components:
           format: date-time
           readOnly: true
       required:
+      - approved_at
+      - approved_by
       - created_at
       - id
       - updated_at
@@ -30034,32 +30996,9 @@ components:
           format: decimal
           pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
         status:
-          $ref: '#/components/schemas/VendorCommissionAgreementStatusEnum'
-        approved_at:
-          type: string
-          format: date-time
-          nullable: true
-        approved_by:
-          type: string
-          format: uuid
-          nullable: true
-          description: User ID of the CIXCI admin who approved the agreement
+          $ref: '#/components/schemas/Status571Enum'
       required:
       - vendor_company_reference
-    VendorCommissionAgreementStatusEnum:
-      enum:
-      - draft
-      - pending_approval
-      - approved
-      - rejected
-      - terminated
-      type: string
-      description: |-
-        * `draft` - Draft
-        * `pending_approval` - Pending Approval
-        * `approved` - Approved
-        * `rejected` - Rejected
-        * `terminated` - Terminated
     VendorExportSchedule:
       type: object
       properties:

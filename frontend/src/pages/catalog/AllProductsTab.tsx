@@ -21,6 +21,7 @@ import ProductFilterBar from './ProductFilterBar'
 import { Pagination } from '../../components/Pagination'
 import StatusChip from '../../components/data-display/StatusChip'
 import type { ProductsPageResponse } from './types'
+import { marginText, profitText } from './profitEstimate'
 
 // Rounded surface shared by the table view
 const tableWrapSx = { overflowX: 'auto', bgcolor: 'background.paper', border: 1, borderColor: 'divider', borderRadius: '20px' }
@@ -63,7 +64,7 @@ export default function AllProductsTab({
   useEffect(() => { setServerPage(1) }, [
     debouncedSearch, filters.filterCategories, filters.filterBrands,
     filters.filterColors, filters.filterDeviceId, filters.filterMsrps,
-    filters.filterVendor, filters.filterMapPrice, filters.filterWholesalePrice,
+    filters.filterVendor, filters.filterMapPrice, filters.filterWholesalePrice, filters.filterWholesaleRanges,
   ])
 
   const productsFilterParams = useMemo(() => ({
@@ -73,16 +74,18 @@ export default function AllProductsTab({
     brand: filters.filterBrands.length ? filters.filterBrands.join(',') : undefined,
     color: filters.filterColors.length ? filters.filterColors.join(',') : undefined,
     msrp_range: filters.filterMsrps.length ? filters.filterMsrps.join(',') : undefined,
+    wholesale_range: filters.filterWholesaleRanges.length ? filters.filterWholesaleRanges.join(',') : undefined,
     vendor_company_reference: filters.filterVendor || undefined,
     has_map_price: filters.filterMapPrice === 'has' ? 'true' : filters.filterMapPrice === 'missing' ? 'false' : undefined,
     has_wholesale_price: filters.filterWholesalePrice === 'has' ? 'true' : filters.filterWholesalePrice === 'missing' ? 'false' : undefined,
   }), [debouncedSearch, filters.filterDeviceId, filters.filterCategories, filters.filterBrands,
-    filters.filterColors, filters.filterMsrps, filters.filterVendor, filters.filterMapPrice, filters.filterWholesalePrice])
+    filters.filterColors, filters.filterMsrps, filters.filterVendor, filters.filterMapPrice, filters.filterWholesalePrice,
+    filters.filterWholesaleRanges])
 
   const { data: productsPage, isLoading, isFetching, refetch: refreshProducts } = useQuery<ProductsPageResponse>({
     queryKey: ['products', 'all', debouncedSearch, filters.filterDeviceId,
       filters.filterCategories, filters.filterBrands, filters.filterColors, filters.filterMsrps,
-      serverPage, filters.filterVendor, filters.filterMapPrice, filters.filterWholesalePrice],
+      serverPage, filters.filterVendor, filters.filterMapPrice, filters.filterWholesalePrice, filters.filterWholesaleRanges],
     queryFn: () => api.get('/catalog/products/', {
       params: { ...productsFilterParams, page: serverPage, page_size: SERVER_PAGE_SIZE },
     }).then(r => r.data),
@@ -302,6 +305,8 @@ export default function AllProductsTab({
                 <TableCell>Category</TableCell>
                 <TableCell align="right">MSRP</TableCell>
                 {(isCixciAdmin || isBuyer || isVendor) && <TableCell align="right">Wholesale</TableCell>}
+                {isBuyer && <TableCell align="right" title="Estimated at MSRP">Est. Profit / Unit</TableCell>}
+                {isBuyer && <TableCell align="right" title="Estimated at MSRP">Est. Margin</TableCell>}
                 <TableCell>Status</TableCell>
                 <TableCell align="center">Actions</TableCell>
               </TableRow>
@@ -345,6 +350,8 @@ export default function AllProductsTab({
                       )}
                     </TableCell>
                   )}
+                  {isBuyer && <TableCell align="right" title={p.estimated_profit?.reason || undefined}>{profitText(p.estimated_profit, p.vendor_wholesale_price_currency)}</TableCell>}
+                  {isBuyer && <TableCell align="right" title={p.estimated_profit?.reason || undefined}>{marginText(p.estimated_profit)}</TableCell>}
                   <TableCell>
                     <StatusChip status={p.status ?? 'unknown'} size="small" />
                   </TableCell>
