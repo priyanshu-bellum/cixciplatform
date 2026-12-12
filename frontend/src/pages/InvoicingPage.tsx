@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
@@ -199,7 +200,14 @@ export default function InvoicingPage() {
   const [selectedInvoiceId, setSelectedInvoiceId] = useState<string | null>(null)
   const [filterType, setFilterType] = useState<string>('all')
   const [filterStatus, setFilterStatus] = useState<string>('all')
-  const [searchQuery, setSearchQuery] = useState<string>('')
+  // Global search lands here with ?q=<invoice number>; a new ?q replaces the search text.
+  const qParam = useSearchParams()[0].get('q')
+  const [searchQuery, setSearchQuery] = useState<string>(qParam ?? '')
+  const [seenQ, setSeenQ] = useState(qParam)
+  if (qParam !== seenQ) {
+    setSeenQ(qParam)
+    if (qParam !== null) setSearchQuery(qParam)
+  }
   const [issueDialogOpen, setIssueDialogOpen] = useState(false)
   const [monthDialogOpen, setMonthDialogOpen] = useState(false)
   const [monthResult, setMonthResult] = useState<MonthRunResult | null>(null)

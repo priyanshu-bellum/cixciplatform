@@ -3,7 +3,7 @@ import CompatibilityFields from '../components/CompatibilityFields'
 import CompatibilityValuesManager from '../components/CompatibilityValuesManager'
 import { normalizedRules, COMPATIBILITY_LABELS } from '../hooks/useCompatibilityOptions'
 import { useQuery } from '@tanstack/react-query'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
 import Button from '@mui/material/Button'
@@ -678,6 +678,20 @@ export default function DevicesPage() {
     setCompProdCategory('')
     setCompProdStatus('')
   }
+
+  // Global search opens a device with ?device=<id>; the parameter is dropped once used.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const deviceParam = searchParams.get('device')
+  useEffect(() => {
+    if (!deviceParam) return
+    let cancelled = false
+    api.get(`/devices/devices/${deviceParam}/`).then(res => { if (!cancelled) handleRowClick(res.data) })
+      .catch(() => { /* not visible to this user: nothing opens */ })
+      .finally(() => {
+        if (!cancelled) setSearchParams(prev => { const next = new URLSearchParams(prev); next.delete('device'); return next }, { replace: true })
+      })
+    return () => { cancelled = true }
+  }, [deviceParam, setSearchParams])
 
   const selectedEditTypeObj = deviceTypes.find((t: any) => t.id === editDeviceType)
 

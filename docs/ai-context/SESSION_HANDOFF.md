@@ -2,7 +2,11 @@
 
 Active task: TASK-019 — in_progress.
 
-TASK-080 (2026-12-12, uncommitted on main): components/layout/PageHeader.tsx, index.css, theme/components.ts,
+TASK-082 (2026-12-13, uncommitted on main): apps/global_search.py, config/urls.py, catalog 0052 / devices 0006
+migrations, schema.yml; frontend GlobalSearch.tsx, navigation/navItems.tsx, Sidebar, AppLayout, CatalogPage,
+DevicesPage, InvoicingPage, CompanyUsersPage; tests/test_global_search.py. Deploy needs migrate.
+
+TASK-080 (2026-12-12, pushed in ec7c1f2): components/layout/PageHeader.tsx, index.css, theme/components.ts,
 catalog/dialogs/ManageProductDialog.tsx. Next: push on request (together with TASK-079).
 
 TASK-079 (2026-12-12, uncommitted on main): catalog/{ProductCard,AllProductsTab,CompatibilityTab}.tsx, OrdersPage.tsx,

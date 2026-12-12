@@ -15902,6 +15902,49 @@ paths:
               schema:
                 $ref: '#/components/schemas/Order'
           description: ''
+  /api/v1/search/:
+    get:
+      operationId: v1_search_retrieve
+      summary: Global search across the records the caller may list
+      parameters:
+      - in: query
+        name: limit
+        schema:
+          type: integer
+        description: Results per group, 1 to 20 (default 5).
+      - in: query
+        name: q
+        schema:
+          type: string
+        description: Search text (2 to 100 characters).
+        required: true
+      - in: query
+        name: type
+        schema:
+          type: string
+          enum:
+          - companies
+          - devices
+          - invoices
+          - orders
+          - products
+          - purchase_orders
+          - shipments
+          - users
+        description: Only this group.
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GlobalSearchResponse'
+          description: ''
   /api/v1/tenant/audit/:
     get:
       operationId: v1_tenant_audit_list
@@ -23057,6 +23100,56 @@ components:
       - company_scope_reference
       - routed_suborder_reference
       - vendor_company_reference
+    GlobalSearchGroup:
+      type: object
+      properties:
+        type:
+          $ref: '#/components/schemas/TypeEnum'
+        label:
+          type: string
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/GlobalSearchItem'
+        count:
+          type: integer
+        more:
+          type: boolean
+      required:
+      - count
+      - items
+      - label
+      - more
+      - type
+    GlobalSearchItem:
+      type: object
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        subtitle:
+          type: string
+        order_id:
+          type: string
+          nullable: true
+        email:
+          type: string
+      required:
+      - id
+      - title
+    GlobalSearchResponse:
+      type: object
+      properties:
+        query:
+          type: string
+        groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/GlobalSearchGroup'
+      required:
+      - groups
+      - query
     InAppNotification:
       type: object
       properties:
@@ -30402,6 +30495,26 @@ components:
       description: |-
         * `USER` - User
         * `SYSTEM` - System
+    TypeEnum:
+      enum:
+      - products
+      - orders
+      - shipments
+      - devices
+      - purchase_orders
+      - invoices
+      - companies
+      - users
+      type: string
+      description: |-
+        * `products` - products
+        * `orders` - orders
+        * `shipments` - shipments
+        * `devices` - devices
+        * `purchase_orders` - purchase_orders
+        * `invoices` - invoices
+        * `companies` - companies
+        * `users` - users
     UpdateKindEnum:
       enum:
       - shipment

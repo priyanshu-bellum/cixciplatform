@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
 import Button from '@mui/material/Button'
@@ -93,7 +94,14 @@ export default function CompanyUsersPage() {
   const [invitations, setInvitations] = useState<Invitation[]>([])
   const [allCapabilities, setAllCapabilities] = useState<CapabilityItem[]>([])
   const [loading, setLoading] = useState(false)
-  const [searchTerm, setSearchTerm] = useState('')
+  // Global search lands here with ?q=<email>; a new ?q replaces the search text.
+  const qParam = useSearchParams()[0].get('q')
+  const [searchTerm, setSearchTerm] = useState(qParam ?? '')
+  const [seenQ, setSeenQ] = useState(qParam)
+  if (qParam !== seenQ) {
+    setSeenQ(qParam)
+    if (qParam !== null) setSearchTerm(qParam)
+  }
 
   // Invite modal state
   const [showInviteModal, setShowInviteModal] = useState(false)

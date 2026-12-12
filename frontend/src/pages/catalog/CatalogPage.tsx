@@ -77,7 +77,7 @@ export default function CatalogPage() {
   })
 
   // Tab state — read initial tab from URL (e.g. ?tab=projection from Device Catalog)
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
   const initialTab = (() => {
     const t = searchParams.get('tab')
     if (t === 'my-compatibility' || t === 'projection') return 'projection'
@@ -187,6 +187,22 @@ export default function CatalogPage() {
       setSelectedManageProduct(detailRes.data)
     } catch { /* ignored on purpose */ }
   }
+
+  // Global search opens a product with ?product=<id>; the parameter is dropped once used.
+  const productParam = searchParams.get('product')
+  useEffect(() => {
+    if (!productParam) return
+    let cancelled = false
+    api.get(`/catalog/products/${productParam}/`).then(res => {
+      if (cancelled) return
+      setSelectedManageProduct(res.data)
+      setShowManageDialog(true)
+    }).catch(() => { /* not visible to this user: nothing opens */ }).finally(() => {
+      if (cancelled) return
+      setSearchParams(prev => { const next = new URLSearchParams(prev); next.delete('product'); return next }, { replace: true })
+    })
+    return () => { cancelled = true }
+  }, [productParam, setSearchParams])
 
   const handleEditProduct = (p: any) => {
     setEditingProduct(p)

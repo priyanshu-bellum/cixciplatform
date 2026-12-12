@@ -4,6 +4,12 @@ Historical implementation changes belong in Git history and existing release gui
 they are not reconstructed as newly verified facts here. Add meaningful entries
 chronologically with task, reason, files/features/contracts, verification and risk.
 
+## 2026-12-13 — TASK-082 — Global search
+
+- Header search and Ctrl/Cmd+K search products, orders, shipments, devices, POs, invoices, companies and users within
+  each role's own scope; trigram indexes for products and devices (catalog 0052, devices 0006).
+- Verification: 10 new tests, full suite 1367 passed, headless Chrome on the local copy.
+
 ## 2026-12-12 — TASK-080 — Mobile layout across the portal
 
 - Page headers, card grids, legacy headers/tabs, dialogs and the product details header fit a 390px phone.

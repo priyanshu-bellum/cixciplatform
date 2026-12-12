@@ -43,12 +43,15 @@ from apps.audit.urls import urlpatterns as audit_urls
 from apps.tenant.maintenance import MaintenanceView
 from apps.integration.urls import urlpatterns as vendor_catalog_urls
 
+from apps.global_search import GlobalSearchView  # noqa: E402
+
 api_v1 = [
     # ── Phase 1: Foundation ───────────────────────────────────
     path("auth/",           include(auth_urls)),
     path("tenant/",         include(tenant_urls)),
     path("audit/",          include(audit_urls)),
     path("maintenance/",    MaintenanceView.as_view(), name="platform-maintenance"),
+    path("search/",         GlobalSearchView.as_view(), name="global-search"),
 
 
     # ── Phase 2: Catalog ──────────────────────────────────────

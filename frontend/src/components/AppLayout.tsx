@@ -12,7 +12,7 @@ import LightModeIcon from '@mui/icons-material/LightModeOutlined'
 import DarkModeIcon from '@mui/icons-material/DarkModeOutlined'
 import Sidebar, { DRAWER_WIDTH } from './Sidebar'
 import { useThemeMode } from '../theme/ThemeProvider'
-import SearchBar from './forms/SearchBar'
+import GlobalSearch from './GlobalSearch'
 import NotificationBell from './NotificationBell'
 
 const TITLES: Record<string, string> = {
@@ -103,10 +103,7 @@ export default function AppLayout() {
 
             <Box sx={{ flex: 1 }} />
 
-            <SearchBar
-              sx={{ display: { xs: 'none', sm: 'flex' }, maxWidth: 240 }}
-              size="small"
-            />
+            <GlobalSearch />
 
             <Tooltip title={`Switch to ${mode === 'dark' ? 'light' : 'dark'} mode`}>
               <IconButton onClick={toggleMode} size="small">
