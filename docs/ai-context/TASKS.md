@@ -22,7 +22,19 @@ TASK-002–008 record earlier discoveries. IDs are permanent.
   compatibility rows, 1126 images, 24 renditions, 6 versions, 6 buyer projections, 1144 stored files. Not applied
   locally.
 - Tests: test_purge_vendor_products.py (5).
-- Next: push and deploy; Cloud SQL backup; live dry run; user decides on ordered products; live --apply.
+- Live 2026-12-12 (user, no backup by user's choice): dry run 238 products (1 ordered, included), 7853 compatibility
+  rows, 1123 images/files, 4 buyer projections; --include-ordered --apply run by the user.
+- Vendor companies (user 2026-12-12: remove cellhelmet, Apple, New Vendor, vendor completely; TASK-077 B):
+  `manage.py purge_vendor_company --vendor <name> [--vendor ...] [--apply] [--allow-orders]`
+  (apps/tenant/management/commands/). Dry run by default. Refuses a vendor that still has products, and one named on
+  routing/procurement/invoicing/fulfillment or vendor order/finance records unless --allow-orders (those records stay
+  and then show no vendor name). Deletes catalog connections (feed items, sync runs, budgets), buyer relationships,
+  memberships, entities, the company and its cascaded rows; deactivates users left without any company (never CIXCI
+  admins); one TENANT_VENDOR_PURGED audit record per vendor. Tests: test_purge_vendor_company.py (4).
+- Local copy (applied 2026-12-12): migrations integration 0016 / invoicing 0005 applied; cellhelmet products purged
+  with --keep-files; the four vendors deleted with --allow-orders (cellhelmet: 1 routed suborder, 1 PO kept); 4 users
+  deactivated; admin order, PO, vendor list, product and filter APIs return 200; the old order shows a blank vendor.
+- Next: push and deploy; live dry run of purge_vendor_company; --allow-orders --apply. Brand CCK (TASK-077 B) not done.
 
 ## TASK-080 — Mobile layout across the portal
 
