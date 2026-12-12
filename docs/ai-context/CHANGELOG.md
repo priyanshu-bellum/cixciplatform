@@ -4,6 +4,12 @@ Historical implementation changes belong in Git history and existing release gui
 they are not reconstructed as newly verified facts here. Add meaningful entries
 chronologically with task, reason, files/features/contracts, verification and risk.
 
+## 2026-12-13 — TASK-083 — Faster deploys
+
+- Backend workers configurable (default 3), one backend image per environment, frontend Docker build without the
+  type check, npm/pip build caches, deploy/deploy.sh.
+- Verification: compose config, throwaway build on the local Docker, bash -n.
+
 ## 2026-12-13 — TASK-082 — Global search
 
 - Header search and Ctrl/Cmd+K search products, orders, shipments, devices, POs, invoices, companies and users within

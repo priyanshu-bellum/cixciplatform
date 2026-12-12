@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1
 FROM python:3.12-slim
 
 WORKDIR /app
@@ -9,7 +10,8 @@ RUN apt-get update && apt-get install -y \
 
 # Install Python dependencies
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# The pip cache survives between builds, so a changed requirements.txt downloads only what is new.
+RUN --mount=type=cache,target=/root/.cache/pip pip install -r requirements.txt
 
 # Copy source
 COPY . .

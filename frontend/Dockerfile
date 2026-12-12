@@ -1,8 +1,10 @@
+# syntax=docker/dockerfile:1
 # Step 1: Build the Vite app
 FROM node:20-alpine AS build
 WORKDIR /app
 COPY package*.json ./
-RUN npm ci
+# The npm cache survives between builds, so a changed package-lock downloads only what is new.
+RUN --mount=type=cache,target=/root/.npm npm ci --prefer-offline --no-audit --no-fund
 COPY . .
 ARG VITE_API_URL
 ENV VITE_API_URL=$VITE_API_URL
@@ -11,7 +13,9 @@ ARG VITE_GLITCHTIP_DSN=""
 ENV VITE_GLITCHTIP_DSN=$VITE_GLITCHTIP_DSN
 ARG VITE_GLITCHTIP_ENVIRONMENT=""
 ENV VITE_GLITCHTIP_ENVIRONMENT=$VITE_GLITCHTIP_ENVIRONMENT
-RUN npm run build
+# Bundle only. Type checking (tsc -b, part of `npm run build`) runs before every push; on the
+# 2-CPU / 4 GB server it doubled the build time and memory.
+RUN npx vite build
 
 # Step 2: Serve the files using Nginx
 FROM nginx:alpine

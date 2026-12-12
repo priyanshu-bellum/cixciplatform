@@ -2,7 +2,10 @@
 
 Active task: TASK-019 — in_progress.
 
-TASK-082 (2026-12-13, uncommitted on main): apps/global_search.py, config/urls.py, catalog 0052 / devices 0006
+TASK-083 (2026-12-13, uncommitted on main): docker-compose.prod.yml, backend/Dockerfile, frontend/Dockerfile,
+deploy/deploy.sh, test.env.example, live.env.example. Next: push on request; first server run of deploy.sh.
+
+TASK-082 (2026-12-13, pushed in 8ae7c80): apps/global_search.py, config/urls.py, catalog 0052 / devices 0006
 migrations, schema.yml; frontend GlobalSearch.tsx, navigation/navItems.tsx, Sidebar, AppLayout, CatalogPage,
 DevicesPage, InvoicingPage, CompanyUsersPage; tests/test_global_search.py. Deploy needs migrate.
 

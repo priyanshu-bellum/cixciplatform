@@ -1,5 +1,3 @@
-version: "3.9"
-
 services:
   redis:
     image: redis:7-alpine
@@ -9,11 +7,14 @@ services:
     restart: always
 
   backend:
+    # One image per environment; celery and celery-beat run the same image (built once).
     build:
       context: ./backend
       dockerfile: Dockerfile
+    image: cixci-backend:${ENV_NAME}
     container_name: cixci_backend_${ENV_NAME}
-    command: uvicorn config.asgi:application --host 0.0.0.0 --port 8000 --workers 6 --proxy-headers --timeout-keep-alive 65 --limit-concurrency 100
+    # 2 CPUs on the server: more async workers only cost memory (about 80 MB each).
+    command: uvicorn config.asgi:application --host 0.0.0.0 --port 8000 --workers ${UVICORN_WORKERS:-3} --proxy-headers --timeout-keep-alive 65 --limit-concurrency 100
     volumes:
       - ./backend:/app
     ports:
@@ -53,9 +54,8 @@ services:
     restart: always
 
   celery:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
+    image: cixci-backend:${ENV_NAME}
+    pull_policy: never
     container_name: cixci_celery_${ENV_NAME}
     command: celery -A config worker -l info -Q celery,vendor_catalog,vendor_commerce
     volumes:
@@ -89,9 +89,8 @@ services:
     restart: always
 
   celery-beat:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
+    image: cixci-backend:${ENV_NAME}
+    pull_policy: never
     container_name: cixci_beat_${ENV_NAME}
     command: celery -A config beat -l info --scheduler apps.tenant.maintenance:MaintenanceAwareScheduler
     volumes:
