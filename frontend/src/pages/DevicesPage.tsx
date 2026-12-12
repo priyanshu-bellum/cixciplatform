@@ -414,7 +414,7 @@ export default function DevicesPage() {
   // TanStack queries
   // Debounced search + previous results kept on screen so the list does not flash while typing
   const debouncedSearch = useDebouncedValue(search, 300)
-  const { data, isLoading, isFetching: isFetchingDevices, refetch: refreshDevices } = useQuery({
+  const { data, isLoading: isFirstLoad, isPlaceholderData, refetch: refreshDevices } = useQuery({
     queryKey: ['devices', debouncedSearch, filterManufacturer, filterType, filterStatus],
     queryFn: () => api.get('/devices/devices/', {
       params: {
@@ -427,6 +427,8 @@ export default function DevicesPage() {
     }).then(r => r.data),
     placeholderData: (previous: any) => previous,
   })
+  // Skeletons on the first load and while a new search / filter loads.
+  const isLoading = isFirstLoad || isPlaceholderData
 
   const { data: portfolio, refetch: refreshPortfolio } = useQuery({
     queryKey: ['my-devices'],
@@ -1045,7 +1047,7 @@ export default function DevicesPage() {
       </Box>
 
       {/* Summary of the devices matching the current All Devices filters */}
-      {!isLoading && (
+      {!isFirstLoad && (
         <div className="dc-stats">
           <DeviceStat ink label="Devices" value={deviceStats.total.toLocaleString()} />
           <DeviceStat label="Available" value={deviceStats.available.toLocaleString()} tone="var(--green)" />
@@ -1084,7 +1086,7 @@ export default function DevicesPage() {
                 onChange={e => setSearch(e.target.value)}
                 sx={searchSx}
               />
-              {!isLoading && (
+              {!isFirstLoad && (
                 <Typography sx={{ fontSize: 13, color: 'text.secondary', whiteSpace: 'nowrap' }}>
                   <Box component="span" sx={{ fontWeight: 700, color: 'text.primary' }}>{totalDevices.toLocaleString()}</Box>{' '}
                   {totalDevices === 1 ? 'device' : 'devices'}
@@ -1271,7 +1273,7 @@ export default function DevicesPage() {
               <Typography variant="body2" color="text.secondary">Import devices via CSV to get started</Typography>
             </Box>
           ) : (
-            <div className="dc-grid" style={{ opacity: isFetchingDevices ? 0.6 : 1, transition: 'opacity 0.2s' }}>
+            <div className="dc-grid">
               {paginatedDevices.map((d: any) => (
                 <DeviceCard
                   key={d.id}

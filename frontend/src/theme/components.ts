@@ -215,6 +215,8 @@ export const components: Components<Theme> = {
     },
   },
   MuiTabs: {
+    // Every tab bar scrolls sideways (swipe, or the arrows) when its tabs are wider than the screen.
+    defaultProps: { variant: 'scrollable', scrollButtons: 'auto', allowScrollButtonsMobile: true },
     styleOverrides: {
       root: { minHeight: 40 },
     },

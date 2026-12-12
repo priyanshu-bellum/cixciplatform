@@ -4,6 +4,16 @@ Historical implementation changes belong in Git history and existing release gui
 they are not reconstructed as newly verified facts here. Add meaningful entries
 chronologically with task, reason, files/features/contracts, verification and risk.
 
+## 2026-12-12 — TASK-080 — Mobile layout across the portal
+
+- Page headers, card grids, legacy headers/tabs, dialogs and the product details header fit a 390px phone.
+- Verification: headless Chrome audit of 49 pages x 3 roles and 7 dialogs on the local copy; tsc, eslint = HEAD, build.
+
+## 2026-12-12 — TASK-079 — Skeletons while a search or filter loads
+
+- Catalog, Orders and Devices show skeletons while a new search/filter/page loads instead of fading the old rows.
+- Verification: tsc, eslint = HEAD, build; headless Chrome with a slowed network on the local copy.
+
 ## 2026-12-11 — TASK-078 — Buyer estimated profit / margin and price filters
 
 - Buyers see Estimated Gross Profit / Unit and Estimated Gross Margin (%) at MSRP in the catalog list, cards and details,

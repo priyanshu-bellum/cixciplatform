@@ -2,7 +2,13 @@
 
 Active task: TASK-019 — in_progress.
 
-TASK-078 (2026-12-11, uncommitted on main): pricing/services.py, integration/authentication.py, catalog/api.py,
+TASK-080 (2026-12-12, uncommitted on main): components/layout/PageHeader.tsx, index.css, theme/components.ts,
+catalog/dialogs/ManageProductDialog.tsx. Next: push on request (together with TASK-079).
+
+TASK-079 (2026-12-12, uncommitted on main): catalog/{ProductCard,AllProductsTab,CompatibilityTab}.tsx, OrdersPage.tsx,
+DevicesPage.tsx, deploy/glitchtip/README.md. Next: push on request.
+
+TASK-078 (2026-12-11, pushed in 6549a05): pricing/services.py, integration/authentication.py, catalog/api.py,
 schema.yml; frontend catalog/{profitEstimate.ts, ProductFilterBar, AllProductsTab, CompatibilityTab, ProductCard, types,
 hooks/useCatalogFilters, dialogs/ManageProductDialog}; tests/test_buyer_profit_estimate.py. Next: user review, push on request.
 

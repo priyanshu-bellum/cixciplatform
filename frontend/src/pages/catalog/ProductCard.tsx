@@ -396,3 +396,29 @@ export function ProductCardSkeleton() {
     </Box>
   )
 }
+
+// Results area while a page of products loads (first load, search, filter or page change).
+// The filter bar stays mounted so the search box keeps focus while typing.
+export function ProductResultsSkeleton({ viewMode, rows = 8 }: { viewMode: 'grid' | 'table'; rows?: number }) {
+  if (viewMode === 'grid') {
+    return (
+      <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(264px, 1fr))', gap: 2 }}>
+        {Array.from({ length: rows }).map((_, i) => <ProductCardSkeleton key={i} />)}
+      </Box>
+    )
+  }
+  return (
+    <Box sx={{ bgcolor: 'background.paper', border: 1, borderColor: 'divider', borderRadius: '20px', p: 2 }}>
+      {Array.from({ length: rows }).map((_, i) => (
+        <Box key={i} sx={{ display: 'flex', alignItems: 'center', gap: 2, py: 1, borderBottom: i < rows - 1 ? 1 : 0, borderColor: 'divider' }}>
+          <Skeleton variant="rounded" width={40} height={40} />
+          <Skeleton variant="text" sx={{ flex: 3 }} />
+          <Skeleton variant="text" sx={{ flex: 2 }} />
+          <Skeleton variant="text" sx={{ flex: 2 }} />
+          <Skeleton variant="text" sx={{ flex: 1 }} />
+          <Skeleton variant="rounded" width={60} height={22} sx={{ borderRadius: '10px' }} />
+        </Box>
+      ))}
+    </Box>
+  )
+}

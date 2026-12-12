@@ -161,12 +161,14 @@ export default function OrdersPage() {
   })
 
   // Fetch orders list
-  const { data, isLoading, isError: isListError, error: listError, refetch: refetchOrders } = useQuery({
+  const { data, isLoading: isFirstLoad, isPlaceholderData, isError: isListError, error: listError, refetch: refetchOrders } = useQuery({
     queryKey: ['orders', listParams],
     queryFn: () => api.get('/routing/orders/', { params: { paginate: 'false', ...listParams } }).then(r => r.data),
     placeholderData: keepPreviousData,
   })
   const orders = data?.results ?? (Array.isArray(data) ? data : [])
+  // Skeleton rows on the first load and while a new search / filter loads.
+  const isLoading = isFirstLoad || isPlaceholderData
 
   const {
     currentPage,

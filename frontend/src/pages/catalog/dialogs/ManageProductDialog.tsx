@@ -408,9 +408,9 @@ export default function ManageProductDialog({
         slotProps={{ paper: { sx: { borderRadius: '24px', overflow: 'hidden', height: { md: 'min(880px, calc(100% - 64px))' } } } }}
       >
         {/* ── Header ───────────────────────────────────────────────────────── */}
-        <Box sx={{ px: 3, pt: 2.5, pb: 2, display: 'flex', gap: 2, alignItems: 'center', bgcolor: 'background.paper' }}>
+        <Box sx={{ px: { xs: 2, sm: 3 }, pt: 2.5, pb: 2, display: 'flex', gap: { xs: 1.5, sm: 2 }, alignItems: 'center', bgcolor: 'background.paper' }}>
           <Box sx={{
-            width: 64, height: 64, flexShrink: 0,
+            width: { xs: 48, sm: 64 }, height: { xs: 48, sm: 64 }, flexShrink: 0,
             borderRadius: '14px', bgcolor: 'var(--bg-elevated)',
             display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden',
             color: 'text.disabled', fontSize: 20, fontWeight: 600,
@@ -436,7 +436,7 @@ export default function ManageProductDialog({
                 )}
               </Typography>
             )}
-            <Typography sx={{ fontWeight: 600, fontSize: 17, lineHeight: 1.25, letterSpacing: '-0.01em', mb: 0.75 }}>
+            <Typography sx={{ fontWeight: 600, fontSize: { xs: 15, sm: 17 }, lineHeight: 1.25, letterSpacing: '-0.01em', mb: 0.75 }}>
               {product.name}
             </Typography>
             <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -448,12 +448,16 @@ export default function ManageProductDialog({
                   {product.product_category}
                 </Box>
               )}
+              <Typography component="span" sx={{ display: { xs: 'inline', sm: 'none' }, fontSize: 12, fontWeight: 600, textTransform: 'capitalize',
+                color: product.status === 'active' ? 'success.main' : product.status === 'inactive' ? 'error.main' : 'warning.main' }}>
+                {(product.status || 'unknown').replace(/_/g, ' ')}
+              </Typography>
             </Box>
           </Box>
 
-          {/* Status Indicator */}
+          {/* Status Indicator (phones: below the title, so the name keeps the width) */}
           <Box sx={{
-            display: 'inline-flex', alignItems: 'center', gap: 0.75, flexShrink: 0,
+            display: { xs: 'none', sm: 'inline-flex' }, alignItems: 'center', gap: 0.75, flexShrink: 0,
             height: 30, px: 1.5, borderRadius: '999px', border: 1, borderColor: 'divider',
           }}>
             <Box sx={{
@@ -479,7 +483,7 @@ export default function ManageProductDialog({
         <Box
           role="tablist"
           sx={{
-            px: 3, pb: 2,
+            px: { xs: 2, sm: 3 }, pb: 2,
             borderBottom: 1, borderColor: 'divider',
             display: 'flex', gap: 1, flexWrap: 'wrap',
             bgcolor: 'background.paper',
@@ -502,7 +506,7 @@ export default function ManageProductDialog({
 
         {/* ── Dialog Content ───────────────────────────────────────────────── */}
         <DialogContent sx={{ p: 0, bgcolor: 'background.default' }}>
-          <Box sx={{ p: 2.5 }}>
+          <Box sx={{ p: { xs: 1.5, sm: 2.5 } }}>
 
             {/* ════════════════════════════════════════════════════════════════ */}
             {/* 1. DETAILS TAB                                                  */}

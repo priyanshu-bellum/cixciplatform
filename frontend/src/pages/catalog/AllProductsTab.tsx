@@ -7,7 +7,6 @@ import TableHead from '@mui/material/TableHead'
 import TableBody from '@mui/material/TableBody'
 import TableRow from '@mui/material/TableRow'
 import TableCell from '@mui/material/TableCell'
-import Skeleton from '@mui/material/Skeleton'
 import Button from '@mui/material/Button'
 import ShoppingBagIcon from '@mui/icons-material/ShoppingBag'
 import api from '../../lib/apiClient'
@@ -16,7 +15,7 @@ import { SERVER_PAGE_SIZE } from './constants'
 import { useCatalogFilters } from './hooks/useCatalogFilters'
 import { useCatalogBrandOptions } from './hooks/useCatalogBrandOptions'
 import { useDebouncedValue } from '../../hooks/useDebouncedValue'
-import ProductCard, { ProductCardSkeleton } from './ProductCard'
+import ProductCard, { ProductResultsSkeleton } from './ProductCard'
 import ProductFilterBar from './ProductFilterBar'
 import { Pagination } from '../../components/Pagination'
 import StatusChip from '../../components/data-display/StatusChip'
@@ -82,7 +81,7 @@ export default function AllProductsTab({
     filters.filterColors, filters.filterMsrps, filters.filterVendor, filters.filterMapPrice, filters.filterWholesalePrice,
     filters.filterWholesaleRanges])
 
-  const { data: productsPage, isLoading, isFetching, refetch: refreshProducts } = useQuery<ProductsPageResponse>({
+  const { data: productsPage, isLoading, isPlaceholderData, refetch: refreshProducts } = useQuery<ProductsPageResponse>({
     queryKey: ['products', 'all', debouncedSearch, filters.filterDeviceId,
       filters.filterCategories, filters.filterBrands, filters.filterColors, filters.filterMsrps,
       serverPage, filters.filterVendor, filters.filterMapPrice, filters.filterWholesalePrice, filters.filterWholesaleRanges],
@@ -199,42 +198,7 @@ export default function AllProductsTab({
           viewMode={viewMode}
           onViewModeChange={setViewMode}
         />
-        {viewMode === 'grid' ? (
-          <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(264px, 1fr))', gap: 2 }}>
-            {Array.from({ length: 12 }).map((_, i) => (
-              <ProductCardSkeleton key={i} />
-            ))}
-          </Box>
-        ) : (
-          <Box sx={{ ...tableWrapSx }}>
-            <Table size="small">
-              <TableHead>
-                <TableRow>
-                  <TableCell sx={{ width: 60 }}>Image</TableCell>
-                  <TableCell>Name</TableCell>
-                  <TableCell>SKU</TableCell>
-                  <TableCell>Brand</TableCell>
-                  <TableCell>Category</TableCell>
-                  <TableCell align="right">MSRP</TableCell>
-                  <TableCell>Status</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {Array.from({ length: 8 }).map((_, i) => (
-                  <TableRow key={i}>
-                    <TableCell><Skeleton variant="rounded" width={40} height={40} /></TableCell>
-                    <TableCell><Skeleton variant="text" width="70%" /></TableCell>
-                    <TableCell><Skeleton variant="text" width="60%" /></TableCell>
-                    <TableCell><Skeleton variant="text" width="50%" /></TableCell>
-                    <TableCell><Skeleton variant="text" width="60%" /></TableCell>
-                    <TableCell align="right"><Skeleton variant="text" width="40%" sx={{ ml: 'auto' }} /></TableCell>
-                    <TableCell><Skeleton variant="rounded" width={60} height={22} sx={{ borderRadius: '10px' }} /></TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </Box>
-        )}
+        <ProductResultsSkeleton viewMode={viewMode} />
       </Box>
     )
   }
@@ -264,7 +228,9 @@ export default function AllProductsTab({
         onViewModeChange={setViewMode}
       />
 
-      {products.length === 0 && !isLoading ? (
+      {isPlaceholderData ? (
+        <ProductResultsSkeleton viewMode={viewMode} />
+      ) : products.length === 0 && !isLoading ? (
         <Box sx={{ textAlign: 'center', py: 8, px: 2, border: '1px dashed', borderColor: 'divider', borderRadius: '20px' }}>
           <ShoppingBagIcon sx={{ fontSize: 48, color: 'text.disabled', mb: 2 }} />
           <Typography variant="h6" color="text.secondary">
@@ -275,7 +241,7 @@ export default function AllProductsTab({
           </Typography>
         </Box>
       ) : viewMode === 'grid' ? (
-        <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(264px, 1fr))', gap: 2, opacity: isFetching ? 0.6 : 1, transition: 'opacity 0.2s' }}>
+        <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(264px, 1fr))', gap: 2 }}>
           {products.map((p: any) => (
             <ProductCard
               key={p.id}
@@ -294,7 +260,7 @@ export default function AllProductsTab({
           ))}
         </Box>
       ) : (
-        <Box sx={{ ...tableWrapSx, opacity: isFetching ? 0.6 : 1, transition: 'opacity 0.2s' }}>
+        <Box sx={{ ...tableWrapSx }}>
           <Table size="small">
             <TableHead>
               <TableRow>

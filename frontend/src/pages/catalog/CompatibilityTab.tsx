@@ -20,7 +20,7 @@ import { SERVER_PAGE_SIZE } from './constants'
 import { useCatalogFilters } from './hooks/useCatalogFilters'
 import { useCatalogBrandOptions } from './hooks/useCatalogBrandOptions'
 import { useDebouncedValue } from '../../hooks/useDebouncedValue'
-import ProductCard, { ProductCardSkeleton } from './ProductCard'
+import ProductCard, { ProductCardSkeleton, ProductResultsSkeleton } from './ProductCard'
 import { marginText, profitText } from './profitEstimate'
 import ProductFilterBar from './ProductFilterBar'
 import { Pagination } from '../../components/Pagination'
@@ -101,7 +101,7 @@ export default function CompatibilityTab({
   }), [debouncedSearch, filters.filterDeviceId, filters.filterCategories, filters.filterBrands,
     filters.filterColors, filters.filterMsrps, filters.filterWholesaleRanges, filters.filterMapPrice])
 
-  const { data: productsPage, isLoading, isFetching } = useQuery<ProductsPageResponse>({
+  const { data: productsPage, isLoading, isPlaceholderData } = useQuery<ProductsPageResponse>({
     queryKey: ['products', 'projection', debouncedSearch, filters.filterDeviceId,
       filters.filterCategories, filters.filterBrands, filters.filterColors, filters.filterMsrps,
       filters.filterWholesaleRanges, filters.filterMapPrice, projection?.last_recalculated_at, serverPage],
@@ -272,7 +272,9 @@ export default function CompatibilityTab({
         onViewModeChange={setViewMode}
       />
 
-      {products.length === 0 && !isLoading ? (
+      {isLoading || isPlaceholderData ? (
+        <ProductResultsSkeleton viewMode={viewMode} />
+      ) : products.length === 0 ? (
         <Box sx={{ textAlign: 'center', py: 8, px: 2, border: '1px dashed', borderColor: 'divider', borderRadius: '20px' }}>
           <ShoppingBagIcon sx={{ fontSize: 48, color: 'text.disabled', mb: 2 }} />
           <Typography variant="h6" color="text.secondary">{compatEmptyState.title}</Typography>

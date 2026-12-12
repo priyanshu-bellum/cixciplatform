@@ -92,7 +92,7 @@ DNS first: an **A record** `errors.cixci.com` → `34.70.87.253` (the address
    arrive from the test backend:
 
    ```bash
-   sudo docker exec cixci_backend_test python -c "import django; django.setup(); import sentry_sdk; sentry_sdk.capture_message('GlitchTip check from test'); sentry_sdk.flush()"
+   sudo docker exec cixci_backend_test python manage.py shell -c "import sentry_sdk; sentry_sdk.capture_message('GlitchTip check from test'); sentry_sdk.flush()"
    ```
 
    If nothing arrives, the backend container cannot reach `https://errors.cixci.com`;
