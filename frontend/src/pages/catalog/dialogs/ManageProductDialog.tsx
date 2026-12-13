@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react'
+import React, { useState, useEffect, useMemo, useRef } from 'react'
 import Dialog from '@mui/material/Dialog'
 import DialogContent from '@mui/material/DialogContent'
 import DialogActions from '@mui/material/DialogActions'
@@ -134,6 +134,10 @@ export default function ManageProductDialog({
   // ─── Local State ─────────────────────────────────────────────────────────
   const [activeTab, setActiveTab] = useState<TabKey>('details')
   const [activeDetailImageUrl, setActiveDetailImageUrl] = useState<string | null>(null)
+  // Long galleries: the thumbnail strip scrolls; the URL list shows the first few until expanded.
+  const [showAllImageUrls, setShowAllImageUrls] = useState(false)
+  const thumbStripRef = useRef<HTMLDivElement>(null)
+  const swipeStartX = useRef<number | null>(null)
 
   // Compatibility tab
   const [quickAddDeviceId, setQuickAddDeviceId] = useState('')
@@ -370,6 +374,11 @@ export default function ManageProductDialog({
   }
 
   // ─── Image Navigation ───────────────────────────────────────────────────
+  // Keep the active thumbnail in view when the image changes (arrows, swipe or click).
+  useEffect(() => {
+    thumbStripRef.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' })
+  }, [activeDetailImageUrl])
+
   const navigateImage = (direction: -1 | 1) => {
     if (!activeDetailImageUrl || allImages.length <= 1) return
     const idx = allImages.indexOf(activeDetailImageUrl)
@@ -512,13 +521,22 @@ export default function ManageProductDialog({
               <Box sx={{ display: 'flex', gap: 2.5, flexWrap: 'wrap' }}>
 
                 {/* ── Left Column: Image Gallery ─────────────────────────── */}
-                <Box sx={{ flex: '1 1 320px', display: 'flex', flexDirection: 'column', gap: 2 }}>
+                <Box sx={{ flex: '1 1 320px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
 
                   {/* Image Viewer Card */}
                   <Box sx={{ bgcolor: 'background.paper', borderRadius: '16px', border: 1, borderColor: 'divider', p: 1.25 }}>
                     {/* Main Image */}
-                    <Box sx={{
-                      width: '100%', height: 340,
+                    <Box
+                      onTouchStart={e => { swipeStartX.current = e.touches[0].clientX }}
+                      onTouchEnd={e => {
+                        const start = swipeStartX.current
+                        swipeStartX.current = null
+                        if (start === null || allImages.length < 2) return
+                        const moved = e.changedTouches[0].clientX - start
+                        if (Math.abs(moved) > 40) navigateImage(moved < 0 ? 1 : -1)
+                      }}
+                      sx={{
+                      width: '100%', height: { xs: 280, sm: 340 },
                       position: 'relative',
                       display: 'flex', alignItems: 'center', justifyContent: 'center',
                       bgcolor: 'var(--bg-elevated)', borderRadius: '12px', overflow: 'hidden',
@@ -571,16 +589,25 @@ export default function ManageProductDialog({
 
                     {/* Thumbnail Strip */}
                     {allImages.length > 1 && (
-                      <Box sx={{ display: 'flex', gap: 1, pt: 1.25, overflowX: 'auto' }}>
+                      <Box ref={thumbStripRef} sx={{
+                        display: 'flex', gap: 1, pt: 1.25, pb: 0.5, overflowX: 'auto', scrollSnapType: 'x proximity',
+                        scrollbarWidth: 'thin', WebkitOverflowScrolling: 'touch',
+                        // Faded edges tell that more thumbnails are off screen.
+                        ...(allImages.length > 5 && {
+                          maskImage: 'linear-gradient(to right, transparent 0, #000 16px, #000 calc(100% - 16px), transparent 100%)',
+                          px: 1,
+                        }),
+                      }}>
                         {allImages.map((imgUrl, i) => (
                           <Box
                             key={i}
                             component="button"
                             type="button"
                             aria-label={`Show image ${i + 1}`}
+                            aria-current={activeDetailImageUrl === imgUrl}
                             onClick={() => setActiveDetailImageUrl(imgUrl)}
                             sx={{
-                              width: 58, height: 58, p: 0.5, flexShrink: 0,
+                              width: 58, height: 58, p: 0.5, flexShrink: 0, scrollSnapAlign: 'start',
                               border: '2px solid',
                               borderColor: activeDetailImageUrl === imgUrl ? 'text.primary' : 'transparent',
                               borderRadius: '12px',
@@ -609,7 +636,7 @@ export default function ManageProductDialog({
                       <Typography variant="caption" color="text.disabled">{'—'}</Typography>
                     ) : (
                       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75 }}>
-                        {allImages.map((url, i) => (
+                        {(showAllImageUrls ? allImages : allImages.slice(0, 4)).map((url, i) => (
                           <Box key={i} sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
                             <Typography variant="caption" color="text.disabled" sx={{ flexShrink: 0, fontFamily: 'monospace' }}>{i + 1}.</Typography>
                             <Typography
@@ -629,13 +656,19 @@ export default function ManageProductDialog({
                             </Tooltip>
                           </Box>
                         ))}
+                        {allImages.length > 4 && (
+                          <Button size="small" onClick={() => setShowAllImageUrls(v => !v)}
+                            sx={{ alignSelf: 'flex-start', textTransform: 'none', px: 0.5, minWidth: 0 }}>
+                            {showAllImageUrls ? 'Show fewer' : `Show all ${allImages.length}`}
+                          </Button>
+                        )}
                       </Box>
                     )}
                   </SectionCard>
                 </Box>
 
                 {/* ── Right Column: Product Info ──────────────────────────── */}
-                <Box sx={{ flex: '2 2 400px', display: 'flex', flexDirection: 'column', gap: 2 }}>
+                <Box sx={{ flex: '2 2 400px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
 
                   {/* Pricing */}
                   <SectionCard title="Pricing">
