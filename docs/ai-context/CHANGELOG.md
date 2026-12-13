@@ -4,6 +4,11 @@ Historical implementation changes belong in Git history and existing release gui
 they are not reconstructed as newly verified facts here. Add meaningful entries
 chronologically with task, reason, files/features/contracts, verification and risk.
 
+## 2026-12-13 — TASK-086 — Download the vendor images still missing
+
+- `manage.py fetch_missing_vendor_images` reports and (with --apply) downloads the feed images products do not hold yet.
+- Verification: 4 new tests, media tests, full suite 1375 passed, report on the local copy.
+
 ## 2026-12-13 — TASK-085 — Product page with related products
 
 - /catalog/products/<id> shows the product with variants, products for the same devices and similar products, all in

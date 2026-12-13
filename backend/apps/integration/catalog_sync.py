@@ -145,7 +145,57 @@ def _process_deferred_images(deferred_images, top_up=False):
 IMAGE_RETRY_BACKOFF_SECONDS = 6 * 60 * 60
 
 
-def retry_missing_vendor_images(limit=200):
+def _missing_image_rows(vendor_company_id=None):
+    """Listed feed rows linked to a product, oldest first (optionally one vendor)."""
+    from .models import VendorCatalogItem
+    rows = VendorCatalogItem.objects.filter(product__isnull=False, connection__is_retired=False, is_listed=True)
+    if vendor_company_id:
+        rows = rows.filter(connection__vendor_company_id=vendor_company_id)
+    return rows.select_related("connection", "connection__vendor_company", "product").order_by("last_seen_at", "pk")
+
+
+def _feed_images(item):
+    from .catalog_import import mapped_values
+    try:
+        fields, _ = mapped_values(item.payload, item.connection.config)
+    except (KeyError, TypeError):
+        fields = {}
+    images = fields.get("images")
+    return images if images and isinstance(images, list) else None
+
+
+def missing_vendor_images_report(vendor_company_id=None):
+    """Per vendor: listed products, products without a primary image, products and image URLs still to download.
+
+    Reads only the stored feed rows and media records; nothing is downloaded.
+    """
+    from itertools import islice
+    from .catalog_media import stored_source_urls, urls_to_fetch
+    report = {}
+    iterator = _missing_image_rows(vendor_company_id).iterator(chunk_size=200)
+    while True:
+        chunk = list(islice(iterator, 200))
+        if not chunk:
+            break
+        stored = stored_source_urls(item.product_id for item in chunk)
+        for item in chunk:
+            vendor = report.setdefault(item.connection.vendor_company.name, {
+                "products": 0, "no_primary_image": 0, "products_missing_images": 0, "images_missing": 0, "no_feed_images": 0})
+            vendor["products"] += 1
+            if not item.product.primary_image_reference:
+                vendor["no_primary_image"] += 1
+            images = _feed_images(item)
+            if not images:
+                vendor["no_feed_images"] += 1
+                continue
+            missing = urls_to_fetch(item.product, images, stored.get(item.product_id, set()))
+            if missing:
+                vendor["products_missing_images"] += 1
+                vendor["images_missing"] += len(missing)
+    return report
+
+
+def retry_missing_vendor_images(limit=200, vendor_company_id=None, ignore_backoff=False, skip=None):
     """Fetch the vendor images a product should have and does not hold yet.
 
     Covers products with no primary image and products whose feed row lists
@@ -156,11 +206,9 @@ def retry_missing_vendor_images(limit=200):
     """
     from itertools import islice
     from django.core.cache import cache
-    from .catalog_import import mapped_values
     from .catalog_media import stored_source_urls, urls_to_fetch
-    from .models import VendorCatalogItem
-    rows = (VendorCatalogItem.objects.filter(product__isnull=False, connection__is_retired=False, is_listed=True)
-        .select_related("connection", "product").order_by("last_seen_at", "pk"))
+    rows = _missing_image_rows(vendor_company_id)
+    skip = skip if skip is not None else set()
     deferred, checked = [], 0
     iterator = rows.iterator(chunk_size=200)
     while len(deferred) < limit:
@@ -171,23 +219,26 @@ def retry_missing_vendor_images(limit=200):
         for item in chunk:
             if len(deferred) >= limit:
                 break
-            try:
-                fields, _ = mapped_values(item.payload, item.connection.config)
-            except (KeyError, TypeError):
-                fields = {}
-            images = fields.get("images")
-            has_images = bool(images) and isinstance(images, list)
+            if item.product_id in skip:
+                continue  # already tried in this run (fetch_missing_vendor_images loop)
+            images = _feed_images(item)
+            has_images = images is not None
             if item.product.primary_image_reference and not (
                     has_images and urls_to_fetch(item.product, images, stored.get(item.product_id, set()))):
                 continue  # nothing missing
             checked += 1
-            if not has_images or not cache.add(f"vendor-image-retry:{item.product_id}", 1, IMAGE_RETRY_BACKOFF_SECONDS):
+            if not has_images:
+                continue
+            # The hourly job waits 6 h between attempts per product; the admin command may skip the wait.
+            if not cache.add(f"vendor-image-retry:{item.product_id}", 1, IMAGE_RETRY_BACKOFF_SECONDS) and not ignore_backoff:
                 continue
             deferred.append((item.product_id, images, item.connection.vendor_company_id, item.connection.updated_by_id))
     if deferred:
         _process_deferred_images(deferred, top_up=True)
     from apps.catalog.models import Product
-    linked = Product.objects.filter(pk__in=[row[0] for row in deferred], primary_image_reference__isnull=False).count()
+    attempted_ids = [row[0] for row in deferred]
+    skip.update(attempted_ids)
+    linked = Product.objects.filter(pk__in=attempted_ids, primary_image_reference__isnull=False).count()
     return {"checked": checked, "attempted": len(deferred), "linked": linked}
 
 
