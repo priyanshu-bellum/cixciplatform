@@ -1356,6 +1356,7 @@ class ProductViewSet(CheckAccessMixin, viewsets.ModelViewSet):
     action_capability_map = {
         "list": "catalog.product.list",
         "matching_ids": "catalog.product.list",
+        "related": "catalog.product.read",
         "filter_options": "catalog.product.list",
         "retrieve": "catalog.product.read",
         "create": "catalog.product.create",
@@ -1573,6 +1574,60 @@ class ProductViewSet(CheckAccessMixin, viewsets.ModelViewSet):
         queryset = self.filter_queryset(self.get_queryset())
         ids = list(queryset.values_list("id", flat=True))
         return Response({"ids": [str(i) for i in ids], "count": len(ids)})
+
+    RELATED_LIMIT = 12
+
+    @action(detail=True, methods=["get"], url_path="related")
+    def related(self, request, pk=None):
+        """Products shown under a product's page (TASK-085), all from the caller's own catalog scope.
+
+        variants: the same product in another color or pack: same brand and name, other SKU.
+        same_devices: other categories that fit the same devices (a case's screen protector),
+            most shared devices first.
+        same_category: the same category for the same devices (or the same category when the
+            product has no device), other products.
+        A product appears in one section only. A buyer gets only products it may see, without
+        vendor names, exactly like the catalog list.
+        """
+        from django.db.models import Count
+        product = self.get_object()
+        scope = self.get_queryset().exclude(pk=product.pk)
+        limit = self.RELATED_LIMIT
+        taken = set()
+
+        def pick(qs):
+            rows = [row for row in qs.exclude(pk__in=taken)[:limit]]
+            taken.update(row.pk for row in rows)
+            return rows
+
+        variants = []
+        if product.brand and product.name:
+            variants = pick(scope.filter(name__iexact=product.name, brand__iexact=product.brand).order_by("color", "sku"))
+
+        device_ids = list(ProductCompatibilityAssertion.objects.filter(
+            product=product, is_compatible=True, is_excluded=False).values_list("device_reference", flat=True))
+        shared = None
+        if device_ids:
+            shared = Count("compatibility_assertions", filter=Q(
+                compatibility_assertions__device_reference__in=device_ids,
+                compatibility_assertions__is_compatible=True, compatibility_assertions__is_excluded=False))
+        same_devices = []
+        if shared is not None:
+            same_devices = pick(scope.exclude(product_category=product.product_category).annotate(_shared=shared)
+                                .filter(_shared__gt=0).order_by("-_shared", "name"))
+        category = scope.filter(product_category=product.product_category) if product.product_category else scope.none()
+        if shared is not None:
+            category = category.annotate(_shared=shared).filter(_shared__gt=0).order_by("-_shared", "name")
+        else:
+            category = category.order_by("name")
+        same_category = pick(category)
+
+        rows = variants + same_devices + same_category
+        self._bulk_ctx = self._build_bulk_context(rows)
+        data = {}
+        for key, items in (("variants", variants), ("same_devices", same_devices), ("same_category", same_category)):
+            data[key] = self.get_serializer(items, many=True).data
+        return Response(data)
 
     def get_queryset(self):
         qs = super().get_queryset()

@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query'
 import Box from '@mui/material/Box'
 import Alert from '@mui/material/Alert'
@@ -11,6 +11,8 @@ import Tabs from '@mui/material/Tabs'
 import Tab from '@mui/material/Tab'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
+import Skeleton from '@mui/material/Skeleton'
+import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import AddIcon from '@mui/icons-material/Add'
 import UploadFileIcon from '@mui/icons-material/UploadFile'
 import SettingsIcon from '@mui/icons-material/Settings'
@@ -30,6 +32,7 @@ import ExportJobsTab from './ExportJobsTab'
 import VendorImportReviewTab from './VendorImportReviewTab'
 import ProductFormDialog from './dialogs/ProductFormDialog'
 import ManageProductDialog from './dialogs/ManageProductDialog'
+import RelatedProducts from './RelatedProducts'
 import BulkUploadDialog from './dialogs/BulkUploadDialog'
 import DropdownManagerDialog from './dialogs/DropdownManagerDialog'
 import BatchRevalidateDialog from './dialogs/BatchRevalidateDialog'
@@ -48,12 +51,20 @@ const TAB_META: Record<string, { label: string; description: string }> = {
   export_jobs: { label: 'Added Products', description: 'Products you have added from the catalog.' },
 }
 
+const SCROLL_KEY = 'cixci.catalog.scroll'
+
+function readSavedScroll(): { at?: string; y?: number } | null {
+  try { return JSON.parse(sessionStorage.getItem(SCROLL_KEY) || 'null') } catch { return null }
+}
+
 export default function CatalogPage() {
   const queryClient = useQueryClient()
   const refreshCatalog = () => {
     void queryClient.invalidateQueries({ queryKey: ['products'] })
     void queryClient.invalidateQueries({ queryKey: ['my-projection'] })
     void queryClient.invalidateQueries({ queryKey: ['compatibility'] })
+    void queryClient.invalidateQueries({ queryKey: ['product'] })
+    void queryClient.invalidateQueries({ queryKey: ['product-related'] })
   }
   const { user } = useAuthStore()
   const { dialogProps, confirm } = useConfirmDialog()
@@ -84,6 +95,7 @@ export default function CatalogPage() {
     if (t === 'api-imports' && isCixciAdmin) return 'api-imports'
     if (t === 'vendor-audit' && user?.is_cixci_admin) return 'vendor-audit'
     if (t === 'missing-devices' && isCixciAdmin) return 'missing-devices'
+    if (t === 'export_jobs' && isBuyer) return 'export_jobs'
     return 'products'
   })()
   const [tab, setTab] = useState<string>(initialTab)
@@ -157,6 +169,25 @@ export default function CatalogPage() {
     enabled: !!selectedManageProduct && showManageDialog,
   })
 
+  // ── Product page: /catalog/products/:productId (TASK-085) ──────────────────
+  const { productId } = useParams()
+  const navigate = useNavigate()
+  const location = useLocation()
+  const backTo: string = (location.state as { from?: string } | null)?.from || '/catalog'
+  const pageProduct = useQuery({
+    queryKey: ['product', productId],
+    queryFn: () => api.get(`/catalog/products/${productId}/`).then(r => r.data),
+    enabled: !!productId,
+    retry: false,
+  })
+  const pageCompat = useQuery({
+    queryKey: ['compatibility', productId],
+    queryFn: () => api.get(`/catalog/products/${productId}/compatibility/`).then(r => r.data),
+    enabled: !!productId,
+  })
+  // The edit form gets the compatibility of the product it edits (page product or quick-view product).
+  const editCompatibilities = productId && editingProduct?.id === productId ? pageCompat.data : activeCompatibilities
+
   const { data: regionalContext } = useQuery({ queryKey: ['buyer-regional-context', user?.id], enabled: isBuyer,
     queryFn: async () => (await api.get('/tenant/operating-regions/context/')).data })
 
@@ -179,7 +210,17 @@ export default function CatalogPage() {
   })
   const projection = projectionResponse?.projection ?? null
 
-  const handleManageProduct = async (p: any) => {
+  // A card or row opens the product page; the list position is remembered for "Back to catalog".
+  const handleManageProduct = (p: { id: string }) => {
+    try {
+      sessionStorage.setItem(SCROLL_KEY, JSON.stringify({ at: location.pathname + location.search, y: window.scrollY }))
+    } catch { /* storage unavailable: the list opens at the top */ }
+    navigate(`/catalog/products/${p.id}`, { state: { from: location.pathname + location.search } })
+  }
+  const openRelated = (p: { id: string }) => navigate(`/catalog/products/${p.id}`, { state: { from: backTo } })
+
+  // Quick view: the same details in a modal, without leaving the list.
+  const handleQuickView = async (p: any) => {
     setSelectedManageProduct(p)
     setShowManageDialog(true)
     try {
@@ -188,21 +229,28 @@ export default function CatalogPage() {
     } catch { /* ignored on purpose */ }
   }
 
-  // Global search opens a product with ?product=<id>; the parameter is dropped once used.
+  // Old links with ?product=<id> open the product page.
   const productParam = searchParams.get('product')
   useEffect(() => {
-    if (!productParam) return
-    let cancelled = false
-    api.get(`/catalog/products/${productParam}/`).then(res => {
-      if (cancelled) return
-      setSelectedManageProduct(res.data)
-      setShowManageDialog(true)
-    }).catch(() => { /* not visible to this user: nothing opens */ }).finally(() => {
-      if (cancelled) return
-      setSearchParams(prev => { const next = new URLSearchParams(prev); next.delete('product'); return next }, { replace: true })
-    })
-    return () => { cancelled = true }
-  }, [productParam, setSearchParams])
+    if (productParam) navigate(`/catalog/products/${productParam}`, { replace: true })
+  }, [productParam, navigate])
+
+  useEffect(() => {
+    if (productId) { window.scrollTo(0, 0); return }
+    const saved = readSavedScroll()
+    if (!saved || saved.at !== location.pathname + location.search || !saved.y) return
+    const y = saved.y
+    let tries = 0
+    let frame = 0
+    // Wait until the list is tall enough again (cached rows render first), then scroll.
+    const restore = () => {
+      if (document.documentElement.scrollHeight - window.innerHeight >= y || tries++ > 60) { window.scrollTo(0, y); return }
+      frame = requestAnimationFrame(restore)
+    }
+    restore()
+    return () => cancelAnimationFrame(frame)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [productId])
 
   const handleEditProduct = (p: any) => {
     setEditingProduct(p)
@@ -275,150 +323,194 @@ export default function CatalogPage() {
 
   return (
     <Box>
-      {/* Hero: active section title + page actions (page title itself lives in the AppBar) */}
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 2, flexWrap: 'wrap', mb: 2.5 }}>
-        <Box sx={{ minWidth: 0 }}>
-          <Typography component="h2" sx={{ fontSize: { xs: 18, md: 21 }, fontWeight: 650, letterSpacing: '-0.015em', lineHeight: 1.2, color: 'text.primary' }}>
-            {activeTabMeta.label}
-          </Typography>
-          <Typography sx={{ fontSize: 13, color: 'text.secondary', mt: 0.5, maxWidth: 520 }}>
-            {activeTabMeta.description}
-          </Typography>
-        </Box>
-        {headerActions}
-      </Box>
-
-      {isCixciAdmin && importAlerts.length > 0 && (
-        <Alert
-          severity="warning"
-          sx={{ mb: 2 }}
-          action={
-            <IconButton size="small" onClick={() => setAlertsExpanded(v => !v)}>
-              {alertsExpanded ? <ExpandLessIcon /> : <ExpandMoreIcon />}
-            </IconButton>
-          }
-        >
-          <AlertTitle>Import Data Quality Alerts ({importAlerts.length})</AlertTitle>
-          <Collapse in={alertsExpanded}>
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, mt: 1 }}>
-              {importAlerts.map((alert: any) => (
-                <Box key={alert.id} sx={{ display: 'flex', alignItems: 'flex-start', gap: 1 }}>
-                  <Chip
-                    size="small"
-                    label={
-                      alert.event_type === 'catalog.missing_device_reference' ? 'Missing Devices' :
-                      alert.event_type === 'catalog.unresolved_category' ? 'Unmapped Categories' :
-                      'Unmapped Colors'
-                    }
-                    color={alert.event_type === 'catalog.missing_device_reference' ? 'error' : 'warning'}
-                    sx={{ minWidth: 130, cursor: alert.event_type === 'catalog.missing_device_reference' ? 'pointer' : undefined }}
-                    onClick={alert.event_type === 'catalog.missing_device_reference' ? () => setTab('missing-devices') : undefined}
-                  />
-                  <Box sx={{ flex: 1 }}>
-                    <Typography variant="body2">{alert.message}</Typography>
-                    <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap', mt: 0.5 }}>
-                      {(alert.items || []).slice(0, 10).map((item: string) => (
-                        <Chip key={item} label={item} size="small" variant="outlined" />
-                      ))}
-                      {(alert.items || []).length > 10 && (
-                        <Chip label={`+${alert.items.length - 10} more`} size="small" variant="outlined" />
-                      )}
-                    </Box>
-                  </Box>
-                  <IconButton size="small" onClick={() => dismissAlert.mutate(alert.id)} title="Dismiss">
-                    <CloseIcon fontSize="small" />
-                  </IconButton>
-                </Box>
-              ))}
+      {productId ? (
+        <Box>
+          <Button startIcon={<ArrowBackIcon />} onClick={() => navigate(backTo)}
+            sx={{ mb: 2, borderRadius: '999px', textTransform: 'none', fontWeight: 600, px: 1.5 }}>
+            Back to catalog
+          </Button>
+          {pageProduct.isLoading ? (
+            <Box sx={{ display: 'flex', flexDirection: { xs: 'column', md: 'row' }, gap: 2 }}>
+              <Skeleton variant="rounded" height={420} sx={{ flex: '1 1 0', borderRadius: '24px' }} />
+              <Skeleton variant="rounded" height={420} sx={{ flex: '2 2 0', borderRadius: '24px' }} />
             </Box>
-          </Collapse>
-        </Alert>
-      )}
+          ) : pageProduct.isError || !pageProduct.data ? (
+            <Alert severity="info">This product is not available. It may have been removed or is not part of your catalog.</Alert>
+          ) : (
+            <ManageProductDialog
+              variant="page"
+              open
+              onClose={() => navigate(backTo)}
+              product={pageProduct.data}
+              user={user}
+              onProductUpdated={refreshCatalog}
+              onEditProduct={handleEditProduct}
+              devices={devices}
+              activeCompatibilities={pageCompat.data || []}
+              refetchCompatibilities={pageCompat.refetch}
+              compatibilityLoading={pageCompat.isFetching}
+              compatibilityError={pageCompat.isError}
+            />
+          )}
+          {pageProduct.data && (
+            <RelatedProducts productId={productId} user={user} onOpen={openRelated} onQuickView={handleQuickView} />
+          )}
+        </Box>
+      ) : (
+        <>
+        {/* Hero: active section title + page actions (page title itself lives in the AppBar) */}
+        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 2, flexWrap: 'wrap', mb: 2.5 }}>
+          <Box sx={{ minWidth: 0 }}>
+            <Typography component="h2" sx={{ fontSize: { xs: 18, md: 21 }, fontWeight: 650, letterSpacing: '-0.015em', lineHeight: 1.2, color: 'text.primary' }}>
+              {activeTabMeta.label}
+            </Typography>
+            <Typography sx={{ fontSize: 13, color: 'text.secondary', mt: 0.5, maxWidth: 520 }}>
+              {activeTabMeta.description}
+            </Typography>
+          </Box>
+          {headerActions}
+        </Box>
 
-      {isBuyer && regionalContext?.enforced && regionalContext.status === 'configuration_required' && <Alert severity="warning" sx={{ mb: 2 }}>
-        Configuration Required: contact your administrator to review your Entity Operating Region, Vendor eligibility and regional fee setup.
-      </Alert>}
+        {isCixciAdmin && importAlerts.length > 0 && (
+          <Alert
+            severity="warning"
+            sx={{ mb: 2 }}
+            action={
+              <IconButton size="small" onClick={() => setAlertsExpanded(v => !v)}>
+                {alertsExpanded ? <ExpandLessIcon /> : <ExpandMoreIcon />}
+              </IconButton>
+            }
+          >
+            <AlertTitle>Import Data Quality Alerts ({importAlerts.length})</AlertTitle>
+            <Collapse in={alertsExpanded}>
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, mt: 1 }}>
+                {importAlerts.map((alert: any) => (
+                  <Box key={alert.id} sx={{ display: 'flex', alignItems: 'flex-start', gap: 1 }}>
+                    <Chip
+                      size="small"
+                      label={
+                        alert.event_type === 'catalog.missing_device_reference' ? 'Missing Devices' :
+                        alert.event_type === 'catalog.unresolved_category' ? 'Unmapped Categories' :
+                        'Unmapped Colors'
+                      }
+                      color={alert.event_type === 'catalog.missing_device_reference' ? 'error' : 'warning'}
+                      sx={{ minWidth: 130, cursor: alert.event_type === 'catalog.missing_device_reference' ? 'pointer' : undefined }}
+                      onClick={alert.event_type === 'catalog.missing_device_reference' ? () => setTab('missing-devices') : undefined}
+                    />
+                    <Box sx={{ flex: 1 }}>
+                      <Typography variant="body2">{alert.message}</Typography>
+                      <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap', mt: 0.5 }}>
+                        {(alert.items || []).slice(0, 10).map((item: string) => (
+                          <Chip key={item} label={item} size="small" variant="outlined" />
+                        ))}
+                        {(alert.items || []).length > 10 && (
+                          <Chip label={`+${alert.items.length - 10} more`} size="small" variant="outlined" />
+                        )}
+                      </Box>
+                    </Box>
+                    <IconButton size="small" onClick={() => dismissAlert.mutate(alert.id)} title="Dismiss">
+                      <CloseIcon fontSize="small" />
+                    </IconButton>
+                  </Box>
+                ))}
+              </Box>
+            </Collapse>
+          </Alert>
+        )}
 
-      <WorkTabStyles />
-      <Tabs
-        value={tab}
-        variant="scrollable"
-        scrollButtons="auto"
-        allowScrollButtonsMobile
-        onChange={(_, v) => setTab(v)}
-        sx={{
-          mb: 2.5,
-          '& .MuiTabs-indicator': { display: 'none' },
-          '& .MuiTabs-flexContainer, & .MuiTabs-list': { gap: 1 },
-          '& .MuiTab-root': {
-            minHeight: 34,
-            px: 2,
-            fontSize: 12.5,
-            py: 0,
-            borderRadius: '999px',
-            border: 1,
-            borderColor: 'divider',
-            bgcolor: 'background.paper',
-            color: 'text.primary',
-            fontWeight: 600,
-            transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease',
-            '&:hover': { borderColor: 'text.secondary' },
-          },
-          '& .MuiTab-root.Mui-selected': {
-            bgcolor: 'text.primary',
-            borderColor: 'text.primary',
-            color: 'background.paper',
-          },
-        }}
-      >
-        <Tab label={TAB_META.products.label} value="products" />
-        {isCixciAdmin && <Tab label={TAB_META['api-imports'].label} value="api-imports" />}
-        {user?.is_cixci_admin && <Tab value="vendor-audit" sx={workCounts.data?.vendor_audit.total ? workTabSx : undefined} label={<Box component="span" sx={{ display: 'inline-flex', alignItems: 'center' }}>
-          {TAB_META['vendor-audit'].label}
-          <WorkBadge count={workCounts.data?.vendor_audit.total || 0} title={`To do in Vendor Audit: ${[
-            [workCounts.data?.vendor_audit.not_imported, 'not imported'], [workCounts.data?.vendor_audit.review, 'to review'],
-            [workCounts.data?.vendor_audit.draft, 'drafts to activate']].filter(([value]) => value).map(([value, text]) => `${value} ${text}`).join(', ')}`} />
-        </Box>} />}
-        {isCixciAdmin && <Tab value="missing-devices" sx={workCounts.data?.missing_devices.total ? workTabSx : undefined} label={<Box component="span" sx={{ display: 'inline-flex', alignItems: 'center' }}>
-          {TAB_META['missing-devices'].label}
-          <WorkBadge count={workCounts.data?.missing_devices.total || 0} title={`${workCounts.data?.missing_devices.missing || 0} vendor device names to add or link`} />
-        </Box>} />}
-        {isBuyer && <Tab label={TAB_META.projection.label} value="projection" />}
-        {isBuyer && <Tab label={TAB_META.export_jobs.label} value="export_jobs" />}
-      </Tabs>
+        {isBuyer && regionalContext?.enforced && regionalContext.status === 'configuration_required' && <Alert severity="warning" sx={{ mb: 2 }}>
+          Configuration Required: contact your administrator to review your Entity Operating Region, Vendor eligibility and regional fee setup.
+        </Alert>}
 
-      {tab === 'api-imports' && isCixciAdmin && <VendorImportReviewTab initialConnection={searchParams.get('connection') || ''} onEditProduct={handleEditProduct}/>}
+        <WorkTabStyles />
+        <Tabs
+          value={tab}
+          variant="scrollable"
+          scrollButtons="auto"
+          allowScrollButtonsMobile
+          onChange={(_, v) => {
+            setTab(v)
+            // The tab is kept in the URL so "Back to catalog" from a product page returns to it.
+            setSearchParams(prev => { const next = new URLSearchParams(prev); if (v === 'products') next.delete('tab'); else next.set('tab', v); return next }, { replace: true })
+          }}
+          sx={{
+            mb: 2.5,
+            '& .MuiTabs-indicator': { display: 'none' },
+            '& .MuiTabs-flexContainer, & .MuiTabs-list': { gap: 1 },
+            '& .MuiTab-root': {
+              minHeight: 34,
+              px: 2,
+              fontSize: 12.5,
+              py: 0,
+              borderRadius: '999px',
+              border: 1,
+              borderColor: 'divider',
+              bgcolor: 'background.paper',
+              color: 'text.primary',
+              fontWeight: 600,
+              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease',
+              '&:hover': { borderColor: 'text.secondary' },
+            },
+            '& .MuiTab-root.Mui-selected': {
+              bgcolor: 'text.primary',
+              borderColor: 'text.primary',
+              color: 'background.paper',
+            },
+          }}
+        >
+          <Tab label={TAB_META.products.label} value="products" />
+          {isCixciAdmin && <Tab label={TAB_META['api-imports'].label} value="api-imports" />}
+          {user?.is_cixci_admin && <Tab value="vendor-audit" sx={workCounts.data?.vendor_audit.total ? workTabSx : undefined} label={<Box component="span" sx={{ display: 'inline-flex', alignItems: 'center' }}>
+            {TAB_META['vendor-audit'].label}
+            <WorkBadge count={workCounts.data?.vendor_audit.total || 0} title={`To do in Vendor Audit: ${[
+              [workCounts.data?.vendor_audit.not_imported, 'not imported'], [workCounts.data?.vendor_audit.review, 'to review'],
+              [workCounts.data?.vendor_audit.draft, 'drafts to activate']].filter(([value]) => value).map(([value, text]) => `${value} ${text}`).join(', ')}`} />
+          </Box>} />}
+          {isCixciAdmin && <Tab value="missing-devices" sx={workCounts.data?.missing_devices.total ? workTabSx : undefined} label={<Box component="span" sx={{ display: 'inline-flex', alignItems: 'center' }}>
+            {TAB_META['missing-devices'].label}
+            <WorkBadge count={workCounts.data?.missing_devices.total || 0} title={`${workCounts.data?.missing_devices.missing || 0} vendor device names to add or link`} />
+          </Box>} />}
+          {isBuyer && <Tab label={TAB_META.projection.label} value="projection" />}
+          {isBuyer && <Tab label={TAB_META.export_jobs.label} value="export_jobs" />}
+        </Tabs>
 
-      {tab === 'missing-devices' && isCixciAdmin && <MissingDevicesTab />}
-      {tab === 'vendor-audit' && user?.is_cixci_admin && <VendorAuditTab user={user} dropdownConfigs={dropdownConfigs} />}
+        {tab === 'api-imports' && isCixciAdmin && <VendorImportReviewTab initialConnection={searchParams.get('connection') || ''} onEditProduct={handleEditProduct}/>}
 
-      {tab === 'products' && (
-        <AllProductsTab
-          user={user}
-          onManageProduct={handleManageProduct}
-          onEditProduct={handleEditProduct}
-          dropdownConfigs={dropdownConfigs}
-          allowedCategories={allowedCategories}
-          allowedBrands={allowedBrands}
-          allowedColors={allowedColors}
-        />
-      )}
+        {tab === 'missing-devices' && isCixciAdmin && <MissingDevicesTab />}
+        {tab === 'vendor-audit' && user?.is_cixci_admin && <VendorAuditTab user={user} dropdownConfigs={dropdownConfigs} />}
 
-      {tab === 'projection' && isBuyer && (
-        <CompatibilityTab
-          user={user}
-          onManageProduct={handleManageProduct}
-          projection={projection}
-          refreshProjection={() => refreshProjection()}
-          isProjectionLoading={isProjectionLoading}
-          allowedCategories={allowedCategories}
-          allowedBrands={allowedBrands}
-          allowedColors={allowedColors}
-        />
-      )}
+        {tab === 'products' && (
+          <AllProductsTab
+            user={user}
+            onManageProduct={handleManageProduct}
+          onQuickView={handleQuickView}
+            onEditProduct={handleEditProduct}
+            dropdownConfigs={dropdownConfigs}
+            allowedCategories={allowedCategories}
+            allowedBrands={allowedBrands}
+            allowedColors={allowedColors}
+          />
+        )}
 
-      {tab === 'export_jobs' && isBuyer && (
-        <ExportJobsTab user={user} />
+        {tab === 'projection' && isBuyer && (
+          <CompatibilityTab
+            user={user}
+            onManageProduct={handleManageProduct}
+          onQuickView={handleQuickView}
+            projection={projection}
+            refreshProjection={() => refreshProjection()}
+            isProjectionLoading={isProjectionLoading}
+            allowedCategories={allowedCategories}
+            allowedBrands={allowedBrands}
+            allowedColors={allowedColors}
+          />
+        )}
+
+        {tab === 'export_jobs' && isBuyer && (
+          <ExportJobsTab user={user} />
+        )}
+
+        </>
       )}
 
       {/* All dialogs rendered at page level */}
@@ -448,7 +540,7 @@ export default function CatalogPage() {
         allowedColors={allowedColors}
         devices={devices}
         deviceTypes={deviceTypes}
-        activeCompatibilities={activeCompatibilities}
+        activeCompatibilities={editCompatibilities}
         dropdownConfigs={dropdownConfigs}
       />
 

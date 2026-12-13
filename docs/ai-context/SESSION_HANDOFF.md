@@ -2,8 +2,13 @@
 
 Active task: TASK-019 — in_progress.
 
-TASK-083 (2026-12-13, uncommitted on main): docker-compose.prod.yml, backend/Dockerfile, frontend/Dockerfile,
-deploy/deploy.sh, test.env.example, live.env.example. Next: push on request; first server run of deploy.sh.
+TASK-084/085 (2026-12-13, uncommitted on main): theme/components.ts, index.css (tables); catalog/api.py related
+action, schema.yml, tests/test_product_related.py; frontend App.tsx route, CatalogPage, RelatedProducts,
+hooks/useUrlPage, AllProductsTab, CompatibilityTab, ProductCard (+css), ManageProductDialog variant, GlobalSearch link.
+Next: push on request; deploy.sh test then live (no migration).
+
+TASK-083 (2026-12-13, pushed in e160ff7; live deploy 49 s): docker-compose.prod.yml, backend/Dockerfile, frontend/Dockerfile,
+deploy/deploy.sh, test.env.example, live.env.example.
 
 TASK-082 (2026-12-13, pushed in 8ae7c80): apps/global_search.py, config/urls.py, catalog 0052 / devices 0006
 migrations, schema.yml; frontend GlobalSearch.tsx, navigation/navItems.tsx, Sidebar, AppLayout, CatalogPage,

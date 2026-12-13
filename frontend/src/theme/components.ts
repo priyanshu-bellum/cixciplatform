@@ -103,7 +103,8 @@ export const components: Components<Theme> = {
   // ── Tables ──
   MuiTableContainer: {
     styleOverrides: {
-      root: { borderRadius: 16, overflow: 'hidden' },
+      // Wide tables scroll sideways (phones); the rounded corners still clip the content.
+      root: { borderRadius: 16, overflowX: 'auto', WebkitOverflowScrolling: 'touch' },
     },
   },
   MuiTableCell: {

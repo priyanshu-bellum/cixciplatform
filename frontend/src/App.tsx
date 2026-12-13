@@ -109,6 +109,7 @@ function AppWithQuery() {
             <Route index element={<DashboardPage />} />
             <Route path="devices" element={<DevicesPage />} />
             <Route path="catalog" element={<CatalogPage />} />
+            <Route path="catalog/products/:productId" element={<CatalogPage />} />
             <Route path="pricing" element={<PricingPage />} />
             <Route path="orders" element={<OrdersPage />} />
             <Route path="fulfillment" element={<FulfillmentPage />} />

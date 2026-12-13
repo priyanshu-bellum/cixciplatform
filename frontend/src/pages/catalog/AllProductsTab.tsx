@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react'
+import React, { useState, useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
@@ -13,6 +13,7 @@ import api from '../../lib/apiClient'
 import { getImageUrl, formatCurrency } from '../../lib/formatters'
 import { SERVER_PAGE_SIZE } from './constants'
 import { useCatalogFilters } from './hooks/useCatalogFilters'
+import { useUrlPage } from './hooks/useUrlPage'
 import { useCatalogBrandOptions } from './hooks/useCatalogBrandOptions'
 import { useDebouncedValue } from '../../hooks/useDebouncedValue'
 import ProductCard, { ProductResultsSkeleton } from './ProductCard'
@@ -28,6 +29,7 @@ const tableWrapSx = { overflowX: 'auto', bgcolor: 'background.paper', border: 1,
 interface AllProductsTabProps {
   user: any
   onManageProduct: (p: any) => void
+  onQuickView?: (p: any) => void
   onEditProduct: (p: any) => void
   dropdownConfigs: any[]
   allowedCategories: string[]
@@ -38,6 +40,7 @@ interface AllProductsTabProps {
 export default function AllProductsTab({
   user,
   onManageProduct,
+  onQuickView,
   onEditProduct,
   dropdownConfigs,
   allowedCategories,
@@ -53,18 +56,17 @@ export default function AllProductsTab({
   const debouncedSearch = useDebouncedValue(filters.search, 400)
 
   const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid')
-  const [serverPage, setServerPage] = useState(1)
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   const [exportedProductIds, setExportedProductIds] = useState<Set<string>>(new Set())
   const [exporting, setExporting] = useState(false)
   const [showExportModal, setShowExportModal] = useState(false)
 
-  // Reset page on filter changes
-  useEffect(() => { setServerPage(1) }, [
+  // Page number lives in the URL; new filters go back to page 1.
+  const [serverPage, setServerPage] = useUrlPage('all_page', JSON.stringify([
     debouncedSearch, filters.filterCategories, filters.filterBrands,
     filters.filterColors, filters.filterDeviceId, filters.filterMsrps,
     filters.filterVendor, filters.filterMapPrice, filters.filterWholesalePrice, filters.filterWholesaleRanges,
-  ])
+  ]))
 
   const productsFilterParams = useMemo(() => ({
     search: debouncedSearch || undefined,
@@ -248,6 +250,7 @@ export default function AllProductsTab({
               product={p}
               user={user}
               onClick={() => onManageProduct(p)}
+              onQuickView={onQuickView ? () => onQuickView(p) : undefined}
               isSelected={selectedIds.includes(p.id)}
               onToggleSelect={() => {
                 setSelectedIds(prev =>

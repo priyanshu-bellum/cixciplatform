@@ -130,6 +130,13 @@
 .page-title { font-size:20px; font-weight:700; color:var(--text-primary); }
 .page-sub { font-size:13px; color:var(--text-secondary); margin-top:2px; }
 
+/* A table placed straight in a card (no TableContainer) scrolls sideways instead of being cut off. */
+main .MuiPaper-root:has(table):not(:has(.MuiTableContainer-root)),
+main .card:has(table):not(:has(.MuiTableContainer-root)) {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
 /* ── Phones and small tablets ─────────────────────────────────────────────── */
 @media (max-width: 900px) {
   .card-grid-3 { grid-template-columns: 1fr 1fr; }

@@ -54,7 +54,7 @@ function saveRecent(query: string) {
 // Where a result opens: the record itself where the page supports a link to it.
 function target(type: string, item: SearchItem, query: string): { to: string; state?: unknown } {
   switch (type) {
-    case 'products': return { to: `/catalog?product=${item.id}` }
+    case 'products': return { to: `/catalog/products/${item.id}` }
     case 'orders': return { to: `/orders?order=${item.id}` }
     case 'shipments': return item.order_id ? { to: `/orders?order=${item.order_id}` } : { to: '/fulfillment' }
     case 'devices': return { to: `/devices?device=${item.id}` }

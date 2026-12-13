@@ -110,6 +110,18 @@
   transform: none;
 }
 
+/* Quick view is a real button: clickable, keyboard reachable, always shown on touch screens. */
+.pc-quick-view {
+  font-family: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.pc-quick-view:hover { border-color: var(--text-secondary); }
+.pc-quick-view:focus-visible { opacity: 1; transform: none; outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (hover: none) {
+  .pc-quick-view { opacity: 1; transform: none; }
+}
+
 /* Gallery pager: "‹ 1 of 4 ›", overlaid on the media tile */
 .pc-pager {
   position: absolute;

@@ -2288,6 +2288,40 @@ paths:
               schema:
                 $ref: '#/components/schemas/ProductList'
           description: ''
+  /api/v1/catalog/products/{id}/related/:
+    get:
+      operationId: v1_catalog_products_related_retrieve
+      description: |-
+        Products shown under a product's page (TASK-085), all from the caller's own catalog scope.
+
+        variants: the same product in another color or pack: same brand and name, other SKU.
+        same_devices: other categories that fit the same devices (a case's screen protector),
+            most shared devices first.
+        same_category: the same category for the same devices (or the same category when the
+            product has no device), other products.
+        A product appears in one section only. A buyer gets only products it may see, without
+        vendor names, exactly like the catalog list.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this product.
+        required: true
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductList'
+          description: ''
   /api/v1/catalog/products/{id}/resolve-review/:
     post:
       operationId: v1_catalog_products_resolve_review_create

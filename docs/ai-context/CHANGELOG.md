@@ -4,6 +4,17 @@ Historical implementation changes belong in Git history and existing release gui
 they are not reconstructed as newly verified facts here. Add meaningful entries
 chronologically with task, reason, files/features/contracts, verification and risk.
 
+## 2026-12-13 — TASK-085 — Product page with related products
+
+- /catalog/products/<id> shows the product with variants, products for the same devices and similar products, all in
+  the caller's catalog scope; cards open the page, Quick view keeps the modal; back keeps tab, page and scroll.
+- Verification: 4 new tests, full suite 1371 passed, headless Chrome for three roles and a phone.
+
+## 2026-12-13 — TASK-084 — Tables scroll on phones
+
+- Table containers and table cards scroll sideways instead of cutting wide tables off.
+- Verification: headless Chrome audit and touch swipes at 390 px on the local copy.
+
 ## 2026-12-13 — TASK-083 — Faster deploys
 
 - Backend workers configurable (default 3), one backend image per environment, frontend Docker build without the

@@ -42,6 +42,8 @@ interface ManageProductDialogProps {
   refetchCompatibilities: () => void
   compatibilityLoading?: boolean
   compatibilityError?: boolean
+  // 'page': the same details on the product page (/catalog/products/:id) instead of a modal.
+  variant?: 'dialog' | 'page'
 }
 
 type TabKey = 'details' | 'compatibility' | 'bulk' | 'audit' | 'original'
@@ -119,7 +121,9 @@ export default function ManageProductDialog({
   refetchCompatibilities,
   compatibilityLoading,
   compatibilityError,
+  variant = 'dialog',
 }: ManageProductDialogProps) {
+  const isPage = variant === 'page'
   const { showSnackbar } = useSnackbar()
   const { dialogProps, confirm } = useConfirmDialog()
 
@@ -397,16 +401,9 @@ export default function ManageProductDialog({
   // RENDER
   // ═══════════════════════════════════════════════════════════════════════════
 
-  return (
+  // One body for both the modal and the product page.
+  const body = (
     <>
-      <Dialog
-        open={open}
-        onClose={onClose}
-        fullWidth
-        maxWidth="lg"
-        scroll="paper"
-        slotProps={{ paper: { sx: { borderRadius: '24px', overflow: 'hidden', height: { md: 'min(880px, calc(100% - 64px))' } } } }}
-      >
         {/* ── Header ───────────────────────────────────────────────────────── */}
         <Box sx={{ px: { xs: 2, sm: 3 }, pt: 2.5, pb: 2, display: 'flex', gap: { xs: 1.5, sm: 2 }, alignItems: 'center', bgcolor: 'background.paper' }}>
           <Box sx={{
@@ -469,14 +466,14 @@ export default function ManageProductDialog({
             </Typography>
           </Box>
 
-          <IconButton
+          {!isPage && <IconButton
             size="small"
             onClick={onClose}
             aria-label="Close"
             sx={{ flexShrink: 0, width: 36, height: 36, border: 1, borderColor: 'divider', alignSelf: 'flex-start' }}
           >
             <CloseIcon fontSize="small" />
-          </IconButton>
+          </IconButton>}
         </Box>
 
         {/* ── Pill Navigation Tabs ─────────────────────────────────────────── */}
@@ -1292,9 +1289,9 @@ export default function ManageProductDialog({
         </DialogContent>
 
         {/* ── Dialog Actions ────────────────────────────────────────────────── */}
-        <DialogActions sx={{ justifyContent: 'space-between', px: 3, py: 1.5, borderTop: 1, borderColor: 'divider', bgcolor: 'background.paper' }}>
+        {!(isPage && (isBuyer || isCixciAdmin)) && <DialogActions sx={{ justifyContent: 'space-between', px: 3, py: 1.5, borderTop: 1, borderColor: 'divider', bgcolor: 'background.paper' }}>
           {isBuyer ? (
-            <Box sx={{ display: 'flex', width: '100%', justifyContent: 'flex-end' }}>
+            !isPage && <Box sx={{ display: 'flex', width: '100%', justifyContent: 'flex-end' }}>
               <Button variant="outlined" onClick={onClose} sx={{ borderRadius: '999px', height: 34, px: 2.25, textTransform: 'none', fontWeight: 600 }}>Close</Button>
             </Box>
           ) : (
@@ -1315,7 +1312,7 @@ export default function ManageProductDialog({
                 </Button>
               )}
               <Box sx={{ display: 'flex', gap: 1.25, ml: isCixciAdmin ? 'auto' : 0 }}>
-                <Button variant="outlined" onClick={onClose} sx={{ borderRadius: '999px', height: 34, px: 2.25, textTransform: 'none', fontWeight: 600 }}>Close</Button>
+                {!isPage && <Button variant="outlined" onClick={onClose} sx={{ borderRadius: '999px', height: 34, px: 2.25, textTransform: 'none', fontWeight: 600 }}>Close</Button>}
                 {!isCixciAdmin && (
                   <Button
                     variant="contained"
@@ -1329,8 +1326,28 @@ export default function ManageProductDialog({
               </Box>
             </>
           )}
-        </DialogActions>
-      </Dialog>
+        </DialogActions>}
+    </>
+  )
+
+  return (
+    <>
+      {isPage ? (
+        <Box sx={{ bgcolor: 'background.paper', border: 1, borderColor: 'divider', borderRadius: '24px', overflow: 'hidden' }}>
+          {body}
+        </Box>
+      ) : (
+        <Dialog
+          open={open}
+          onClose={onClose}
+          fullWidth
+          maxWidth="lg"
+          scroll="paper"
+          slotProps={{ paper: { sx: { borderRadius: '24px', overflow: 'hidden', height: { md: 'min(880px, calc(100% - 64px))' } } } }}
+        >
+          {body}
+        </Dialog>
+      )}
 
       {/* ── Exclude Device Dialog ──────────────────────────────────────────── */}
       <ExcludeDeviceDialog

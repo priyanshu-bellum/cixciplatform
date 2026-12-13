@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react'
+import React, { useState, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import Box from '@mui/material/Box'
@@ -18,6 +18,7 @@ import api from '../../lib/apiClient'
 import { getImageUrl, formatCurrency } from '../../lib/formatters'
 import { SERVER_PAGE_SIZE } from './constants'
 import { useCatalogFilters } from './hooks/useCatalogFilters'
+import { useUrlPage } from './hooks/useUrlPage'
 import { useCatalogBrandOptions } from './hooks/useCatalogBrandOptions'
 import { useDebouncedValue } from '../../hooks/useDebouncedValue'
 import ProductCard, { ProductCardSkeleton, ProductResultsSkeleton } from './ProductCard'
@@ -34,6 +35,7 @@ const tableWrapSx = { overflowX: 'auto', bgcolor: 'background.paper', border: 1,
 interface CompatibilityTabProps {
   user: any
   onManageProduct: (p: any) => void
+  onQuickView?: (p: any) => void
   projection: any
   refreshProjection: () => void
   isProjectionLoading: boolean
@@ -45,6 +47,7 @@ interface CompatibilityTabProps {
 export default function CompatibilityTab({
   user,
   onManageProduct,
+  onQuickView,
   projection,
   refreshProjection,
   isProjectionLoading,
@@ -58,7 +61,6 @@ export default function CompatibilityTab({
   const debouncedSearch = useDebouncedValue(filters.search, 400)
 
   const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid')
-  const [serverPage, setServerPage] = useState(1)
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   const [showExportModal, setShowExportModal] = useState(false)
   const [refreshingProj, setRefreshingProj] = useState(false)
@@ -82,11 +84,12 @@ export default function CompatibilityTab({
     return new Set<string>(addedData.product_ids)
   }, [addedData])
 
-  useEffect(() => { setServerPage(1) }, [
+  // Page number lives in the URL; new filters or a recalculated projection go back to page 1.
+  const [serverPage, setServerPage] = useUrlPage('compat_page', JSON.stringify([
     debouncedSearch, filters.filterCategories, filters.filterBrands,
     filters.filterColors, filters.filterDeviceId, filters.filterMsrps, filters.filterWholesaleRanges,
-    filters.filterMapPrice, projection,
-  ])
+    filters.filterMapPrice, projection?.last_recalculated_at ?? null,
+  ]))
 
   const productsFilterParams = useMemo(() => ({
     search: debouncedSearch || undefined,
@@ -293,6 +296,7 @@ export default function CompatibilityTab({
               product={p}
               user={user}
               onClick={() => onManageProduct(p)}
+              onQuickView={onQuickView ? () => onQuickView(p) : undefined}
               isSelected={selectedIds.includes(p.id)}
               onToggleSelect={() => {
                 setSelectedIds(prev =>

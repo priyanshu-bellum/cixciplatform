@@ -45,6 +45,8 @@ export interface ProductCardProps {
   product: any
   user: any
   onClick: () => void
+  // Opens the details in a modal without leaving the list (the card itself opens the product page).
+  onQuickView?: () => void
   isSelected?: boolean
   onToggleSelect?: () => void
   showCheckbox?: boolean
@@ -58,6 +60,7 @@ export default function ProductCard({
   product: p,
   user,
   onClick,
+  onQuickView,
   isSelected = false,
   onToggleSelect,
   showCheckbox = false,
@@ -138,9 +141,16 @@ export default function ProductCard({
             <span className="pc-badge-recommended">&#9733; Recommended</span>
           </div>
         )}
-        <div className="pc-view-hint">
-          <VisibilityIcon sx={{ fontSize: 12 }} /> View Details
-        </div>
+        {onQuickView ? (
+          <button type="button" className="pc-view-hint pc-quick-view" aria-label={`Quick view ${p.name}`}
+            onClick={(e) => { e.stopPropagation(); onQuickView() }}>
+            <VisibilityIcon sx={{ fontSize: 12 }} /> Quick view
+          </button>
+        ) : (
+          <div className="pc-view-hint">
+            <VisibilityIcon sx={{ fontSize: 12 }} /> View Details
+          </div>
+        )}
         {displayImg ? (
           <img
             src={getImageUrl(displayImg)}
