@@ -22,6 +22,15 @@ TASK-002–008 record earlier discoveries. IDs are permanent.
   and a per-run skip set (hourly behaviour unchanged).
 - Checks: test_fetch_missing_vendor_images.py (4) + test_vendor_catalog_media.py (18); full suite 1375 passed; report
   run on the local copy. --apply not run locally (local storage is the repo folder).
+- Live 2026-12-13 (user output): report "Balaji Wireless: 2076 products, 31 without a main image, 0 missing images";
+  yet product CL-VER-IPH18PRO-BK shows placeholders: of 8 ready MediaAssets, the files of feed images -7 and -10 are
+  not in the GCS bucket (records ready, source URLs recorded, so nothing counted them as missing); its
+  media_references held the first 6 images twice (full URL and short path) plus the 2 new ones. Why the two files
+  never reached GCS is not proven (likely written while that worker stored locally).
+- Added `--check-files`: checks every ready image of the vendor's products in storage; with --apply writes a missing
+  file again under the same key (MEDIA_ROOT copy if still on the server's disk, else download from its feed URL), so
+  links keep working, and removes duplicate image links (full URL vs short path) keeping the order. Test added (5 in
+  the file, 23 with the media tests).
 
 ## TASK-085 — Product page with related products
 

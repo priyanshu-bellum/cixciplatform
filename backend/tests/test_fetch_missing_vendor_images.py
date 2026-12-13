@@ -75,3 +75,27 @@ def test_unknown_vendor_is_refused(feed):
     from django.core.management.base import CommandError
     with pytest.raises(CommandError):
         run("--vendor", "Nobody")
+
+
+def test_check_files_puts_a_lost_file_back_under_the_same_key_and_cleans_links(feed, vendor_company, settings):
+    import os
+    from apps.media.utils import media_short_url
+    with patch("apps.integration.catalog_media.download_vendor_image", side_effect=download):
+        run("--apply")
+    lost = MediaAsset.objects.filter(owner_record_id=feed.id).order_by("created_at")[6]
+    path = os.path.join(settings.MEDIA_ROOT, lost.storage_key)
+    os.remove(path)
+    short = media_short_url(lost.id)
+    feed.refresh_from_db()
+    from urllib.parse import urlparse
+    # The same first image once more, as a short path (what live products carry next to the full URLs).
+    type(feed).objects.filter(pk=feed.pk).update(media_references=[*feed.media_references, urlparse(feed.media_references[0]).path])
+    text = run("--check-files")
+    assert "1 have no file in storage" in text and "Products with duplicate image links: 1" in text
+    assert not os.path.isfile(path)                      # report only
+    with patch("apps.integration.catalog_media.download_vendor_image", side_effect=download):
+        text = run("--check-files", "--apply")
+    assert "Files restored: 1; could not restore: 0" in text
+    assert os.path.isfile(path) and MediaAsset.objects.get(pk=lost.pk).storage_key == lost.storage_key
+    feed.refresh_from_db()
+    assert len(feed.media_references) == 8 and any(ref.endswith(urlparse(short).path) for ref in feed.media_references)
