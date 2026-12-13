@@ -48,6 +48,17 @@ Known issues: ISSUE-005/008; downstream notification identity gaps ISSUE-006.
 Changing Company.save has creation/cache/capability side effects; bulk writes bypass
 some hooks. Clarify fallback/membership semantics before changing authority.
 
+## Company and user removal (TASK-088, BR-TEN-004)
+
+- `apps/tenant/removal.py`: `company_removal_preview`, `remove_company` (archive when routing, procurement,
+  invoicing, fulfillment or vendor finance rows name the company; otherwise delete with products, images, feed rows,
+  relationships, entities and rows scoped to it in the other modules; audit kept), `remove_user` (delete, or keep for
+  history with email `user-<id>@removed.cixci.invalid`, inactive, unusable password).
+- API: `GET /tenant/companies/<id>/removal-preview/`, `DELETE /tenant/companies/<id>/` -> `{mode, counts}`,
+  `DELETE /tenant/users/<id>/` -> `{result}`. Company lists exclude `archived` unless `status=` or
+  `include_archived=true`; user lists exclude removed users.
+- CLI commands purge_vendor_company / purge_vendor_products stay for bulk operator runs.
+
 ## Maintenance mode (TASK-035, BR-OPS-001)
 
 `apps/tenant/maintenance.py` holds the singleton state reader (10 s cache), the 503

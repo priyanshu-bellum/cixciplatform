@@ -16677,11 +16677,8 @@ paths:
           description: ''
     delete:
       operationId: v1_tenant_companies_destroy
-      description: |-
-        Mixin that enforces check_access() before allowing any action.
-
-        Subclasses define `required_capability` (str) or
-        `action_capability_map` (dict mapping action name → capability_code).
+      description: Delete the company, or archive it when orders, invoices or other
+        history name it (BR-TEN-004).
       parameters:
       - in: path
         name: id
@@ -16697,8 +16694,13 @@ paths:
       - jwtAuth: []
       - cookieAuth: []
       responses:
-        '204':
-          description: No response body
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/tenant/companies/{id}/assign_capability/:
     post:
       operationId: v1_tenant_companies_assign_capability_create
@@ -16739,6 +16741,33 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Company'
+          description: ''
+  /api/v1/tenant/companies/{id}/removal-preview/:
+    get:
+      operationId: v1_tenant_companies_removal_preview_retrieve
+      description: 'What removing this company would do: delete, or archive when business
+        history names it.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this Company.
+        required: true
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
           description: ''
   /api/v1/tenant/companies/{id}/remove_capability/:
     post:
@@ -18662,11 +18691,8 @@ paths:
           description: ''
     delete:
       operationId: v1_tenant_users_destroy
-      description: |-
-        Mixin that enforces check_access() before allowing any action.
-
-        Subclasses define `required_capability` (str) or
-        `action_capability_map` (dict mapping action name → capability_code).
+      description: 'Remove the user: deleted, or kept for history without access (result
+        ''deleted'' or ''deactivated'').'
       parameters:
       - in: path
         name: id
@@ -18682,8 +18708,13 @@ paths:
       - jwtAuth: []
       - cookieAuth: []
       responses:
-        '204':
-          description: No response body
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/tenant/users/{id}/check_access/:
     post:
       operationId: v1_tenant_users_check_access_create

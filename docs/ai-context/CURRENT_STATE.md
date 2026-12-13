@@ -2,6 +2,12 @@
 
 Active task: TASK-019 — in_progress.
 
+TASK-089 (2026-12-13, completed, uncommitted): stale MEDIA_REVIEW_REQUIRED kept synced products with images
+hidden from buyers (cellhelmet brand); cleared after the image step and by the hourly image task. No migration.
+
+TASK-088 (2026-12-13, completed, uncommitted): CIXCI admin company/user removal (BR-TEN-004): delete, or archive when
+business history names the company; users deleted or kept for history without access. No migration.
+
 TASK-078 (2026-12-11, completed, not committed): buyer catalog shows estimated gross profit / margin at MSRP (dashboard
 only, never for an API key) and MSRP / Wholesale / MAP price filters. No migration.
 

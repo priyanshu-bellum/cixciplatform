@@ -4,6 +4,17 @@ Historical implementation changes belong in Git history and existing release gui
 they are not reconstructed as newly verified facts here. Add meaningful entries
 chronologically with task, reason, files/features/contracts, verification and risk.
 
+## 2026-12-13 — TASK-089 — Stale image note hid synced products from buyers
+
+- The "images still being processed" note is removed once a synced product's image is stored (sync and hourly job).
+- Verification: 4 new tests, full suite, local clone rolled-back run.
+
+## 2026-12-13 — TASK-088 — CIXCI admin removes companies and users
+
+- Company Delete now deletes a company without history (with products and images) or archives one that orders or
+  invoices name; user Delete deletes or keeps the user for history without access. Rule BR-TEN-004.
+- Verification: 10 new tests, full suite, tsc/eslint/build, rolled-back trials on the local prod clone.
+
 ## 2026-12-13 — TASK-086 — Download the vendor images still missing
 
 - `manage.py fetch_missing_vendor_images` reports and (with --apply) downloads the feed images products do not hold yet.

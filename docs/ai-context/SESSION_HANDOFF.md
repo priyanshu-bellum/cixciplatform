@@ -2,6 +2,15 @@
 
 Active task: TASK-019 — in_progress.
 
+TASK-090 (2026-12-14, uncommitted on main): frontend pages/catalog/RelatedProducts.tsx. Next: browser check, push.
+
+TASK-089 (2026-12-13, uncommitted on main): integration/catalog_sync.py, integration/tasks.py,
+tests/test_stored_image_note_cleared.py. Next: push on request; deploy; the hourly image task clears live rows.
+
+TASK-088 (2026-12-13, uncommitted on main): backend apps/tenant/removal.py, tenant/views.py, schema.yml,
+tests/test_company_user_removal.py; frontend pages/StubPages.tsx (delete dialog). Next: push on request; deploy.sh
+test then live (no migration).
+
 TASK-084/085 (2026-12-13, uncommitted on main): theme/components.ts, index.css (tables); catalog/api.py related
 action, schema.yml, tests/test_product_related.py; frontend App.tsx route, CatalogPage, RelatedProducts,
 hooks/useUrlPage, AllProductsTab, CompatibilityTab, ProductCard (+css), ManageProductDialog variant, GlobalSearch link.

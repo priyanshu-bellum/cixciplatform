@@ -2,6 +2,16 @@ import { useState, useEffect, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useAuthStore } from '../stores/authStore'
 import api from '../lib/apiClient'
+
+/** What removing a company does (BR-TEN-004): deleted, or archived when business history names it. */
+type CompanyRemovalPreview = {
+  mode: 'delete' | 'archive'
+  refused: string | null
+  history: Record<string, number>
+  users: number
+  entities: number
+  products: number
+}
 import VendorCatalogEntry from '../components/VendorCatalogEntry'
 import AddressAutocomplete from '../components/AddressAutocomplete'
 import Box from '@mui/material/Box'
@@ -938,16 +948,32 @@ export function SettingsPage() {
     label: string
     subLabel?: string
   } | null>(null)
+  // Company removal needs the name typed back; kept per company so another dialog starts empty.
+  const [deleteTyped, setDeleteTyped] = useState({ id: '', text: '' })
+  const [deleting, setDeleting] = useState(false)
+  const companyToRemove = deleteConfirm?.type === 'company' ? deleteConfirm.id : null
+  const removalPreview = useQuery({
+    queryKey: ['company-removal-preview', companyToRemove],
+    queryFn: () => api.get<CompanyRemovalPreview>(`/tenant/companies/${companyToRemove}/removal-preview/`).then(r => r.data),
+    enabled: !!companyToRemove,
+    staleTime: 0,
+    gcTime: 0,
+  })
 
   const handleDeleteCompany = async (id: string) => {
+    setDeleting(true)
     try {
-      await api.delete(`/tenant/companies/${id}/`)
-      showSnackbar('Company deleted successfully.', 'success')
+      const { data } = await api.delete(`/tenant/companies/${id}/`)
+      showSnackbar(data?.mode === 'archive'
+        ? 'Company archived: it has order or invoice history, so it was hidden and its users removed.'
+        : 'Company deleted.', 'success')
       refetchCompanies()
+      refetchUsers()
     } catch (err: any) {
       const msg = errorText(err, 'Failed to delete company.')
       showSnackbar(msg, 'error')
     } finally {
+      setDeleting(false)
       setDeleteConfirm(null)
     }
   }
@@ -967,8 +993,10 @@ export function SettingsPage() {
 
   const handleDeleteUser = async (id: string) => {
     try {
-      await api.delete(`/tenant/users/${id}/`)
-      showSnackbar('User deleted successfully.', 'success')
+      const { data } = await api.delete(`/tenant/users/${id}/`)
+      showSnackbar(data?.result === 'deactivated'
+        ? 'User removed. Their past activity stays in the history; the email can be invited again.'
+        : 'User deleted.', 'success')
       refetchUsers()
     } catch (err: any) {
       const msg = errorText(err, 'Failed to delete user.')
@@ -1633,16 +1661,41 @@ export function SettingsPage() {
               </Card>
 
               <Alert severity="error" variant="outlined" sx={{ '& .MuiAlert-message': { fontSize: 12 } }}>
-                {deleteConfirm.type === 'company' && (
-                  <>Deleting a company will fail if it still has <strong>entities or users</strong> attached. Remove those first, or the server will reject this request.</>
-                )}
+                {deleteConfirm.type === 'company' && (removalPreview.isLoading ? (
+                  <>Checking what this company is linked to…</>
+                ) : removalPreview.isError || !removalPreview.data ? (
+                  <>Could not check this company. Try again.</>
+                ) : removalPreview.data.refused ? (
+                  <>{removalPreview.data.refused}</>
+                ) : removalPreview.data.mode === 'archive' ? (
+                  <>
+                    Business history names this company ({Object.entries(removalPreview.data.history).map(([k, v]) => `${v} ${k.toLowerCase()}`).join(', ')}),
+                    so it will be <strong>archived</strong>, not erased: it leaves every list, its {removalPreview.data.users} user(s) lose access,
+                    API keys and relationships stop{removalPreview.data.products ? `, and its ${removalPreview.data.products} product(s) are archived` : ''}.
+                    Orders and invoices keep its name.
+                  </>
+                ) : (
+                  <>
+                    This <strong>permanently deletes</strong> the company, its {removalPreview.data.entities} entit{removalPreview.data.entities === 1 ? 'y' : 'ies'},
+                    {' '}{removalPreview.data.users} user(s){removalPreview.data.products ? ` and ${removalPreview.data.products} product(s) with their images` : ''}.
+                    Users with past activity are kept for history without access.
+                  </>
+                ))}
                 {deleteConfirm.type === 'entity' && (
                   <>Deleting an entity will fail if <strong>users are still assigned</strong> to it. Reassign or delete those users first.</>
                 )}
                 {deleteConfirm.type === 'user' && (
-                  <>This will <strong>permanently remove</strong> the user account and revoke all access. The last active company admin cannot be deleted.</>
+                  <>This <strong>removes</strong> the user and revokes all access. A user with past activity is kept for history (name only) and the email can be invited again.</>
                 )}
               </Alert>
+              {deleteConfirm.type === 'company' && removalPreview.data && !removalPreview.data.refused && (
+                <TextField
+                  size="small" fullWidth sx={{ mt: 2 }}
+                  label={`Type ${deleteConfirm.label} to confirm`}
+                  value={deleteTyped.id === deleteConfirm.id ? deleteTyped.text : ''}
+                  onChange={e => setDeleteTyped({ id: deleteConfirm.id, text: e.target.value })}
+                />
+              )}
             </DialogContent>
             <DialogActions sx={{ px: 3, pb: 2 }}>
               <Button onClick={() => setDeleteConfirm(null)}>Cancel</Button>
@@ -1650,13 +1703,17 @@ export function SettingsPage() {
                 variant="contained"
                 color="error"
                 startIcon={<DeleteIcon />}
+                disabled={deleting || (deleteConfirm.type === 'company' && (
+                  !removalPreview.data || !!removalPreview.data.refused
+                  || deleteTyped.id !== deleteConfirm.id
+                  || deleteTyped.text.trim().toLowerCase() !== deleteConfirm.label.trim().toLowerCase()))}
                 onClick={() => {
                   if (deleteConfirm.type === 'company') handleDeleteCompany(deleteConfirm.id)
                   else if (deleteConfirm.type === 'entity') handleDeleteEntity(deleteConfirm.id)
                   else handleDeleteUser(deleteConfirm.id)
                 }}
               >
-                Delete permanently
+                {deleteConfirm.type === 'company' && removalPreview.data?.mode === 'archive' ? 'Archive company' : 'Delete permanently'}
               </Button>
             </DialogActions>
           </>

@@ -19,6 +19,8 @@ from .serializers import (
     DistributionCenterSerializer, RegionChangeEventSerializer,
 )
 from .mixins import TenantScopedQuerysetMixin, CheckAccessMixin
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema
 from .services import check_access
 
 
@@ -33,6 +35,7 @@ class CompanyViewSet(CheckAccessMixin, viewsets.ModelViewSet):
         "update": "tenant.company.update",
         "partial_update": "tenant.company.update",
         "destroy": "tenant.company.delete",
+        "removal_preview": "tenant.company.delete",
         "assign_capability": "tenant.company.update",
         "remove_capability": "tenant.company.update",
     }
@@ -54,6 +57,10 @@ class CompanyViewSet(CheckAccessMixin, viewsets.ModelViewSet):
             return Company.objects.none()
 
         region_code = self.request.query_params.get("region_code")
+        # A removed (archived) company leaves lists and pickers; history still resolves it by id.
+        params = self.request.query_params
+        if self.action in ("list", None) and "status" not in params and params.get("include_archived") != "true":
+            qs = qs.exclude(status=CompanyStatus.ARCHIVED)
         if user.is_cixci_admin:
             if region_code:
                 return qs.filter(region_code=region_code)
@@ -98,15 +105,23 @@ class CompanyViewSet(CheckAccessMixin, viewsets.ModelViewSet):
             source_record_id=company.id
         )
 
+    @extend_schema(responses={200: OpenApiTypes.OBJECT})
+    @action(detail=True, methods=["get"], url_path="removal-preview")
+    def removal_preview(self, request, pk=None):
+        """What removing this company would do: delete, or archive when business history names it."""
+        from .removal import company_removal_preview
+        return Response(company_removal_preview(self.get_object(), request.user))
+
+    @extend_schema(responses={200: OpenApiTypes.OBJECT})
     def destroy(self, request, *args, **kwargs):
-        from django.db.models.deletion import ProtectedError
+        """Delete the company, or archive it when orders, invoices or other history name it (BR-TEN-004)."""
+        from .removal import RemovalRefused, remove_company
+        company = self.get_object()
         try:
-            return super().destroy(request, *args, **kwargs)
-        except ProtectedError as e:
-            return Response(
-                {"error": "Cannot delete company because dependent records (entities/users) exist.", "detail": str(e)},
-                status=status.HTTP_400_BAD_REQUEST
-            )
+            result = remove_company(company, request.user)
+        except RemovalRefused as error:
+            return Response({"error": str(error)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(result, status=status.HTTP_200_OK)
 
     @transaction.atomic
     def perform_update(self, serializer):
@@ -339,6 +354,8 @@ class UserViewSet(CheckAccessMixin, viewsets.ModelViewSet):
             return User.objects.none()
 
         company_param = self.request.query_params.get("company")
+        from .removal import REMOVED_EMAIL_DOMAIN
+        qs = qs.exclude(email__endswith="@" + REMOVED_EMAIL_DOMAIN)   # removed users, kept only for history
         if user.is_cixci_admin:
             if company_param:
                 return qs.filter(entity__company_id=company_param)
@@ -592,8 +609,22 @@ class UserViewSet(CheckAccessMixin, viewsets.ModelViewSet):
             "capability_code": result.capability_code,
         })
 
+    @extend_schema(responses={200: OpenApiTypes.OBJECT})
+    def destroy(self, request, *args, **kwargs):
+        """Remove the user: deleted, or kept for history without access (result 'deleted' or 'deactivated')."""
+        instance = self.get_object()
+        self.perform_destroy(instance)
+        return Response({"result": self._removal_result}, status=status.HTTP_200_OK)
+
     def perform_destroy(self, instance):
-        if not instance.is_cixci_admin and instance.company:
+        """Delete the user, or keep the row for history with access and email released (BR-TEN-004).
+
+        The last active company admin is protected unless a CIXCI admin removes them."""
+        from rest_framework.exceptions import ValidationError
+        from .removal import RemovalRefused, remove_user
+        if instance.is_cixci_admin and not self.request.user.is_cixci_admin:
+            raise ValidationError("Only a CIXCI admin can remove a CIXCI admin.")
+        if not instance.is_cixci_admin and instance.company and not self.request.user.is_cixci_admin:
             if instance.capabilities.filter(code="tenant.company.update", is_active=True).exists():
                 other_active_admins = User.objects.filter(
                     entity__company=instance.company,
@@ -601,9 +632,11 @@ class UserViewSet(CheckAccessMixin, viewsets.ModelViewSet):
                     capabilities__code="tenant.company.update"
                 ).exclude(id=instance.id)
                 if not other_active_admins.exists():
-                    from rest_framework.exceptions import ValidationError
                     raise ValidationError("Cannot deactivate or remove the last active administrator for the company.")
-        instance.delete()
+        try:
+            self._removal_result = remove_user(instance, self.request.user)
+        except RemovalRefused as error:
+            raise ValidationError(str(error))
 
 
 class CompanyRelationshipViewSet(CheckAccessMixin, viewsets.ModelViewSet):

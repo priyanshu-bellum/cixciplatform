@@ -16,8 +16,10 @@ def dispatch_vendor_catalog_syncs():
 
 @shared_task(name='integration.vendor_catalog.retry_images', queue='vendor_catalog')
 def retry_vendor_images():
-    from .catalog_sync import retry_missing_vendor_images
-    return retry_missing_vendor_images()
+    from .catalog_sync import clear_stored_image_notes, retry_missing_vendor_images
+    result = retry_missing_vendor_images()
+    clear_stored_image_notes()   # also frees rows whose image arrived before this cleanup existed
+    return result
 
 
 @shared_task(name='integration.buyer_webhooks.deliver', queue='vendor_commerce')

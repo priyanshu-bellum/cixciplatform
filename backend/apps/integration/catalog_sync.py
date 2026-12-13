@@ -132,6 +132,8 @@ def _process_deferred_images(deferred_images, top_up=False):
         if created and not top_up:
             from apps.catalog.services import draft_products_without_image
             draft_products_without_image(created, 'vendor_images_not_stored')
+        # The images are stored: the "images still being processed" note no longer applies.
+        clear_stored_image_notes(products.keys())
         if waiting:
             # BR-MED-002: a Draft held only for its image becomes Active once the image is stored.
             from apps.catalog.services import activate_drafts_with_image, logger
@@ -140,6 +142,35 @@ def _process_deferred_images(deferred_images, top_up=False):
             except Exception:
                 # The images are stored; a product that could not be activated stays a Draft for an admin.
                 logger.exception("Activating Drafts after their images were stored failed")
+
+
+def clear_stored_image_notes(product_ids=None):
+    """Drop MEDIA_REVIEW_REQUIRED from feed rows whose product now has its primary image.
+
+    Every new synced row gets the note before its images are downloaded; a source row
+    with any review note is hidden from buyers (source_visibility), so a stale note kept
+    an Active product with its image out of every buyer catalog until the next change
+    from the vendor. Other notes stay. Returns the number of rows changed.
+    """
+    import json
+    from apps.audit.models import AuditRecord
+    from .models import VendorCatalogItem
+    rows = VendorCatalogItem.objects.filter(review_required=True, product__primary_image_reference__isnull=False)
+    if product_ids is not None:
+        rows = rows.filter(product_id__in=list(product_ids))
+    changed = {}
+    for item_id, errors, product_id, vendor_id in rows.values_list(
+            "id", "review_errors", "product_id", "connection__vendor_company_id").iterator(chunk_size=500):
+        errors = errors or []
+        kept = [e for e in errors if not (isinstance(e, dict) and e.get("code") == "MEDIA_REVIEW_REQUIRED")]
+        if len(kept) != len(errors):
+            VendorCatalogItem.objects.filter(pk=item_id).update(review_errors=kept, review_required=bool(kept))
+            changed.setdefault(vendor_id, []).append(str(product_id))
+    for vendor_id, products in changed.items():
+        AuditRecord.objects.create(event_code="integration.vendor_catalog.image_note_cleared", status="success",
+            event_description=json.dumps({"rows": len(products), "products": products[:50]}),
+            company_scope_reference=vendor_id, source_module="integration", source_record_type="VendorCatalogItem")
+    return sum(len(products) for products in changed.values())
 
 
 IMAGE_RETRY_BACKOFF_SECONDS = 6 * 60 * 60

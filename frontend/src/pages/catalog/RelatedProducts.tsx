@@ -1,6 +1,10 @@
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import Box from '@mui/material/Box'
+import IconButton from '@mui/material/IconButton'
 import Typography from '@mui/material/Typography'
+import ChevronLeftIcon from '@mui/icons-material/ChevronLeft'
+import ChevronRightIcon from '@mui/icons-material/ChevronRight'
 import api from '../../lib/apiClient'
 import ProductCard, { ProductCardSkeleton } from './ProductCard'
 
@@ -15,6 +19,56 @@ const rowSx = {
   display: 'grid', gridAutoFlow: 'column', gridAutoColumns: { xs: '78%', sm: '264px' }, gap: 2,
   overflowX: 'auto', pb: 1.5, scrollSnapType: 'x mandatory', WebkitOverflowScrolling: 'touch',
   '& > *': { scrollSnapAlign: 'start' },
+}
+
+/**
+ * A sideways row with previous/next buttons for mouse users (a vertical wheel does not scroll a row
+ * sideways, and taking the wheel over would stop the page from scrolling past the row). Touch, trackpad
+ * and Shift+wheel scroll the row as before; the buttons show only when there is more to see that way.
+ */
+function ScrollRow({ children }: { children: ReactNode }) {
+  const rowRef = useRef<HTMLDivElement>(null)
+  const [edges, setEdges] = useState({ left: false, right: false })
+  const measure = useCallback(() => {
+    const row = rowRef.current
+    if (!row) return
+    const left = row.scrollLeft > 4
+    const right = row.scrollLeft + row.clientWidth < row.scrollWidth - 4
+    setEdges(prev => (prev.left === left && prev.right === right ? prev : { left, right }))
+  }, [])
+  useEffect(() => {
+    const row = rowRef.current
+    if (!row) return
+    const observer = new ResizeObserver(measure)
+    observer.observe(row)
+    return () => observer.disconnect()
+  }, [measure])
+  const page = (direction: -1 | 1) => {
+    const row = rowRef.current
+    if (row) row.scrollBy({ left: direction * row.clientWidth * 0.85, behavior: 'smooth' })
+  }
+  const button = (direction: -1 | 1) => (
+    <IconButton
+      aria-label={direction < 0 ? 'Show previous products' : 'Show more products'}
+      onClick={() => page(direction)}
+      sx={{
+        display: { xs: 'none', sm: 'inline-flex' },
+        position: 'absolute', top: '40%', transform: 'translateY(-50%)', zIndex: 2,
+        [direction < 0 ? 'left' : 'right']: -14,
+        bgcolor: 'background.paper', border: 1, borderColor: 'divider', boxShadow: 2,
+        '&:hover': { bgcolor: 'background.paper' },
+      }}
+    >
+      {direction < 0 ? <ChevronLeftIcon /> : <ChevronRightIcon />}
+    </IconButton>
+  )
+  return (
+    <Box sx={{ position: 'relative' }}>
+      {edges.left && button(-1)}
+      <Box ref={rowRef} onScroll={measure} sx={rowSx}>{children}</Box>
+      {edges.right && button(1)}
+    </Box>
+  )
 }
 
 interface RelatedProductsProps {
@@ -51,12 +105,12 @@ export default function RelatedProducts({ productId, user, onOpen, onQuickView }
             <Typography component="h3" sx={{ fontWeight: 650, fontSize: 16 }}>{section.title}</Typography>
             <Typography sx={{ fontSize: 12.5, color: 'text.secondary' }}>{section.hint}</Typography>
           </Box>
-          <Box sx={rowSx}>
+          <ScrollRow>
             {(data?.[section.key] || []).map(product => (
               <ProductCard key={product.id} product={product} user={user}
                 onClick={() => onOpen(product)} onQuickView={() => onQuickView(product)} />
             ))}
-          </Box>
+          </ScrollRow>
         </Box>
       ))}
     </Box>
