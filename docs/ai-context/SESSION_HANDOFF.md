@@ -2,6 +2,8 @@
 
 Active task: TASK-019 — in_progress.
 
+TASK-094 (2026-12-14, uncommitted on main): frontend catalog/ImageZoom.tsx, dialogs/ManageProductDialog.tsx.
+
 TASK-093 (2026-12-14, uncommitted on main): frontend App.tsx, AppLayout, DashboardPage, charts/DashboardCharts,
 vite.config.ts, nginx.conf, lib/formatters (imageAtWidth), image users, CompanyUsersPage, NotificationBell; backend
 media/{renditions,views}.py, catalog/{api,models,sample_data}.py, config/{error_reporting,settings}.py, requirements

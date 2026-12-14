@@ -21,6 +21,7 @@ import OpenInNewIcon from '@mui/icons-material/OpenInNew'
 import api from '../../../lib/apiClient'
 import { getImageUrl, imageAtWidth, formatCurrency, formatDate, formatETDate } from '../../../lib/formatters'
 import { useSnackbar } from '../../../components/feedback/SnackbarProvider'
+import ImageZoom from '../ImageZoom'
 import { useConfirmDialog } from '../../../hooks/useConfirmDialog'
 import ConfirmDialog from '../../../components/feedback/ConfirmDialog'
 import ExcludeDeviceDialog from './ExcludeDeviceDialog'
@@ -543,12 +544,9 @@ export default function ManageProductDialog({
                     }}>
                       {activeDetailImageUrl ? (
                         <>
-                          <Box
-                            component="img"
-                            src={imageAtWidth(activeDetailImageUrl, 800)}
-                            alt={product.name}
-                            sx={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain', p: 3 }}
-                          />
+                          {/* Hover magnifies (mouse); the original file is used for the zoom. */}
+                          <ImageZoom key={activeDetailImageUrl} src={imageAtWidth(activeDetailImageUrl, 800)}
+                            zoomSrc={activeDetailImageUrl} alt={product.name} />
                           {allImages.length > 1 && (
                             <>
                               <IconButton
