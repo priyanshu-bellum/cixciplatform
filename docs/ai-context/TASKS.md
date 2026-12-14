@@ -13,6 +13,8 @@ TASK-002–008 record earlier discoveries. IDs are permanent.
   load 578 KB gzip -> about 266 KB; a deploy now changes only app chunks (libraries stay cached).
 - frontend/nginx.conf: gzip on; /assets/* Cache-Control 1 year immutable and a missing file answers 404 (main.tsx
   reloads once); index.html and app routes no-cache. Brotli not added (nginx:alpine has no module).
+  Test deploy (fd10d3a): cache header arrived but no gzip, because the server's front nginx proxies as HTTP/1.0 and
+  nginx gzips HTTP/1.1 only by default; fixed with gzip_http_version 1.0 (verified locally with curl --http1.0).
 - Images: /api/img/<code>?w=200|400|800 serves a WebP copy (media/renditions.py, Rendition rows). The first request
   gets the original (browser cache 60 s) and starts the copy in a 2-thread pool in the web process (not Celery, so
   the copy lands in the storage the proxy reads); copies cached a day. Cards 400, table/thumbnails 200, product
