@@ -31,6 +31,47 @@ _NULLABLE_TEXT_FIELDS = frozenset({
 logger = logging.getLogger(__name__)
 
 
+# Identity problems an admin resolution never hides: they block the import itself.
+IDENTITY_FATAL = {"OFFER_ALREADY_MANAGED", "REQUIRED_FIELD", "REMOTE_ID_REQUIRED", "CONFLICTING_DUPLICATE",
+    "CONFLICTING_SKU_IDENTITY", "SKU_CHANGE_REQUIRES_REVIEW", "BRAND_CHANGE_REQUIRES_REVIEW", "CATEGORY_MAPPING_CONFLICT"}
+
+
+def issue_key(issue):
+    return f"{issue.get('code')}|{issue.get('field')}"
+
+
+def issue_evidence(issue, fields, identifier):
+    """Fingerprint of the feed value an issue is about (the external id, or the mapped field)."""
+    field = issue.get('field')
+    value = identifier if field == 'external_id' else fields.get(field) if isinstance(fields, dict) else None
+    return hashlib.sha256(json.dumps(value, sort_keys=True, default=str).encode()).hexdigest()[:16]
+
+
+def apply_resolutions(errors, resolved, fields, identifier):
+    """(issues to hold the row for, updated resolutions) — BR-INT-010.
+
+    Each issue carries the evidence of its value. An issue an admin resolved is dropped while its
+    value is unchanged; once the vendor changes that value the resolution lapses and the issue
+    holds the row again. A resolution recorded before evidence existed (None) is accepted once
+    and takes the current evidence. Identity problems are never dropped.
+    """
+    resolved = dict(resolved or {})
+    kept = []
+    for issue in errors:
+        if not isinstance(issue, dict):
+            kept.append(issue)
+            continue
+        issue = {**issue, 'evidence': issue_evidence(issue, fields, identifier)}
+        key = issue_key(issue)
+        if issue.get('code') not in IDENTITY_FATAL and key in resolved:
+            if resolved[key] in (None, issue['evidence']):
+                resolved[key] = issue['evidence']
+                continue
+            resolved.pop(key)
+        kept.append(issue)
+    return kept, resolved
+
+
 # Review notes that never hold a new product in Draft.
 NON_HOLDING_CODES = {"MEDIA_REVIEW_REQUIRED", "SENSITIVE_DATA_REMOVED", "SEO_PRODUCT_FACT_CONFLICT", "MISSING_DEVICE_REVIEW",
     "COMPATIBILITY_REVIEW_REQUIRED", "ADMIN_CORRECTION_APPLIED", "WATCH_SIZE_MAPPING_REQUIRED"}
@@ -474,7 +515,7 @@ def ingest_rows(connection, run, items, actor, *, corrections=None, notify=True)
                     errors.append({"code": "PRODUCT_VALIDATION_REQUIRED", "field": field, "message": first_message(detail)})
         canonical = product
         new_product = False
-        identity_fatal = {"OFFER_ALREADY_MANAGED", "REQUIRED_FIELD", "REMOTE_ID_REQUIRED", "CONFLICTING_DUPLICATE", "CONFLICTING_SKU_IDENTITY", "SKU_CHANGE_REQUIRES_REVIEW", "BRAND_CHANGE_REQUIRES_REVIEW", "CATEGORY_MAPPING_CONFLICT"}
+        identity_fatal = IDENTITY_FATAL
         compat_fatal = {"COMPATIBILITY_REVIEW_REQUIRED"}
         informational = {"MEDIA_REVIEW_REQUIRED", "SENSITIVE_DATA_REMOVED", "SEO_PRODUCT_FACT_CONFLICT", "MISSING_DEVICE_REVIEW", "ADMIN_CORRECTION_APPLIED", "WATCH_SIZE_MAPPING_REQUIRED"}
         error_codes = {error["code"] for error in errors}
@@ -526,7 +567,9 @@ def ingest_rows(connection, run, items, actor, *, corrections=None, notify=True)
             source = VendorCatalogItem(connection=connection, external_id=identifier)
         source.product, source.payload, source.source_hash = canonical, payload, digest
         source.applied_config_version = connection.config_version
-        source.review_required, source.review_errors = bool(errors), errors
+        # Issues an admin already resolved, for the same feed value, do not hold the row again.
+        held, source.resolved_review = apply_resolutions(errors, source.resolved_review, fields, identifier)
+        source.review_required, source.review_errors = bool(held), held
         if run.trigger != "review":
             source.is_listed, source.last_seen_at, source.last_seen_run = True, timezone.now(), run
         source.save()

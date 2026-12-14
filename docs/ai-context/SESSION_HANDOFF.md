@@ -2,6 +2,9 @@
 
 Active task: TASK-019 — in_progress.
 
+TASK-095 (2026-12-14, uncommitted on main): integration/{models,catalog_import}.py, migrations/0017,
+catalog/vendor_audit.py, tests/test_review_resolution_sticks.py. Deploy runs migrate.
+
 TASK-094 (2026-12-14, uncommitted on main): frontend catalog/ImageZoom.tsx, dialogs/ManageProductDialog.tsx.
 
 TASK-093 (2026-12-14, uncommitted on main): frontend App.tsx, AppLayout, DashboardPage, charts/DashboardCharts,

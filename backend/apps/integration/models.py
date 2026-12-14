@@ -299,6 +299,9 @@ class VendorCatalogItem(models.Model):
     is_listed = models.BooleanField(default=True)
     review_required = models.BooleanField(default=False, db_index=True)
     review_errors = models.JSONField(default=list)
+    # Issues an admin resolved in Vendor Audit: {"CODE|field": evidence of the value then}. A later
+    # sync does not raise the same issue again while that value is unchanged (BR-INT-010).
+    resolved_review = models.JSONField(default=dict, blank=True)
     last_seen_run = models.ForeignKey(VendorCatalogSyncRun, null=True, on_delete=models.PROTECT)
     first_seen_at = models.DateTimeField(default=timezone.now)
     last_seen_at = models.DateTimeField(default=timezone.now)

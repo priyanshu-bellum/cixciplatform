@@ -4,6 +4,12 @@ Historical implementation changes belong in Git history and existing release gui
 they are not reconstructed as newly verified facts here. Add meaningful entries
 chronologically with task, reason, files/features/contracts, verification and risk.
 
+## 2026-12-14 — TASK-095 — Resolved reviews stay resolved
+
+- Vendor Audit resolutions are remembered per issue and feed value; a sync raises the issue again only when the
+  vendor changes that value (BR-INT-010). Migration integration 0017.
+- Verification: 5 new tests, full suite, local clone migration.
+
 ## 2026-12-14 — TASK-093 — Performance
 
 - Page-wise JS and vendor chunks, gzip and long-lived asset caching, WebP image copies, product list N+1 removed,

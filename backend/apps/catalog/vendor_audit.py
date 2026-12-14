@@ -305,10 +305,16 @@ def resolve_product_review(product, actor):
     sources = list(VendorCatalogItem.objects.select_for_update(of=('self',)).filter(product_id=product.pk,
         connection__vendor_company_id=product.vendor_company_reference, review_required=True).order_by('pk'))
     Product.objects.select_for_update().get(pk=product.pk)
+    from apps.integration.catalog_import import IDENTITY_FATAL, issue_key
     before = [{'source_id':source.pk,'review_errors':source.review_errors} for source in sources]
     for source in sources:
+        # Remembered with the value each issue was about, so the next sync does not raise it
+        # again unless the vendor changes that value (BR-INT-010).
+        accepted = {issue_key(issue): issue.get('evidence') for issue in source.review_errors or []
+                    if isinstance(issue, dict) and issue.get('code') not in IDENTITY_FATAL}
+        source.resolved_review = {**(source.resolved_review or {}), **accepted}
         source.review_required, source.review_errors = False, []
-        source.save(update_fields=['review_required','review_errors'])
+        source.save(update_fields=['review_required','review_errors','resolved_review'])
     if sources:
         record_action(product,actor,'review_resolved',before=before,after={'review_required':False,'review_errors':[]})
     return len(sources)
