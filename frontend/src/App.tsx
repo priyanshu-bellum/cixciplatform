@@ -10,30 +10,34 @@ import ErrorBoundary from './components/feedback/ErrorBoundary'
 import { useAuthStore } from './stores/authStore'
 import AppLayout from './components/AppLayout'
 import LoginPage from './pages/LoginPage'
-import DashboardPage from './pages/DashboardPage'
-import DevicesPage from './pages/DevicesPage'
-import CatalogPage from './pages/catalog'
-import PricingPage from './pages/PricingPage'
-import OrdersPage from './pages/OrdersPage'
-import FulfillmentPage from './pages/FulfillmentPage'
-import InvoicingPage from './pages/InvoicingPage'
-import ProcurementPage from './pages/ProcurementPage'
-import NotificationsPage from './pages/NotificationsPage'
-import MediaPage from './pages/MediaPage'
-import AnalyticsPage from './pages/AnalyticsPage'
-import IntegrationPage from './pages/IntegrationPage'
-import LaunchPage from './pages/LaunchPage'
-import CompanyUsersPage from './pages/CompanyUsersPage'
-import RegionalPage from './pages/RegionalPage'
-import { SettingsPage } from './pages/StubPages'
-import BuyerProductImagesPage from './pages/BuyerProductImagesPage'
-import ConfirmEmailPage from './pages/ConfirmEmailPage'
-import ResetPasswordPage from './pages/ResetPasswordPage'
 import NotFoundPage from './pages/NotFoundPage'
 import { errorText } from './lib/apiErrors'
 import { MaintenanceGate } from './components/maintenance/MaintenanceGate'
 
+// Each page is its own code file, loaded the first time it opens (a deploy that removed an old
+// file reloads the page once, see main.tsx).
+const DashboardPage = lazy(() => import('./pages/DashboardPage'))
+const DevicesPage = lazy(() => import('./pages/DevicesPage'))
+const CatalogPage = lazy(() => import('./pages/catalog'))
+const PricingPage = lazy(() => import('./pages/PricingPage'))
+const OrdersPage = lazy(() => import('./pages/OrdersPage'))
+const FulfillmentPage = lazy(() => import('./pages/FulfillmentPage'))
+const InvoicingPage = lazy(() => import('./pages/InvoicingPage'))
+const ProcurementPage = lazy(() => import('./pages/ProcurementPage'))
+const NotificationsPage = lazy(() => import('./pages/NotificationsPage'))
+const MediaPage = lazy(() => import('./pages/MediaPage'))
+const AnalyticsPage = lazy(() => import('./pages/AnalyticsPage'))
+const IntegrationPage = lazy(() => import('./pages/IntegrationPage'))
+const LaunchPage = lazy(() => import('./pages/LaunchPage'))
+const CompanyUsersPage = lazy(() => import('./pages/CompanyUsersPage'))
+const RegionalPage = lazy(() => import('./pages/RegionalPage'))
+const SettingsPage = lazy(() => import('./pages/StubPages').then(module => ({ default: module.SettingsPage })))
+const BuyerProductImagesPage = lazy(() => import('./pages/BuyerProductImagesPage'))
+const ConfirmEmailPage = lazy(() => import('./pages/ConfirmEmailPage'))
+const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage'))
 const VendorCatalogPage = lazy(() => import('./pages/VendorCatalogPage'))
+
+const pageFallback = <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh' }}><CircularProgress /></Box>
 
 function extractErrorMessage(error: unknown): string {
   return errorText(error, 'An unexpected error occurred')
@@ -103,8 +107,8 @@ function AppWithQuery() {
         <MaintenanceGate>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
-          <Route path="/confirm-email" element={<ConfirmEmailPage />} />
-          <Route path="/reset-password" element={<ResetPasswordPage />} />
+          <Route path="/confirm-email" element={<Suspense fallback={pageFallback}><ConfirmEmailPage /></Suspense>} />
+          <Route path="/reset-password" element={<Suspense fallback={pageFallback}><ResetPasswordPage /></Suspense>} />
           <Route path="/" element={<RequireAuth><ErrorBoundary><AppLayout /></ErrorBoundary></RequireAuth>}>
             <Route index element={<DashboardPage />} />
             <Route path="devices" element={<DevicesPage />} />
@@ -124,8 +128,8 @@ function AppWithQuery() {
             <Route path="regions" element={<RegionalPage />} />
             <Route path="users" element={<CompanyUsersPage />} />
             <Route path="settings" element={<SettingsPage />} />
-            <Route path="settings/vendor-integrations" element={<RequireRole allow={user => user.is_cixci_admin}><Suspense fallback={<CircularProgress size={24}/>}><VendorCatalogPage /></Suspense></RequireRole>} />
-            <Route path="settings/vendor-integrations/:vendorId" element={<RequireRole allow={user => user.is_cixci_admin}><Suspense fallback={<CircularProgress size={24}/>}><VendorCatalogPage /></Suspense></RequireRole>} />
+            <Route path="settings/vendor-integrations" element={<RequireRole allow={user => user.is_cixci_admin}><VendorCatalogPage /></RequireRole>} />
+            <Route path="settings/vendor-integrations/:vendorId" element={<RequireRole allow={user => user.is_cixci_admin}><VendorCatalogPage /></RequireRole>} />
           </Route>
           <Route path="*" element={<NotFoundPage />} />
         </Routes>

@@ -1,0 +1,5 @@
+# Tests and local tooling; production images do not install these (Dockerfile INSTALL_DEV).
+-r requirements.txt
+pytest==8.3.2
+pytest-django==4.8.0
+factory-boy==3.3.1

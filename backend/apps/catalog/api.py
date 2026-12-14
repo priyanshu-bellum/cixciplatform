@@ -35,17 +35,23 @@ class ProductSerializerBase(serializers.ModelSerializer):
     universal_device_type_ids = serializers.SerializerMethodField()
     universal_device_types = serializers.SerializerMethodField()
 
+    def _universal_scope_rows(self, obj):
+        bulk = self.context.get("bulk_universal_types")
+        if bulk is not None:
+            return bulk.get(obj.pk, [])
+        return list(obj.universal_type_scopes.filter(is_active=True).values("device_type_id", "device_type__name", "device_type__status"))
+
     def get_universal_device_type_ids(self, obj):
         if obj.compatibility_mode != "universal_device_type":
             return []
-        return [str(value) for value in obj.universal_type_scopes.filter(is_active=True).values_list("device_type_id", flat=True)]
+        return [str(row["device_type_id"]) for row in self._universal_scope_rows(obj)]
 
     def get_universal_device_types(self, obj):
         # Names for saved scopes, including types no longer Active, so screens never show a bare ID.
         if obj.compatibility_mode != "universal_device_type":
             return []
         return [{"id": str(row["device_type_id"]), "name": row["device_type__name"], "status": row["device_type__status"]}
-                for row in obj.universal_type_scopes.filter(is_active=True).values("device_type_id", "device_type__name", "device_type__status")]
+                for row in self._universal_scope_rows(obj)]
 
     def get_vendor_name(self, obj):
         try:
@@ -70,11 +76,16 @@ class ProductSerializerBase(serializers.ModelSerializer):
         except Exception:
             return False
 
+    def get_is_tied_to_activity(self, obj):
+        tied = self.context.get("bulk_tied")
+        return obj.pk in tied if tied is not None else obj.is_tied_to_activity
+
     def get_exported_date(self, obj):
-        if hasattr(obj, "exported_date") and obj.exported_date is not None:
-            if hasattr(obj.exported_date, "isoformat"):
-                return obj.exported_date.isoformat()
-            return obj.exported_date
+        # The list and detail querysets annotate the buyer's added date (None when not added):
+        # read it, no query per product.
+        if hasattr(obj, "exported_date"):
+            value = obj.exported_date
+            return value.isoformat() if hasattr(value, "isoformat") else value
 
         request = self.context.get("request")
         if not request or not request.user or request.user.is_anonymous:
@@ -282,7 +293,7 @@ class ProductSerializerBase(serializers.ModelSerializer):
 class ProductListSerializer(ProductSerializerBase):
     primary_image_url = serializers.SerializerMethodField()
     buyer_wholesale_price = serializers.ReadOnlyField()
-    is_tied_to_activity = serializers.ReadOnlyField()
+    is_tied_to_activity = serializers.SerializerMethodField()
     device_compatibility = serializers.SerializerMethodField()
     vendor_return_address = serializers.SerializerMethodField()
     vendor_return_address1 = serializers.SerializerMethodField()
@@ -1535,12 +1546,21 @@ class ProductViewSet(CheckAccessMixin, viewsets.ModelViewSet):
                 "model_number": dev.model_number or "",
             })
 
+        from .models import ProductUniversalDeviceTypeScope, products_tied_to_activity
+        universal = {}
+        universal_ids = [p.id for p in products if p.compatibility_mode == "universal_device_type"]
+        if universal_ids:
+            for row in ProductUniversalDeviceTypeScope.objects.filter(product_id__in=universal_ids, is_active=True).values(
+                    "product_id", "device_type_id", "device_type__name", "device_type__status"):
+                universal.setdefault(row["product_id"], []).append(row)
         return {
+            "bulk_universal_types": universal,
             "bulk_primary_media": primary_map,
             "bulk_owned_media": owned_map,
             "bulk_companies": company_map,
             "bulk_compatibility": compat_map,
             "bulk_media_url": media_url,
+            "bulk_tied": products_tied_to_activity(product_ids),
         }
 
     def list(self, request, *args, **kwargs):

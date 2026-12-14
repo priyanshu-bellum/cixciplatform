@@ -91,20 +91,48 @@ export default function NotificationBell() {
   })
   const recentNotifications: InAppNotification[] = recentData?.results ?? recentData ?? []
 
+  // Read state changes on screen at once (optimistic); a failed request puts the previous state back.
+  const showAsRead = async (id: string | null) => {
+    await Promise.all([
+      queryClient.cancelQueries({ queryKey: ['notifications-unread-count'] }),
+      queryClient.cancelQueries({ queryKey: ['notifications-recent'] }),
+    ])
+    const before = {
+      count: queryClient.getQueryData(['notifications-unread-count']),
+      recent: queryClient.getQueryData(['notifications-recent']),
+    }
+    queryClient.setQueryData(['notifications-unread-count'], (old: { unread_count?: number } | undefined) =>
+      old ? { ...old, unread_count: id ? Math.max(0, (old.unread_count ?? 0) - 1) : 0 } : old)
+    const markRows = (rows: InAppNotification[]) => rows.map(n => (id === null || n.id === id ? { ...n, is_read: true } : n))
+    queryClient.setQueryData(['notifications-recent'], (old: unknown) => {
+      if (Array.isArray(old)) return markRows(old)
+      const page = old as { results?: InAppNotification[] } | undefined
+      return page?.results ? { ...page, results: markRows(page.results) } : old
+    })
+    return before
+  }
+  const putBack = (before?: { count: unknown; recent: unknown }) => {
+    if (!before) return
+    queryClient.setQueryData(['notifications-unread-count'], before.count)
+    queryClient.setQueryData(['notifications-recent'], before.recent)
+  }
+  const refreshCounts = () => {
+    void queryClient.invalidateQueries({ queryKey: ['notifications-unread-count'] })
+    void queryClient.invalidateQueries({ queryKey: ['notifications-recent'] })
+  }
+
   const markRead = useMutation({
     mutationFn: (id: string) => api.post(`/notifications/in-app/${id}/mark-read/`),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['notifications-unread-count'] })
-      queryClient.invalidateQueries({ queryKey: ['notifications-recent'] })
-    },
+    onMutate: (id: string) => showAsRead(id),
+    onError: (_error, _id, before) => putBack(before),
+    onSettled: refreshCounts,
   })
 
   const markAllRead = useMutation({
     mutationFn: () => api.post('/notifications/in-app/mark-all-read/'),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['notifications-unread-count'] })
-      queryClient.invalidateQueries({ queryKey: ['notifications-recent'] })
-    },
+    onMutate: () => showAsRead(null),
+    onError: (_error, _vars, before) => putBack(before),
+    onSettled: refreshCounts,
   })
 
   const handleNotificationClick = (n: InAppNotification) => {

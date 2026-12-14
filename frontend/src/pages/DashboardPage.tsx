@@ -1,9 +1,6 @@
-import { useState, useEffect, useMemo } from 'react'
+import { lazy, Suspense, useState, useEffect, useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import {
-  AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar, PieChart, Pie, Cell
-} from 'recharts'
 
 // MUI components
 import Box from '@mui/material/Box'
@@ -68,6 +65,11 @@ import { useConfirmDialog } from '../hooks/useConfirmDialog'
 import { useSnackbar } from '../components/feedback/SnackbarProvider'
 import { formatDate } from '../lib/formatters'
 import { US_STATES } from '../lib/constants'
+
+// The charts library loads on its own, after the numbers.
+const SharePieChart = lazy(() => import('../components/charts/DashboardCharts').then(m => ({ default: m.SharePieChart })))
+const OrderVolumeChart = lazy(() => import('../components/charts/DashboardCharts').then(m => ({ default: m.OrderVolumeChart })))
+const FulfillmentChart = lazy(() => import('../components/charts/DashboardCharts').then(m => ({ default: m.FulfillmentChart })))
 
 // ─── AM/PM Time Picker ──────────────────────────────────────────────────────
 function AmPmTimePicker({ value, onChange, allowEmpty }: { value: string; onChange: (v: string) => void; allowEmpty?: boolean }) {
@@ -1382,25 +1384,9 @@ function AdminDashboard({ count, user }: any) {
                 </Box>
               ) : (
                 <>
-                  <ResponsiveContainer width="100%" height={200}>
-                    <PieChart>
-                      <Pie
-                        data={pieData}
-                        cx="50%"
-                        cy="50%"
-                        innerRadius={55}
-                        outerRadius={85}
-                        paddingAngle={4}
-                        dataKey="value"
-                        stroke="none"
-                      >
-                        {pieData.map((_, index) => (
-                          <Cell key={index} fill={ADMIN_COLORS[index % ADMIN_COLORS.length]} />
-                        ))}
-                      </Pie>
-                      <Tooltip contentStyle={{ background: 'var(--bg-elevated)', border: '1px solid var(--border)', borderRadius: 8, color: 'var(--text-primary)', fontSize: 12 }} />
-                    </PieChart>
-                  </ResponsiveContainer>
+                  <Suspense fallback={<Box sx={{ display: 'flex', justifyContent: 'center', py: 2 }}><Skeleton variant="circular" width={170} height={170} /></Box>}>
+                    <SharePieChart data={pieData} colors={ADMIN_COLORS} />
+                  </Suspense>
                   <Box sx={{ display: 'flex', justifyContent: 'center', flexWrap: 'wrap', gap: 2, mt: 1 }}>
                     {pieData.map((entry, i) => (
                       <Box key={entry.name} sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
@@ -1569,21 +1555,9 @@ function BuyerDashboard({ count, user }: any) {
               {ordersLoading ? (
                 <Skeleton variant="rounded" width="100%" height={220} />
               ) : (
-                <ResponsiveContainer width="100%" height={220}>
-                  <AreaChart data={orderVolumeTrend}>
-                    <defs>
-                      <linearGradient id="buyerOrders" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="var(--accent)" stopOpacity={0.25} />
-                        <stop offset="95%" stopColor="var(--accent)" stopOpacity={0} />
-                      </linearGradient>
-                    </defs>
-                    <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-                    <XAxis dataKey="day" stroke="var(--text-muted)" />
-                    <YAxis stroke="var(--text-muted)" />
-                    <Tooltip contentStyle={{ background: 'var(--bg-elevated)', border: '1px solid var(--border)', borderRadius: 8, color: 'var(--text-primary)', fontSize: 12 }} />
-                    <Area type="monotone" dataKey="orders" stroke="var(--accent)" strokeWidth={2} fill="url(#buyerOrders)" name="Orders" />
-                  </AreaChart>
-                </ResponsiveContainer>
+                <Suspense fallback={<Skeleton variant="rounded" width="100%" height={220} />}>
+                  <OrderVolumeChart data={orderVolumeTrend} />
+                </Suspense>
               )}
             </CardContent>
           </Card>
@@ -1757,16 +1731,9 @@ function VendorDashboard({ count, user }: any) {
               {ordersLoading ? (
                 <Skeleton variant="rounded" width="100%" height={220} />
               ) : (
-                <ResponsiveContainer width="100%" height={220}>
-                  <BarChart data={fulfillData}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-                    <XAxis dataKey="day" stroke="var(--text-muted)" />
-                    <YAxis stroke="var(--text-muted)" />
-                    <Tooltip contentStyle={{ background: 'var(--bg-elevated)', border: '1px solid var(--border)', borderRadius: 8, color: 'var(--text-primary)', fontSize: 12 }} />
-                    <Bar dataKey="on_time" fill="var(--green)" radius={[4, 4, 0, 0]} name="On Time" />
-                    <Bar dataKey="late" fill="var(--red)" radius={[4, 4, 0, 0]} name="Late" />
-                  </BarChart>
-                </ResponsiveContainer>
+                <Suspense fallback={<Skeleton variant="rounded" width="100%" height={220} />}>
+                  <FulfillmentChart data={fulfillData} />
+                </Suspense>
               )}
             </CardContent>
           </Card>

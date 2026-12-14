@@ -5,6 +5,7 @@
 - Live (read-only, run by the user): 1,766 rows per run, 0 unlisted; 1,692 products;
   74 rows without product (71 compatible_charging_interface, 3 wholesale = MSRP).
 - Backend in cixci-backend:latest with config.test_settings: `python -m pytest tests apps`
+  (build that image with test tools: `docker build --build-arg INSTALL_DEV=true -t cixci-backend:latest backend`)
   1,086 passed, 0 failed (root test_fuzzy_matching.py is a DB script and is not collected
   by that path selection). `manage.py check` clean; `makemigrations --check` no changes.
 - Frontend: `tsc -b` exit 0; eslint on changed catalog files exit 0; `vite build` ok

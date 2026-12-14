@@ -1358,7 +1358,7 @@ export default function OrdersPage() {
                             {line.primary_image_url ? (
                               <Box
                                 component="img"
-                                src={getImageUrl(line.primary_image_url)}
+                                src={getImageUrl(line.primary_image_url, 200)}
                                 alt={line.product_name}
                                 sx={{
                                   width: 40,

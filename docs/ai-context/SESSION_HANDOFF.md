@@ -2,6 +2,12 @@
 
 Active task: TASK-019 — in_progress.
 
+TASK-093 (2026-12-14, uncommitted on main): frontend App.tsx, AppLayout, DashboardPage, charts/DashboardCharts,
+vite.config.ts, nginx.conf, lib/formatters (imageAtWidth), image users, CompanyUsersPage, NotificationBell; backend
+media/{renditions,views}.py, catalog/{api,models,sample_data}.py, config/{error_reporting,settings}.py, requirements
+(+ requirements-dev.txt), Dockerfile; compose files, env examples; tests test_image_renditions, test_list_query_counts,
+test_error_reporting. Next: push on request; deploy (no migration); optional GLITCHTIP_TRACES_SAMPLE_RATE=0.05.
+
 TASK-092 (2026-12-14, uncommitted on main): catalog/api.py (create_job, buyer_already_added),
 tests/test_buyer_add_once.py; frontend ProductCard, CompatibilityTab, dialogs/ExportDialog, hooks/useBuyerAddProduct.
 

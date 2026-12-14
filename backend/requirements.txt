@@ -37,16 +37,12 @@ python-dateutil==2.9.0
 openpyxl==3.1.5
 
 # Dev
-pytest==8.3.2
-pytest-django==4.8.0
-factory-boy==3.3.1
 
 # WebSocket / ASGI
 channels[daphne]==4.1.0
 channels-redis==4.2.0
 
 # Production Server
-gunicorn==22.0.0
 daphne==4.1.2
 uvicorn[standard]==0.32.1
 

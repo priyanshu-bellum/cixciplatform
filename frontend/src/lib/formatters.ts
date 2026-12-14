@@ -64,10 +64,17 @@ export const formatETDate = (dateString: string | null | undefined) => {
   }
 };
 
-export const getImageUrl = (path: string | null | undefined) => {
+/** Widths the image proxy serves as smaller WebP copies (backend media/renditions.py). */
+export type ImageWidth = 200 | 400 | 800
+
+/** A CIXCI image (/api/img/<code>) at a display width; any other URL is returned unchanged. */
+export const imageAtWidth = (url: string, width?: ImageWidth) =>
+  width && /\/api\/img\/[A-Za-z0-9]+$/.test(url) ? `${url}?w=${width}` : url
+
+export const getImageUrl = (path: string | null | undefined, width?: ImageWidth) => {
   if (!path) return '';
-  if (path.startsWith('http://') || path.startsWith('https://')) return path;
+  if (path.startsWith('http://') || path.startsWith('https://')) return imageAtWidth(path, width);
   const apiBase = import.meta.env.VITE_API_URL ?? 'http://127.0.0.1:8000/api/v1';
   const host = apiBase.replace('/api/v1', '');
-  return `${host}${path}`;
+  return imageAtWidth(`${host}${path}`, width);
 };

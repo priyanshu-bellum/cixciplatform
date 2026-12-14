@@ -191,11 +191,12 @@ class TestCatalogBulkSerialization:
         ):
             assert field in row
 
-    def test_query_count_is_bounded_by_page_size(self, admin_client, vendor_company, django_assert_num_queries):
+    def test_query_count_is_bounded_by_page_size(self, admin_client, vendor_company, django_assert_max_num_queries):
         for i in range(5):
             _make_product(vendor_company, f"SKU-{i:03d}")
 
-        with django_assert_num_queries(20) as ctx:
+        # At most 20 (8 since TASK-093 loads activity and universal scopes in bulk too).
+        with django_assert_max_num_queries(20) as ctx:
             admin_client.get("/api/v1/catalog/products/", {"page_size": 5})
 
         # The old implementation issued ~5 queries per product (media assets,

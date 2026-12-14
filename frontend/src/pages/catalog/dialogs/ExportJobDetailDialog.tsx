@@ -181,7 +181,7 @@ export default function ExportJobDetailDialog({
                         >
                           {item.primary_image_url ? (
                             <img
-                              src={getImageUrl(item.primary_image_url)}
+                              src={getImageUrl(item.primary_image_url, 200)}
                               alt={item.product_name}
                               style={{
                                 width: 36,

@@ -4,6 +4,12 @@ Historical implementation changes belong in Git history and existing release gui
 they are not reconstructed as newly verified facts here. Add meaningful entries
 chronologically with task, reason, files/features/contracts, verification and risk.
 
+## 2026-12-14 — TASK-093 — Performance
+
+- Page-wise JS and vendor chunks, gzip and long-lived asset caching, WebP image copies, product list N+1 removed,
+  CompanyUsersPage on React Query, optimistic notification reads, lean production image, optional GlitchTip tracing.
+- Verification: 10 new tests, full suite, frontend checks, local clone measurements and nginx headers.
+
 ## 2026-12-14 — TASK-092 — Buyer cannot add the same product twice
 
 - An already added product (or one in a running add job) is skipped or refused (409) and shows "Product Added".

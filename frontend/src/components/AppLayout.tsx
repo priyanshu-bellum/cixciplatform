@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { Suspense, useState } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import { MaintenanceBanner } from './maintenance/MaintenanceGate'
 import Box from '@mui/material/Box'
+import LinearProgress from '@mui/material/LinearProgress'
 import AppBar from '@mui/material/AppBar'
 import Toolbar from '@mui/material/Toolbar'
 import Typography from '@mui/material/Typography'
@@ -117,7 +118,10 @@ export default function AppLayout() {
 
         <Box component="main" sx={{ flex: 1, p: { xs: 2, sm: 3 }, overflow: 'auto', ...pageTabsSx }}>
           <MaintenanceBanner />
-          <Outlet />
+          {/* Pages load on first open; the header and menu stay while one does. */}
+          <Suspense fallback={<LinearProgress sx={{ borderRadius: 1 }} aria-label="Loading page" />}>
+            <Outlet />
+          </Suspense>
         </Box>
       </Box>
     </Box>

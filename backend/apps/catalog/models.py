@@ -17,6 +17,30 @@ from django.db import models, transaction
 from django.utils import timezone
 
 
+def products_tied_to_activity(product_ids):
+    """Of these product ids, those named on a purchase order line, an export selection or an
+    invoice line: one query per table, whatever the number of products (list pages use it)."""
+    from django.db import connection
+    from apps.procurement.models import PurchaseOrderLine
+    from apps.invoicing.models import InvoiceLine
+    ids = list(dict.fromkeys(product_ids))
+    if not ids:
+        return set()
+    tied = set(PurchaseOrderLine.objects.filter(product_reference__in=ids).values_list("product_reference", flat=True))
+    tied |= set(InvoiceLine.objects.filter(source_product_reference__in=ids).values_list("source_product_reference", flat=True))
+    by_text = {str(value): value for value in ids if value not in tied}
+    if by_text:
+        snapshots = BuyerProductExportSelectionSnapshot.objects.all()
+        if connection.vendor == "postgresql":
+            # jsonb ?| : the selection list holds any of these ids.
+            snapshots = snapshots.filter(product_ids__has_any_keys=list(by_text))
+        for selection in snapshots.values_list("product_ids", flat=True).iterator():
+            for value in selection or []:
+                if str(value) in by_text:
+                    tied.add(by_text[str(value)])
+    return tied
+
+
 class ProductStatus(models.TextChoices):
     DRAFT = "draft", "Draft"
     PENDING_REVIEW = "pending_review", "Pending Review"
@@ -287,26 +311,7 @@ class Product(models.Model):
         2. BuyerProductExportSelectionSnapshot
         3. InvoiceLine
         """
-        from apps.procurement.models import PurchaseOrderLine
-        from apps.catalog.models import BuyerProductExportSelectionSnapshot
-        from apps.invoicing.models import InvoiceLine
-
-        if PurchaseOrderLine.objects.filter(product_reference=self.id).exists():
-            return True
-
-        from django.db import connection
-        if connection.vendor == 'sqlite':
-            for snapshot in BuyerProductExportSelectionSnapshot.objects.all():
-                if str(self.id) in snapshot.product_ids:
-                    return True
-        else:
-            if BuyerProductExportSelectionSnapshot.objects.filter(product_ids__contains=str(self.id)).exists():
-                return True
-
-        if InvoiceLine.objects.filter(source_product_reference=self.id).exists():
-            return True
-
-        return False
+        return self.pk in products_tied_to_activity([self.pk])
 
     @property
     def buyer_wholesale_price(self):

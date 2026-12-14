@@ -403,7 +403,8 @@ GLITCHTIP_ENVIRONMENT = config("GLITCHTIP_ENVIRONMENT", default="")
 import sys as _sys
 if GLITCHTIP_DSN and "pytest" not in _sys.modules:
     from config.error_reporting import init_error_reporting
-    init_error_reporting(GLITCHTIP_DSN, GLITCHTIP_ENVIRONMENT, config("GLITCHTIP_RELEASE", default=""))
+    init_error_reporting(GLITCHTIP_DSN, GLITCHTIP_ENVIRONMENT, config("GLITCHTIP_RELEASE", default=""),
+                         config("GLITCHTIP_TRACES_SAMPLE_RATE", default="0"))
 
 SESSION_COOKIE_NAME = "cixci_sessionid"
 SESSION_COOKIE_PATH = "/"  # Cookie available for all paths

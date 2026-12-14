@@ -177,7 +177,7 @@ def _unique_upc(index: int) -> str:
 def remove_sample_catalog(vendor_name: str = "testcomm") -> dict:
     """Reverse the seed: delete sample products, assertions and media."""
     from apps.catalog.models import Product, ProductCompatibilityAssertion
-    from apps.media.models import MediaAsset, MediaAssetVersion
+    from apps.media.models import MediaAsset, MediaAssetVersion, Rendition
     from apps.tenant.models import Company
 
     vendor = Company.objects.filter(
@@ -198,6 +198,7 @@ def remove_sample_catalog(vendor_name: str = "testcomm") -> dict:
     ProductCompatibilityAssertion.objects.filter(product_id__in=product_ids).delete()
     products.delete()
     MediaAssetVersion.objects.filter(asset_id__in=asset_ids).delete()
+    Rendition.objects.filter(asset_id__in=asset_ids).delete()   # WebP copies (TASK-093) protect their asset
     MediaAsset.objects.filter(id__in=asset_ids).delete()
     return {"removed": len(product_ids)}
 

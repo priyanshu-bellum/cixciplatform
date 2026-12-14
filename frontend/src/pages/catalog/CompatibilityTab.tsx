@@ -332,7 +332,7 @@ export default function CompatibilityTab({
                 <TableRow key={p.id} hover sx={{ cursor: 'pointer' }} onClick={() => onManageProduct(p)}>
                   <TableCell>
                     {p.primary_image_url ? (
-                      <img src={getImageUrl(p.primary_image_url)} alt={p.name} style={{ width: 40, height: 40, objectFit: 'contain', borderRadius: 4 }} />
+                      <img src={getImageUrl(p.primary_image_url, 200)} alt={p.name} style={{ width: 40, height: 40, objectFit: 'contain', borderRadius: 4 }} />
                     ) : (
                       <Box sx={{ width: 40, height: 40, bgcolor: 'action.hover', borderRadius: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                         <ShoppingBagIcon sx={{ fontSize: 18, color: 'text.disabled' }} />

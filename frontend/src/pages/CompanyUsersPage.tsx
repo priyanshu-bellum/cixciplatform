@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
 import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
@@ -90,10 +91,22 @@ export default function CompanyUsersPage() {
   const authUser = useAuthStore((s) => s.user)
 
   const [activeTab, setActiveTab] = useState<'members' | 'invitations'>('members')
-  const [memberships, setMemberships] = useState<Membership[]>([])
-  const [invitations, setInvitations] = useState<Invitation[]>([])
-  const [allCapabilities, setAllCapabilities] = useState<CapabilityItem[]>([])
-  const [loading, setLoading] = useState(false)
+  const queryClient = useQueryClient()
+  const rows = <T,>(data: any): T[] => (data?.results || data || []) as T[]
+  // Both lists load together, once, so each tab's count is right before it is opened (TASK-072);
+  // switching tabs reads them from the cache instead of asking the server again.
+  const membersQuery = useQuery({ queryKey: ['user-memberships'], meta: { errorMessage: 'Failed to load user management records' },
+    queryFn: async () => rows<Membership>((await api.get('/tenant/memberships/')).data) })
+  const invitationsQuery = useQuery({ queryKey: ['user-invitations'], meta: { errorMessage: 'Failed to load user management records' },
+    queryFn: async () => rows<Invitation>((await api.get('/tenant/invitations/')).data) })
+  const capabilitiesQuery = useQuery({ queryKey: ['tenant-capabilities'], staleTime: 5 * 60_000, meta: { silent: true },
+    queryFn: async () => rows<CapabilityItem>((await api.get('/tenant/capabilities/')).data) })
+  const memberships = membersQuery.data ?? []
+  const invitations = invitationsQuery.data ?? []
+  const allCapabilities = capabilitiesQuery.data ?? []
+  const loading = membersQuery.isLoading || invitationsQuery.isLoading
+  const setMemberships = (update: (prev: Membership[]) => Membership[]) =>
+    queryClient.setQueryData<Membership[]>(['user-memberships'], prev => update(prev ?? []))
   // Global search lands here with ?q=<email>; a new ?q replaces the search text.
   const qParam = useSearchParams()[0].get('q')
   const [searchTerm, setSearchTerm] = useState(qParam ?? '')
@@ -112,7 +125,10 @@ export default function CompanyUsersPage() {
   const [inviteJobTitle, setInviteJobTitle] = useState('')
   const [submittingInvite, setSubmittingInvite] = useState(false)
   const [inviteTargetCompany, setInviteTargetCompany] = useState('')
-  const [companies, setCompanies] = useState<{ id: string; name: string }[]>([])
+  const companiesQuery = useQuery({ queryKey: ['invite-companies'], enabled: !!authUser?.is_cixci_admin, meta: { silent: true },
+    queryFn: async () => rows<{ id: string; name: string }>((await api.get('/tenant/companies/')).data)
+      .map(c => ({ id: c.id, name: c.name })) })
+  const companies = companiesQuery.data ?? []
 
   // Capability management modal state
   const [selectedMember, setSelectedMember] = useState<Membership | null>(null)
@@ -126,50 +142,11 @@ export default function CompanyUsersPage() {
     }
   }, [])
 
-  useEffect(() => {
-    fetchData()
-  }, [activeTab])
-
-  useEffect(() => {
-    fetchCapabilities()
-  }, [])
-
-  useEffect(() => {
-    if (authUser?.is_cixci_admin) {
-      api.get('/tenant/companies/').then(res => {
-        const data = res.data.results || res.data
-        setCompanies(data.map((c: any) => ({ id: c.id, name: c.name })))
-      }).catch(() => {})
-    }
-  }, [authUser])
-
-  const fetchData = async () => {
-    setLoading(true)
-    try {
-      // Both lists load together so each tab's count is right before it is opened (TASK-072).
-      const [membersRes, invitationsRes] = await Promise.all([
-        api.get('/tenant/memberships/'),
-        api.get('/tenant/invitations/'),
-      ])
-      setMemberships(membersRes.data.results || membersRes.data)
-      setInvitations(invitationsRes.data.results || invitationsRes.data)
-    } catch (err: any) {
-      console.error(err)
-      showSnackbar('Failed to load user management records', 'error')
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  const fetchCapabilities = async () => {
-    try {
-      const res = await api.get('/tenant/capabilities/')
-      const data = res.data
-      setAllCapabilities(data.results || data)
-    } catch (err) {
-      console.error('Failed to fetch capabilities:', err)
-    }
-  }
+  // After an invite, resend, revoke or status change: both lists again.
+  const fetchData = () => Promise.all([
+    queryClient.invalidateQueries({ queryKey: ['user-memberships'] }),
+    queryClient.invalidateQueries({ queryKey: ['user-invitations'] }),
+  ])
 
   const handleSendInvite = async (e: React.FormEvent) => {
     e.preventDefault()

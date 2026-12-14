@@ -291,7 +291,7 @@ export default function AllProductsTab({
                   <TableCell>
                     {p.primary_image_url ? (
                       <img
-                        src={getImageUrl(p.primary_image_url)}
+                        src={getImageUrl(p.primary_image_url, 200)}
                         alt={p.name}
                         loading="lazy"
                         style={{ width: 40, height: 40, objectFit: 'contain', borderRadius: 4 }}

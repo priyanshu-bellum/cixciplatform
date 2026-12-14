@@ -293,7 +293,7 @@ export default function BuyerProductImagesPage() {
                   <TableCell>
                     {p.primary_image_url ? (
                       <img
-                        src={getImageUrl(p.primary_image_url)}
+                        src={getImageUrl(p.primary_image_url, 200)}
                         alt={p.name}
                         style={{ width: 40, height: 40, objectFit: 'contain', borderRadius: 4 }}
                       />
@@ -452,7 +452,7 @@ export default function BuyerProductImagesPage() {
                         p: 1,
                       }}>
                         <img
-                          src={getImageUrl(img.url)}
+                          src={getImageUrl(img.url, 400)}
                           alt={img.alt_text || img.filename}
                           style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }}
                         />

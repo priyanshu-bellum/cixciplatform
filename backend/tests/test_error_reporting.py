@@ -72,3 +72,17 @@ def test_nothing_is_started_without_a_dsn():
 def test_reporting_is_off_in_the_test_run(settings):
     import sentry_sdk
     assert settings.GLITCHTIP_DSN == "" or not sentry_sdk.get_client().is_active()
+
+
+def test_traces_rate_is_a_fraction_and_off_by_default():
+    from config.error_reporting import traces_rate
+    assert [traces_rate(v) for v in ("", None, "0", "0.05", "7", "-1", "x")] == [0.0, 0.0, 0.0, 0.05, 1.0, 0.0, 0.0]
+
+
+def test_a_trace_loses_span_details_and_is_scrubbed():
+    from config.error_reporting import scrub_transaction
+    event = {"type": "transaction", "request": {"query_string": "q=alice@example.com"},
+             "spans": [{"op": "db", "description": "SELECT 1", "data": {"db.params": ["secret"]}}]}
+    out = scrub_transaction(event)
+    assert "data" not in out["spans"][0] and out["spans"][0]["description"] == "SELECT 1"
+    assert "alice@example.com" not in str(out)

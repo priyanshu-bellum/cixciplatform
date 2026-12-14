@@ -74,8 +74,34 @@ def scrub_event(event, hint=None):
     return event
 
 
-def init_error_reporting(dsn, environment, release=""):
-    """Start the SDK. Called from settings in every process (web, Celery worker, beat)."""
+def scrub_transaction(event, hint=None):
+    """A performance trace: scrubbed like an error; the query string and span details (query
+    parameters, request and response data) are dropped; paths, span names and timings stay."""
+    event = scrub_event(event, hint)
+    request = event.get("request")
+    if isinstance(request, dict):
+        request.pop("query_string", None)   # search text (names, emails) is not needed for timings
+    for span in event.get("spans") or []:
+        if isinstance(span, dict):
+            span.pop("data", None)
+    return event
+
+
+def traces_rate(value):
+    """GLITCHTIP_TRACES_SAMPLE_RATE as a fraction 0..1 (0 = no performance tracing)."""
+    try:
+        rate = float(value or 0)
+    except (TypeError, ValueError):
+        return 0.0
+    return min(max(rate, 0.0), 1.0)
+
+
+def init_error_reporting(dsn, environment, release="", traces_sample_rate=0.0):
+    """Start the SDK. Called from settings in every process (web, Celery worker, beat).
+
+    traces_sample_rate > 0 also sends that share of web requests as performance traces, so slow
+    endpoints and their slow queries show in GlitchTip; they are scrubbed like errors.
+    """
     if not dsn:
         return False
     import sentry_sdk
@@ -87,8 +113,9 @@ def init_error_reporting(dsn, environment, release=""):
         send_default_pii=False,
         include_local_variables=False,    # variable values can hold customer data and credentials
         max_request_body_size="never",
-        traces_sample_rate=0,             # errors only; no performance tracing
+        traces_sample_rate=traces_rate(traces_sample_rate),   # 0 unless GLITCHTIP_TRACES_SAMPLE_RATE is set
         auto_session_tracking=False,      # GlitchTip does not support sessions
         before_send=scrub_event,
+        before_send_transaction=scrub_transaction,
     )
     return True

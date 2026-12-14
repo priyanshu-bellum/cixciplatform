@@ -19,7 +19,7 @@ import ArrowBackIosNewIcon from '@mui/icons-material/ArrowBackIosNew'
 import ArrowForwardIosIcon from '@mui/icons-material/ArrowForwardIos'
 import OpenInNewIcon from '@mui/icons-material/OpenInNew'
 import api from '../../../lib/apiClient'
-import { getImageUrl, formatCurrency, formatDate, formatETDate } from '../../../lib/formatters'
+import { getImageUrl, imageAtWidth, formatCurrency, formatDate, formatETDate } from '../../../lib/formatters'
 import { useSnackbar } from '../../../components/feedback/SnackbarProvider'
 import { useConfirmDialog } from '../../../hooks/useConfirmDialog'
 import ConfirmDialog from '../../../components/feedback/ConfirmDialog'
@@ -424,7 +424,7 @@ export default function ManageProductDialog({
             {product.primary_image_url ? (
               <Box
                 component="img"
-                src={getImageUrl(product.primary_image_url)}
+                src={getImageUrl(product.primary_image_url, 200)}
                 alt={product.name}
                 sx={{ maxWidth: '84%', maxHeight: '84%', objectFit: 'contain' }}
               />
@@ -545,7 +545,7 @@ export default function ManageProductDialog({
                         <>
                           <Box
                             component="img"
-                            src={activeDetailImageUrl}
+                            src={imageAtWidth(activeDetailImageUrl, 800)}
                             alt={product.name}
                             sx={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain', p: 3 }}
                           />
@@ -623,7 +623,7 @@ export default function ManageProductDialog({
                               },
                             }}
                           >
-                            <Box component="img" src={imgUrl} alt={`Thumbnail ${i + 1}`} sx={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} />
+                            <Box component="img" src={imageAtWidth(imgUrl, 200)} alt={`Thumbnail ${i + 1}`} sx={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} />
                           </Box>
                         ))}
                       </Box>

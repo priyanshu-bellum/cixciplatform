@@ -157,7 +157,7 @@ export default function ProductCard({
         )}
         {displayImg ? (
           <img
-            src={getImageUrl(displayImg)}
+            src={getImageUrl(displayImg, 400)}
             alt={p.name}
             loading="lazy"
             className="pc-media-img"
