@@ -4,6 +4,17 @@ Historical implementation changes belong in Git history and existing release gui
 they are not reconstructed as newly verified facts here. Add meaningful entries
 chronologically with task, reason, files/features/contracts, verification and risk.
 
+## 2026-12-14 — TASK-092 — Buyer cannot add the same product twice
+
+- An already added product (or one in a running add job) is skipped or refused (409) and shows "Product Added".
+- Verification: 5 new tests, related suites, full suite, local clone probe.
+
+## 2026-12-14 — TASK-091 — Product page add/back, multi-device link, Vendor Audit keeps its page
+
+- Buyers add a product from its page and related cards; Back returns to the previous product; a vendor device name can
+  be linked to several devices (migration catalog 0053); Vendor Audit no longer jumps to page 1 after a save.
+- Verification: 6 new tests, related suites, full suite, frontend checks, local clone probe.
+
 ## 2026-12-13 — TASK-089 — Stale image note hid synced products from buyers
 
 - The "images still being processed" note is removed once a synced product's image is stored (sync and hourly job).

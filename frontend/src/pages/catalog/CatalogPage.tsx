@@ -33,6 +33,8 @@ import VendorImportReviewTab from './VendorImportReviewTab'
 import ProductFormDialog from './dialogs/ProductFormDialog'
 import ManageProductDialog from './dialogs/ManageProductDialog'
 import RelatedProducts from './RelatedProducts'
+import BuyerAddButton from './BuyerAddButton'
+import { useBuyerAddProduct } from './hooks/useBuyerAddProduct'
 import BulkUploadDialog from './dialogs/BulkUploadDialog'
 import DropdownManagerDialog from './dialogs/DropdownManagerDialog'
 import BatchRevalidateDialog from './dialogs/BatchRevalidateDialog'
@@ -173,7 +175,14 @@ export default function CatalogPage() {
   const { productId } = useParams()
   const navigate = useNavigate()
   const location = useLocation()
-  const backTo: string = (location.state as { from?: string } | null)?.from || '/catalog'
+  // `from`: the catalog list the first product was opened from; `prevName`: set when this page was
+  // opened from another product's related products, so Back returns to that product.
+  const pageState = location.state as { from?: string; prevName?: string } | null
+  const backTo: string = pageState?.from || '/catalog'
+  // Opened inside the app: Back is the browser's back (the previous product, or the list at its page
+  // and scroll). Opened from a link or a new tab: the catalog list.
+  const buyerAdd = useBuyerAddProduct(isBuyer)
+  const goBack = () => (pageState?.from ? navigate(-1) : navigate('/catalog'))
   const pageProduct = useQuery({
     queryKey: ['product', productId],
     queryFn: () => api.get(`/catalog/products/${productId}/`).then(r => r.data),
@@ -217,7 +226,8 @@ export default function CatalogPage() {
     } catch { /* storage unavailable: the list opens at the top */ }
     navigate(`/catalog/products/${p.id}`, { state: { from: location.pathname + location.search } })
   }
-  const openRelated = (p: { id: string }) => navigate(`/catalog/products/${p.id}`, { state: { from: backTo } })
+  const openRelated = (p: { id: string }) =>
+    navigate(`/catalog/products/${p.id}`, { state: { from: backTo, prevName: pageProduct.data?.name || 'previous product' } })
 
   // Quick view: the same details in a modal, without leaving the list.
   const handleQuickView = async (p: any) => {
@@ -325,10 +335,20 @@ export default function CatalogPage() {
     <Box>
       {productId ? (
         <Box>
-          <Button startIcon={<ArrowBackIcon />} onClick={() => navigate(backTo)}
-            sx={{ mb: 2, borderRadius: '999px', textTransform: 'none', fontWeight: 600, px: 1.5 }}>
-            Back to catalog
-          </Button>
+          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1.5, mb: 2, flexWrap: 'wrap' }}>
+            <Button startIcon={<ArrowBackIcon />} onClick={goBack}
+              sx={{ borderRadius: '999px', textTransform: 'none', fontWeight: 600, px: 1.5, maxWidth: '100%', minWidth: 0 }}>
+              <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {pageState?.prevName ? `Back to ${pageState.prevName}` : 'Back to catalog'}
+              </Box>
+            </Button>
+            {isBuyer && pageProduct.data && (
+              <BuyerAddButton product={pageProduct.data} adder={buyerAdd} />
+            )}
+          </Box>
+          {isBuyer && buyerAdd.error && (
+            <Alert severity="error" onClose={buyerAdd.clearError} sx={{ mb: 2 }}>{buyerAdd.error}</Alert>
+          )}
           {pageProduct.isLoading ? (
             <Box sx={{ display: 'flex', flexDirection: { xs: 'column', md: 'row' }, gap: 2 }}>
               <Skeleton variant="rounded" height={420} sx={{ flex: '1 1 0', borderRadius: '24px' }} />
@@ -353,7 +373,8 @@ export default function CatalogPage() {
             />
           )}
           {pageProduct.data && (
-            <RelatedProducts productId={productId} user={user} onOpen={openRelated} onQuickView={handleQuickView} />
+            <RelatedProducts productId={productId} user={user} onOpen={openRelated} onQuickView={handleQuickView}
+              adder={isBuyer ? buyerAdd : undefined} />
           )}
         </Box>
       ) : (

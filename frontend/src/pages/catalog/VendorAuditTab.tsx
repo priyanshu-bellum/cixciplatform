@@ -131,7 +131,17 @@ function VendorWorkspace({ vendor, user, dropdownConfigs, selector }: VendorAudi
       product_category: category || undefined,
       search: debouncedSearch || undefined, audit_status: auditFilter === 'all' ? undefined : auditFilter, page, page_size: pageSize, ordering: sortBy } })).data })
   const rows = responseRows<AuditProduct>(products.data)
-  const selected = rows.find(product => product.id === selectedId)
+  const selectedOnPage = rows.find(product => product.id === selectedId)
+  // A save can move the open product to another page (newest first) or out of the filter;
+  // it stays open from a lookup of that one product instead of disappearing.
+  const selectedLookup = useQuery({ queryKey: ['vendor-audit', user.id, vendor, 'product', selectedId],
+    enabled: !!selectedId && !selectedOnPage && !products.isFetching && !showUnimported, refetchOnWindowFocus: false,
+    queryFn: async () => responseRows<AuditProduct>((await api.get<AuditPage>(base + 'vendor-audit/', {
+      params: { vendor, product: selectedId, page_size: 1 } })).data)[0] ?? null })
+  const selected = selectedOnPage ?? selectedLookup.data ?? undefined
+  // A page that no longer exists (its last product left the filter) steps back one page.
+  const pageGone = page > 1 && (products.error as { response?: { status?: number } } | null)?.response?.status === 404
+  if (pageGone) setPage(page - 1)
   const mutation = useMutation({
     mutationFn: ({ path, body, method = 'post' }: { path: string; body: AuditWriteBody; method?: 'post' | 'patch' }) => api[method]<AuditWriteResult>(path, body),
     onSuccess: async (response, variables) => {
@@ -148,7 +158,7 @@ function VendorWorkspace({ vendor, user, dropdownConfigs, selector }: VendorAudi
       if (response.data.failures?.length) setBulkError(response.data.failures.map(failure =>
         `${failure.sku || failure.product_id}: ${failureText(failure.errors)}`).join('\n'))
       else { setBulkOpen(false); setValuesOpen(false); setBulkValues({}); setBulkError('') }
-      setPage(1)
+      // The list stays on its page so the admin keeps their place (the open product stays open too).
       setSelectedIds((response.data.failures || []).map(failure => failure.product_id))
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['vendor-audit'] }),

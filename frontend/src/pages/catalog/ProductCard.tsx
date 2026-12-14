@@ -49,6 +49,8 @@ export interface ProductCardProps {
   onQuickView?: () => void
   isSelected?: boolean
   onToggleSelect?: () => void
+  /** The add for this card is in progress (direct add on the product page's related products). */
+  addPending?: boolean
   showCheckbox?: boolean
   exportedProductIds?: Set<string>
 }
@@ -63,6 +65,7 @@ export default function ProductCard({
   onQuickView,
   isSelected = false,
   onToggleSelect,
+  addPending = false,
   showCheckbox = false,
   exportedProductIds,
 }: ProductCardProps) {
@@ -116,8 +119,9 @@ export default function ProductCard({
   const showProfit = isBuyer && !!p.estimated_profit
   const showPricePanel = showWholesale || showVendorWholesale || showMap || showSale || showProfit || inv !== null
 
-  // ---- Is this product already exported? ---------------------------------
-  const alreadyExported = exportedProductIds?.has(String(p.id)) ?? false
+  // ---- Is this product already added? ------------------------------------
+  // The list's added date (per device when one device is filtered) or the ids the page knows were added.
+  const alreadyExported = (exportedProductIds?.has(String(p.id)) ?? false) || (isBuyer && !!p.exported_date)
 
   return (
     <article
@@ -350,13 +354,14 @@ export default function ProductCard({
               type="button"
               className={`pc-add-btn${isSelected ? ' is-selected' : ''}`}
               aria-pressed={isSelected}
+              disabled={addPending}
               onClick={(e) => {
                 e.stopPropagation()
                 onToggleSelect?.()
               }}
             >
               {isSelected ? <CheckIcon sx={{ fontSize: 16 }} /> : <AddIcon sx={{ fontSize: 16 }} />}
-              {isSelected ? 'Selected' : 'Add Product'}
+              {addPending ? 'Adding…' : isSelected ? 'Selected' : 'Add Product'}
             </button>
           ))}
       </div>

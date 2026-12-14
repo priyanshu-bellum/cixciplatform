@@ -723,6 +723,9 @@ class MissingDeviceViewSet(viewsets.ViewSet):
                     catalog_ids.setdefault(key, set()).add(device.pk)
         catalog_keys = list(catalog)
 
+        extra_ids = {str(value) for row in rows for value in (row.additional_device_ids or [])}
+        extra_names = ({str(device.pk): str(device) for device in Device.objects.select_related("manufacturer").filter(pk__in=extra_ids)}
+                       if extra_ids else {})
         result = []
         for row in rows:
             item = {
@@ -731,6 +734,9 @@ class MissingDeviceViewSet(viewsets.ViewSet):
                 "product_count": len(row.product_ids or []), "alert_count": len(row.product_ids or []),
                 "first_seen_at": row.first_seen_at, "last_seen_at": row.last_seen_at, "resolved_at": row.resolved_at,
                 "device": {"id": str(row.device_id), "name": str(row.device), "device_type": row.device.device_type.name} if row.device_id else None,
+                "devices": [{"id": str(row.device_id), "name": str(row.device)}] + [
+                    {"id": value, "name": extra_names.get(value, "Removed device")} for value in (row.additional_device_ids or [])]
+                    if row.device_id else [],
                 "already_exists": False,
             }
             if status_filter == "missing":
@@ -811,10 +817,12 @@ class MissingDeviceViewSet(viewsets.ViewSet):
                     "compatibility_status": product.compatibility_status})
         return Response({"count": len(seen), "products": rows})
 
-    def _resolve(self, request, mapping, device, created):
+    def _resolve(self, request, mapping, device, created, extra_devices=()):
         from .missing_devices import resolve_mapping
-        outcome = resolve_mapping(mapping, device, request.user)
-        return Response({"device_id": str(device.id), "device_name": str(device), "device_type": device.device_type.name,
+        outcome = resolve_mapping(mapping, device, request.user, extra_devices=extra_devices)
+        devices = [device, *extra_devices]
+        return Response({"device_id": str(device.id), "device_name": ", ".join(str(item) for item in devices),
+            "device_ids": [str(item.id) for item in devices], "device_type": device.device_type.name,
             "created": created, **outcome}, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
 
     @action(detail=False, methods=["post"])
@@ -908,17 +916,25 @@ class MissingDeviceViewSet(viewsets.ViewSet):
 
     @action(detail=False, methods=["post"])
     def link_device(self, request):
-        """The vendor's name is another spelling of a device that already exists."""
+        """The vendor's name stands for one or more devices that already exist (device_ids, or device_id)."""
         self._require_admin(request)
         from apps.devices.models import Device
         mapping = self._mapping(request)
+        requested = request.data.get("device_ids")
+        if not isinstance(requested, list):
+            requested = [request.data.get("device_id")] if request.data.get("device_id") else []
+        requested = list(dict.fromkeys(str(value) for value in requested if value))
+        if len(requested) > 50:
+            return Response({"error": "Link at most 50 devices to one name."}, status=status.HTTP_400_BAD_REQUEST)
         try:
-            device = Device.objects.select_related("device_type", "manufacturer").filter(pk=request.data.get("device_id")).first()
+            found = {str(item.pk): item for item in
+                     Device.objects.select_related("device_type", "manufacturer").filter(pk__in=requested)}
         except (ValueError, DjangoValidationErrorForIds):
-            device = None
-        if mapping is None or device is None:
-            return Response({"error": "Choose a missing device and an existing catalog device."}, status=status.HTTP_400_BAD_REQUEST)
-        return self._resolve(request, mapping, device, False)
+            found = {}
+        if mapping is None or not requested or len(found) != len(requested):
+            return Response({"error": "Choose a missing device and existing catalog devices."}, status=status.HTTP_400_BAD_REQUEST)
+        devices = [found[value] for value in requested]
+        return self._resolve(request, mapping, devices[0], False, extra_devices=devices[1:])
 
     @action(detail=False, methods=["post"])
     def dismiss_device(self, request):
@@ -945,7 +961,8 @@ class MissingDeviceViewSet(viewsets.ViewSet):
         if mapping is None or mapping.status == "missing":
             return Response({"error": "Nothing to restore."}, status=status.HTTP_400_BAD_REQUEST)
         mapping.status, mapping.device, mapping.resolved_by, mapping.resolved_at = "missing", None, None, None
-        mapping.save(update_fields=["status", "device", "resolved_by", "resolved_at"])
+        mapping.additional_device_ids = []
+        mapping.save(update_fields=["status", "device", "additional_device_ids", "resolved_by", "resolved_at"])
         log_catalog_missing_device(request.user, mapping, "restored")
         return Response({"restored": True})
 

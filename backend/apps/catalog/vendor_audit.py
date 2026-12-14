@@ -30,6 +30,9 @@ class AuditQuerySerializer(serializers.Serializer):
     search = serializers.CharField(required=False, allow_blank=True, max_length=300)
     audit_status = serializers.ChoiceField(choices=['review','no_devices','no_image','ok','new','draft'], required=False)
     ordering = serializers.CharField(required=False, max_length=50)
+    # One product of the vendor, whatever the filters: the open product stays open after a save
+    # moves it to another page or out of the current filter.
+    product = serializers.UUIDField(required=False)
 
 
 class DeviceMappingSerializer(serializers.Serializer):
@@ -121,6 +124,10 @@ def audit_products(params):
     if vendor is None:
         raise NotFound('Vendor not found.')
     qs = Product.objects.filter(vendor_company_reference=vendor.pk)
+    if query.get('product'):
+        # A single product ignores the list filters.
+        qs = qs.filter(pk=query['product'])
+        query = {key: value for key, value in query.items() if key in ('vendor', 'product', 'ordering')}
     if query.get('brand'):
         qs = qs.filter(brand_reference_id=query['brand'])
     if query.get('product_category'):

@@ -162,7 +162,8 @@ class CatalogDeviceResolver:
             if normalized_name(token)[:255] in dismissed_names:
                 continue
             if normalized_name(token)[:255] in known_names:
-                tokens.append(known_names[normalized_name(token)[:255]])
+                # One vendor name may stand for several devices (linked by an admin).
+                tokens.extend(known_names[normalized_name(token)[:255]])
                 continue
             try:
                 uuid.UUID(token)

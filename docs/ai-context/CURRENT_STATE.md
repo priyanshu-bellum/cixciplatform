@@ -2,6 +2,9 @@
 
 Active task: TASK-019 — in_progress.
 
+TASK-091 (2026-12-14, in progress, uncommitted): client video items (buyer add on product page, back to previous
+product, multi-device link BR-INT-009, Vendor Audit page kept). Migration catalog 0053 (additive). Browser check pending.
+
 TASK-089 (2026-12-13, completed, uncommitted): stale MEDIA_REVIEW_REQUIRED kept synced products with images
 hidden from buyers (cellhelmet brand); cleared after the image step and by the hourly image task. No migration.
 

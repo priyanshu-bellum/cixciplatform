@@ -26,6 +26,8 @@ interface MissingDevice {
   id: string; vendor_device_name: string; status: Status; vendor_company_id: string; vendor_name: string
   product_count: number; first_seen_at: string; last_seen_at: string; resolved_at: string | null
   device: { id: string; name: string; device_type: string } | null
+  /** Every device the name is linked to (first: device). */
+  devices?: Option[]
   suggested_manufacturer?: Option | null; suggested_device_type?: string; similar_devices?: Option[]
   // Exactly one Device Catalog device already has this name
   already_exists?: Option | false
@@ -186,7 +188,9 @@ export default function MissingDevicesTab() {
                     onClick={() => { setError(''); setLinking({ row, device }) }} />)}
                 </Stack>}
               </Stack>}
-              {status === 'mapped' && <Typography variant="body2">{row.device ? `${row.device.name} · ${row.device.device_type}` : '—'}</Typography>}
+              {status === 'mapped' && <Typography variant="body2">{row.devices && row.devices.length > 1
+                ? row.devices.map(device => device.name).join(', ')
+                : row.device ? `${row.device.name} · ${row.device.device_type}` : '—'}</Typography>}
               {status === 'dismissed' && <Typography variant="body2" color="text.secondary">Ignored by vendor syncs</Typography>}
             </TableCell>
             <TableCell><Typography variant="body2" color="text.secondary">{formatDate(row.last_seen_at)}</Typography></TableCell>
@@ -214,7 +218,7 @@ export default function MissingDevicesTab() {
       onSubmit={body => act.mutate({ path: 'add_device/', body: { mapping_id: adding.id, ...body }, row: adding })} />}
     {linking && <LinkDeviceDialog key={linking.row.id + (linking.device?.id || '')} row={linking.row} preset={linking.device} busy={busy} error={error}
       onClose={() => { setLinking(null); setError('') }}
-      onSubmit={deviceId => act.mutate({ path: 'link_device/', body: { mapping_id: linking.row.id, device_id: deviceId }, row: linking.row })} />}
+      onSubmit={deviceIds => act.mutate({ path: 'link_device/', body: { mapping_id: linking.row.id, device_ids: deviceIds }, row: linking.row })} />}
   </Box>
 }
 
@@ -300,9 +304,10 @@ function AddDeviceDialog({ row, listing, busy, error, onClose, onSubmit }: { row
 }
 
 function LinkDeviceDialog({ row, preset, busy, error, onClose, onSubmit }: { row: MissingDevice; preset?: Option; busy: boolean; error: string
-  onClose: () => void; onSubmit: (deviceId: string) => void }) {
+  onClose: () => void; onSubmit: (deviceIds: string[]) => void }) {
   const [search, setSearch] = useState('')
-  const [device, setDevice] = useState<Option | null>(preset || null)
+  // Several devices may be chosen: one vendor name can stand for more than one model.
+  const [chosen, setChosen] = useState<Option[]>(preset ? [preset] : [])
   const debounced = useDebouncedValue(search, 300)
   const options = useQuery({ queryKey: ['missing-device-link-options', debounced], enabled: !preset || !!search, queryFn: async () => {
     const data = (await api.get('/devices/devices/', { params: { search: debounced || undefined, page_size: 50 } })).data
@@ -314,20 +319,25 @@ function LinkDeviceDialog({ row, preset, busy, error, onClose, onSubmit }: { row
     <DialogContent>
       <Stack spacing={2} sx={{ mt: .5 }}>
         <Alert severity="info" icon={false}>
-          Use this when <b>{row.vendor_device_name}</b> is just another spelling of a device that is already in the catalog.
-          No device is created; {row.product_count} product{row.product_count === 1 ? '' : 's'} will be mapped to the one you choose.
+          Use this when <b>{row.vendor_device_name}</b> is another spelling of one or more devices already in the catalog.
+          No device is created; {row.product_count} product{row.product_count === 1 ? '' : 's'} will be mapped to every device you choose,
+          and later syncs map the name to all of them.
         </Alert>
         {error && <Alert severity="error">{error}</Alert>}
-        <Autocomplete options={options.data || (preset ? [preset] : [])} value={device} loading={options.isFetching} disabled={busy}
+        <Autocomplete multiple disableCloseOnSelect value={chosen}
+          options={[...chosen, ...(options.data || []).filter(item => !chosen.some(picked => picked.id === item.id))]}
+          loading={options.isFetching} disabled={busy}
           getOptionLabel={option => option.name} isOptionEqualToValue={(a, b) => a.id === b.id} filterOptions={items => items}
-          onInputChange={(_, value, reason) => { if (reason === 'input') setSearch(value) }} onChange={(_, value) => setDevice(value)}
-          renderInput={params => <TextField {...params} label="Catalog device" placeholder="Search by model or manufacturer" />} />
+          onInputChange={(_, value, reason) => { if (reason === 'input') setSearch(value) }} onChange={(_, value) => setChosen(value)}
+          renderInput={params => <TextField {...params} label="Catalog devices"
+            placeholder={chosen.length ? 'Add another device' : 'Search by model or manufacturer'} />} />
       </Stack>
     </DialogContent>
     <DialogActions>
       <Button onClick={onClose} disabled={busy}>Cancel</Button>
-      <Button variant="contained" disabled={busy || !device} startIcon={busy ? <CircularProgress size={16} /> : <LinkIcon />}
-        onClick={() => device && onSubmit(device.id)}>{busy ? 'Linking…' : 'Link and map products'}</Button>
+      <Button variant="contained" disabled={busy || !chosen.length} startIcon={busy ? <CircularProgress size={16} /> : <LinkIcon />}
+        onClick={() => onSubmit(chosen.map(item => item.id))}>
+        {busy ? 'Linking…' : chosen.length > 1 ? `Link ${chosen.length} devices and map products` : 'Link and map products'}</Button>
     </DialogActions>
   </Dialog>
 }

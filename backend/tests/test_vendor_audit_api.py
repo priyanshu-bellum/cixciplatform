@@ -6,6 +6,7 @@ import json
 import uuid
 from unittest.mock import patch
 
+import pytest
 from django.test import TestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -300,3 +301,22 @@ class VendorAuditAPITests(TestCase):
         self.assertEqual(message.link,f'/catalog?tab=vendor-audit&vendor={self.vendor.pk}')
         process_sync_page(run.pk)
         self.assertEqual(messages.count(),1)
+
+
+@pytest.mark.django_db
+def test_one_product_lookup_ignores_the_list_filters_for_the_open_product():
+    """TASK-091: after a save moves the open product off the page or out of the filter, it is fetched by id."""
+    from rest_framework.test import APIClient
+    from apps.catalog.models import Product
+    from apps.tenant.models import Company, User
+    admin = User.objects.create_superuser(email='audit-one@cixci.test', password='test-only')
+    vendor = Company.objects.create(name='Audit One Vendor', slug='audit-one-vendor', company_type='vendor', status='active')
+    product = Product.objects.create(sku='AUD-ONE-1', name='Audit One', vendor_company_reference=vendor.pk,
+        company_scope_reference=vendor.pk, launch_date='2026-01-01', status='active')
+    client = APIClient()
+    client.force_authenticate(admin)
+    filtered = client.get('/api/v1/catalog/products/vendor-audit/', {'vendor': str(vendor.pk), 'audit_status': 'draft'})
+    assert filtered.status_code == 200 and filtered.data['count'] == 0
+    one = client.get('/api/v1/catalog/products/vendor-audit/', {'vendor': str(vendor.pk), 'audit_status': 'draft',
+                                                                 'product': str(product.pk)})
+    assert one.status_code == 200 and [row['id'] for row in one.data['results']] == [str(product.pk)]

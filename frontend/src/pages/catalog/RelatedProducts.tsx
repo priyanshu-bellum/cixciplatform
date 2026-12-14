@@ -7,6 +7,7 @@ import ChevronLeftIcon from '@mui/icons-material/ChevronLeft'
 import ChevronRightIcon from '@mui/icons-material/ChevronRight'
 import api from '../../lib/apiClient'
 import ProductCard, { ProductCardSkeleton } from './ProductCard'
+import type { BuyerAdder } from './hooks/useBuyerAddProduct'
 
 // Sections under the product page (TASK-085). The API returns only products the user may see.
 const SECTIONS: { key: 'variants' | 'same_devices' | 'same_category'; title: string; hint: string }[] = [
@@ -76,9 +77,11 @@ interface RelatedProductsProps {
   user: any
   onOpen: (product: any) => void
   onQuickView: (product: any) => void
+  /** Buyers: each card adds its product straight away. */
+  adder?: BuyerAdder
 }
 
-export default function RelatedProducts({ productId, user, onOpen, onQuickView }: RelatedProductsProps) {
+export default function RelatedProducts({ productId, user, onOpen, onQuickView, adder }: RelatedProductsProps) {
   const { data, isLoading } = useQuery<Record<string, any[]>>({
     queryKey: ['product-related', productId],
     queryFn: () => api.get(`/catalog/products/${productId}/related/`).then(r => r.data),
@@ -95,6 +98,7 @@ export default function RelatedProducts({ productId, user, onOpen, onQuickView }
   }
 
   const sections = SECTIONS.filter(section => (data?.[section.key] || []).length > 0)
+  const addedIds = new Set(adder ? Object.values(data || {}).flat().filter(p => adder.isAdded(p)).map(p => String(p.id)) : [])
   if (!sections.length) return null
 
   return (
@@ -108,7 +112,10 @@ export default function RelatedProducts({ productId, user, onOpen, onQuickView }
           <ScrollRow>
             {(data?.[section.key] || []).map(product => (
               <ProductCard key={product.id} product={product} user={user}
-                onClick={() => onOpen(product)} onQuickView={() => onQuickView(product)} />
+                onClick={() => onOpen(product)} onQuickView={() => onQuickView(product)}
+                showCheckbox={!!adder} exportedProductIds={addedIds}
+                onToggleSelect={adder ? () => adder.add(product.id) : undefined}
+                addPending={adder?.addingId === product.id} />
             ))}
           </ScrollRow>
         </Box>

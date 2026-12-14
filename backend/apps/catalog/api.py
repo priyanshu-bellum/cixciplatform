@@ -3947,6 +3947,40 @@ class BuyerCompatibilityProjectionViewSet(BuyerScopedQuerysetMixin, viewsets.Gen
         )
 
 
+def buyer_added_ids(user, device=None, product_ids=None):
+    """Ids (str) of products the user's buyer entity already added, or that wait in an add job.
+
+    With a device: added for that device. Without: added for any device (the product page adds
+    for every portfolio device). ``product_ids`` limits the answer to those products.
+    """
+    from datetime import timedelta
+    from django.db.models import Q
+    from django.utils import timezone
+    from .models import BuyerProductExportDate, BuyerProductExportJob, BuyerProductExportSelectionSnapshot
+    wanted = {str(value) for value in product_ids} if product_ids is not None else None
+    scope = dict(company_scope_reference=user.entity.company_id, buyer_entity_reference=user.entity_id)
+    dates = BuyerProductExportDate.objects.filter(**scope)
+    if wanted is not None:
+        dates = dates.filter(product_id__in=wanted)
+    if device:
+        dates = dates.filter(device_reference=device)
+    added = {str(value) for value in dates.values_list("product_id", flat=True).distinct()}
+    # A job stuck for over an hour (lost worker) does not block the product for good.
+    open_jobs = BuyerProductExportJob.objects.filter(status__in=["pending", "running", "processing"],
+                                                     created_at__gte=timezone.now() - timedelta(hours=1), **scope)
+    if device:
+        open_jobs = open_jobs.filter(Q(device_reference=device) | Q(device_reference__isnull=True))
+    for selection in BuyerProductExportSelectionSnapshot.objects.filter(export_job__in=open_jobs).values_list("product_ids", flat=True):
+        waiting = {str(value) for value in selection or []}
+        added |= waiting if wanted is None else wanted & waiting
+    return added
+
+
+def buyer_already_added(user, product_ids, device=None):
+    """Which of these products the buyer entity already added (see buyer_added_ids)."""
+    return buyer_added_ids(user, device, product_ids)
+
+
 class BuyerExportJobViewSet(BuyerScopedQuerysetMixin, viewsets.GenericViewSet):
     """Buyer product export jobs."""
     permission_classes = [IsAuthenticated]
@@ -4031,6 +4065,16 @@ class BuyerExportJobViewSet(BuyerScopedQuerysetMixin, viewsets.GenericViewSet):
         portfolio = buyer_portfolio_device_ids(request.user) or set()
         if selected_device and selected_device not in portfolio:
             raise ValidationError({"device_id": "Select a current eligible device in this Buyer Entity portfolio."})
+        # A product the buyer entity already added (for this device, or for any device when none is
+        # chosen), or one still waiting in an add job, is not added again.
+        already_added = []
+        if product_ids:
+            already_added = sorted(buyer_already_added(request.user, product_ids, selected_device))
+            if len(already_added) == len(product_ids):
+                return Response({"error": "These products are already added." if len(product_ids) > 1
+                                 else "This product is already added.", "already_added": already_added},
+                                status=status.HTTP_409_CONFLICT)
+            product_ids = [value for value in product_ids if value not in set(already_added)]
         projection = ensure_buyer_compatibility_projection(request.user, trigger="export_request", force=True)
         eligible_ids = set(projection.compatible_product_ids if projection else [])
         if selected_device:
@@ -4201,29 +4245,24 @@ class BuyerExportJobViewSet(BuyerScopedQuerysetMixin, viewsets.GenericViewSet):
             logger = logging.getLogger("apps.catalog")
             logger.error("Export task failed inline for job %s: %s", job.id, task_exc)
 
-        return Response(BuyerExportJobSerializer(job, context={"request": request}).data, status=status.HTTP_201_CREATED)
+        return Response({**BuyerExportJobSerializer(job, context={"request": request}).data, "already_added": already_added},
+                        status=status.HTTP_201_CREATED)
 
     @action(detail=False, methods=["get"])
     def added_products(self, request):
-        """Return product IDs already added by this buyer for a specific device."""
+        """Product IDs this buyer entity already added (for device_id, or for any device), including
+        products still waiting in an add job, so they show as added at once."""
+        if not getattr(request.user, "entity", None):
+            return Response({"product_ids": []})
         device_id = request.query_params.get("device_id")
-        if not device_id:
-            return Response({"product_ids": []})
-
-        from uuid import UUID as _UUID
-        try:
-            device_uuid = _UUID(device_id.strip())
-        except (ValueError, TypeError):
-            return Response({"product_ids": []})
-
-        from apps.catalog.models import BuyerProductExportDate
-        added = BuyerProductExportDate.objects.filter(
-            company_scope_reference=request.user.entity.company_id,
-            buyer_entity_reference=request.user.entity_id,
-            device_reference=device_uuid,
-        ).values_list("product_id", flat=True)
-
-        return Response({"product_ids": [str(pid) for pid in added]})
+        device_uuid = None
+        if device_id:
+            from uuid import UUID as _UUID
+            try:
+                device_uuid = _UUID(device_id.strip())
+            except (ValueError, TypeError):
+                return Response({"product_ids": []})
+        return Response({"product_ids": sorted(buyer_added_ids(request.user, device_uuid))})
 
 
 class DynamicDropdownConfigViewSet(viewsets.ModelViewSet):

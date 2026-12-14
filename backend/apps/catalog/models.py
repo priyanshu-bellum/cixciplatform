@@ -1325,6 +1325,9 @@ class VendorDeviceMapping(models.Model):
     name_key = models.CharField(max_length=255, help_text="Normalized name used for matching")
     status = models.CharField(max_length=20, default="missing", db_index=True)
     device = models.ForeignKey("devices.Device", null=True, blank=True, on_delete=models.PROTECT, related_name="vendor_names")
+    # An admin may link one vendor name to several devices (e.g. a case that fits two models).
+    additional_device_ids = models.JSONField(default=list, blank=True,
+        help_text="Further devices the vendor name stands for, besides device")
     product_ids = models.JSONField(default=list, blank=True, help_text="Products whose vendor source declared this name")
     first_seen_at = models.DateTimeField(default=timezone.now)
     last_seen_at = models.DateTimeField(default=timezone.now)

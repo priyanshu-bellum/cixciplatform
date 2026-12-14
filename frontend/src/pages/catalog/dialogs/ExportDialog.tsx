@@ -26,7 +26,7 @@ import { errorText } from '../../../lib/apiErrors'
 interface ExportDialogProps {
   open: boolean
   onClose: () => void
-  onExported: () => void
+  onExported: (addedIds: string[]) => void
   selectedProductIds: string[]
   tab: string
   user?: any
@@ -81,16 +81,21 @@ export default function ExportDialog({
         device_id: deviceId || undefined,
       }
 
-      await api.post('/catalog/export-jobs/create_job/', payload)
+      const { data } = await api.post('/catalog/export-jobs/create_job/', payload)
+      const skipped: string[] = data?.already_added || []
+      const added = selectedProductIds.filter(id => !skipped.includes(id))
 
-      setSuccess('Export job created successfully. You will be notified when it is ready.')
-      onExported()
+      setSuccess(isBuyer
+        ? `${added.length || 'The'} product${added.length === 1 ? '' : 's'} being added.${skipped.length
+          ? ` ${skipped.length} ${skipped.length === 1 ? 'was' : 'were'} already added and skipped.` : ''}`
+        : 'Export job created successfully. You will be notified when it is ready.')
+      onExported(added)
     } catch (err: any) {
             setError(errorText(err, 'Failed to create export job'))
     } finally {
       setExporting(false)
     }
-  }, [format, includeIncompatible, selectedProductIds, onExported, deviceId])
+  }, [format, includeIncompatible, selectedProductIds, onExported, deviceId, isBuyer])
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>

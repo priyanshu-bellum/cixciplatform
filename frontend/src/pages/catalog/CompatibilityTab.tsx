@@ -71,18 +71,20 @@ export default function CompatibilityTab({
     return ids.length === 1 ? ids[0] : null
   }, [filters.filterDeviceId])
 
+  // Added products (for the one filtered device, otherwise for any device), including those still
+  // waiting in an add job, so a card never offers "Add Product" for them.
   const { data: addedData, refetch: refetchAdded } = useQuery<{ product_ids: string[] }>({
     queryKey: ['buyer-added-products', activeDeviceId],
     queryFn: () => api.get('/catalog/export-jobs/added_products/', {
-      params: { device_id: activeDeviceId },
+      params: { device_id: activeDeviceId || undefined },
     }).then(r => r.data),
-    enabled: !!activeDeviceId,
   })
 
-  const exportedProductIds = useMemo(() => {
-    if (!addedData?.product_ids) return new Set<string>()
-    return new Set<string>(addedData.product_ids)
-  }, [addedData])
+  // Added just now: the add job finishes in the background, the products show as added at once.
+  const [justAdded, setJustAdded] = useState<Set<string>>(() => new Set())
+  const exportedProductIds = useMemo(
+    () => new Set<string>([...(addedData?.product_ids || []), ...justAdded]),
+    [addedData, justAdded])
 
   // Page number lives in the URL; new filters or a recalculated projection go back to page 1.
   const [serverPage, setServerPage] = useUrlPage('compat_page', JSON.stringify([
@@ -337,7 +339,12 @@ export default function CompatibilityTab({
                       </Box>
                     )}
                   </TableCell>
-                  <TableCell><Typography variant="body2" noWrap sx={{ maxWidth: 250 }}>{p.name}</Typography></TableCell>
+                  <TableCell>
+                    <Typography variant="body2" noWrap sx={{ maxWidth: 250 }}>{p.name}</Typography>
+                    {(exportedProductIds.has(String(p.id)) || !!p.exported_date) && (
+                      <Typography variant="caption" sx={{ color: 'success.main', fontWeight: 600 }}>Product Added</Typography>
+                    )}
+                  </TableCell>
                   <TableCell><Typography variant="caption" sx={{ fontFamily: 'monospace' }}>{p.sku}</Typography></TableCell>
                   <TableCell>{p.brand}</TableCell>
                   <TableCell>{p.product_category || '—'}</TableCell>
@@ -365,7 +372,8 @@ export default function CompatibilityTab({
       <ExportDialog
         open={showExportModal}
         onClose={() => setShowExportModal(false)}
-        onExported={() => {
+        onExported={(addedIds) => {
+          setJustAdded(prev => new Set([...prev, ...addedIds]))
           refetchAdded()
           setSelectedIds([])
           setShowExportModal(false)

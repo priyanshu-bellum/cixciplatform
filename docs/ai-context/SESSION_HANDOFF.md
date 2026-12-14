@@ -2,6 +2,14 @@
 
 Active task: TASK-019 — in_progress.
 
+TASK-092 (2026-12-14, uncommitted on main): catalog/api.py (create_job, buyer_already_added),
+tests/test_buyer_add_once.py; frontend ProductCard, CompatibilityTab, dialogs/ExportDialog, hooks/useBuyerAddProduct.
+
+TASK-091 (2026-12-14, uncommitted on main): backend catalog/{models,missing_devices,mapping_api,vendor_audit}.py,
+migrations/0053, integration/catalog_compatibility.py, tests test_missing_device_multi_link.py, test_vendor_audit_api.py;
+frontend catalog/{CatalogPage,RelatedProducts,ProductCard,BuyerAddButton,VendorAuditTab,MissingDevicesTab}.tsx,
+hooks/useBuyerAddProduct.ts. Next: push on request; deploy runs migrate.
+
 TASK-090 (2026-12-14, uncommitted on main): frontend pages/catalog/RelatedProducts.tsx. Next: browser check, push.
 
 TASK-089 (2026-12-13, uncommitted on main): integration/catalog_sync.py, integration/tasks.py,

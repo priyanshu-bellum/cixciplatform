@@ -24,15 +24,22 @@ def name_key(value):
 
 
 def vendor_names(vendor_company_id):
-    """(aliases {key: device id}, dismissed keys) for one vendor, in one query."""
+    """(aliases {key: [device ids]}, dismissed keys) for one vendor.
+
+    A name an admin linked to several devices stands for all of them; a further device
+    that no longer exists is left out.
+    """
+    from apps.devices.models import Device
     aliases, dismissed = {}, set()
     if not vendor_company_id:
         return aliases, dismissed
-    rows = VendorDeviceMapping.objects.filter(vendor_company_reference=vendor_company_id,
-        status__in=("mapped", "dismissed")).values_list("name_key", "status", "device_id")
-    for key, status, device_id in rows.iterator():
+    rows = list(VendorDeviceMapping.objects.filter(vendor_company_reference=vendor_company_id,
+        status__in=("mapped", "dismissed")).values_list("name_key", "status", "device_id", "additional_device_ids"))
+    extra = {str(value) for _, status, _, ids in rows if status == "mapped" for value in (ids or [])}
+    existing = {str(pk) for pk in Device.objects.filter(pk__in=extra).values_list("pk", flat=True)} if extra else set()
+    for key, status, device_id, ids in rows:
         if status == "mapped" and device_id:
-            aliases[key] = str(device_id)
+            aliases[key] = list(dict.fromkeys([str(device_id), *(str(v) for v in ids or [] if str(v) in existing)]))
         elif status == "dismissed":
             dismissed.add(key)
     return aliases, dismissed
@@ -207,15 +214,17 @@ def resolve_catalog_matches(actor, devices=None):
 
 
 @transaction.atomic
-def resolve_mapping(mapping, device, actor, trigger="admin_missing_device_panel"):
-    """Point a vendor name at a canonical device and bring every declaring product in line."""
+def resolve_mapping(mapping, device, actor, trigger="admin_missing_device_panel", extra_devices=()):
+    """Point a vendor name at one or more canonical devices and bring every declaring product in line."""
     from apps.audit.models import AuditRecord
     from apps.integration.catalog_compatibility import CatalogDeviceResolver
     from .compatibility_commands import update_explicit_selections
     from .services import defer_buyer_projection_refresh, invalidate_buyer_projection_cache
 
+    devices = list({str(item.pk): item for item in [device, *extra_devices]}.values())
     mapping = VendorDeviceMapping.objects.select_for_update().get(pk=mapping.pk)
     mapping.status, mapping.device = "mapped", device
+    mapping.additional_device_ids = [str(item.pk) for item in devices[1:]]
     mapping.resolved_by, mapping.resolved_at = actor.pk, timezone.now()
     mapping.save()
 
@@ -227,14 +236,22 @@ def resolve_mapping(mapping, device, actor, trigger="admin_missing_device_panel"
             if product.pk not in seen:
                 seen.add(product.pk)
                 try:
-                    update_explicit_selections(product, [str(device.pk)], actor, update_type="add", basis="imported",
-                        change_source="Missing Device Resolved", vendor_import=True)
-                    row = product.compatibility_assertions.filter(device_reference=device.pk).first()
-                    if row is not None and row.is_compatible and not row.is_excluded:
+                    update_explicit_selections(product, [str(item.pk) for item in devices], actor, update_type="add",
+                        basis="imported", change_source="Missing Device Resolved", vendor_import=True)
+                    rows = {row.device_reference: row for row in product.compatibility_assertions.filter(
+                        device_reference__in=[item.pk for item in devices])}
+                    fits = False
+                    for item in devices:
+                        row = rows.get(item.pk)
+                        if row is not None and row.is_compatible and not row.is_excluded:
+                            fits = True
+                        else:
+                            reason = _why_not_mapped(product, item, row)
+                            if len(devices) > 1:
+                                reason = f"{item}: {reason}"
+                            skipped[reason] = skipped.get(reason, 0) + 1
+                    if fits:
                         mapped.append(product.pk)
-                    else:
-                        reason = _why_not_mapped(product, device, row)
-                        skipped[reason] = skipped.get(reason, 0) + 1
                 except (ValidationError, PermissionDenied) as error:
                     reason = "; ".join(getattr(error, "messages", [str(error)]))[:200]
                     skipped[reason] = skipped.get(reason, 0) + 1
@@ -256,7 +273,9 @@ def resolve_mapping(mapping, device, actor, trigger="admin_missing_device_panel"
     _forget_in_alerts(mapping.vendor_device_name)
     AuditRecord.objects.create(event_code="catalog.missing_device.resolved", status="completed",
         event_description=json.dumps({"vendor_device_name": mapping.vendor_device_name, "device_id": str(device.pk),
-            "device_name": str(device), "products_mapped": len(mapped), "products_not_mapped": skipped, "reviews_cleared": cleared}),
+            "device_name": str(device), "device_ids": [str(item.pk) for item in devices],
+            "device_names": [str(item) for item in devices],
+            "products_mapped": len(mapped), "products_not_mapped": skipped, "reviews_cleared": cleared}),
         actor_reference=actor.pk, service_trigger_reference=trigger, source_module="catalog",
         company_scope_reference=mapping.vendor_company_reference, source_record_type="VendorDeviceMapping", source_record_id=mapping.pk)
     return {"products_matched": len(mapped), "reviews_cleared": cleared,
