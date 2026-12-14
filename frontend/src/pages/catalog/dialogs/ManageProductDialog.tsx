@@ -70,7 +70,7 @@ const pillTabSx = (active: boolean) => ({
   '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 2 },
 })
 const galleryArrowSx = {
-  position: 'absolute', top: '50%', transform: 'translateY(-50%)',
+  position: 'absolute', top: '50%', transform: 'translateY(-50%)', zIndex: 4,   // above the lifted image
   width: 36, height: 36,
   bgcolor: 'background.paper', color: 'text.primary',
   border: 1, borderColor: 'divider',
@@ -540,7 +540,8 @@ export default function ManageProductDialog({
                       width: '100%', height: { xs: 280, sm: 340 },
                       position: 'relative',
                       display: 'flex', alignItems: 'center', justifyContent: 'center',
-                      bgcolor: 'var(--bg-elevated)', borderRadius: '12px', overflow: 'hidden',
+                      // Not clipped: on hover the image rises out of this frame (ImageZoom clips its own zoom).
+                      bgcolor: 'var(--bg-elevated)', borderRadius: '12px', overflow: 'visible',
                     }}>
                       {activeDetailImageUrl ? (
                         <>
@@ -567,7 +568,7 @@ export default function ManageProductDialog({
                               </IconButton>
                               {/* Position Indicator */}
                               <Box sx={{
-                                position: 'absolute', bottom: 10,
+                                position: 'absolute', bottom: 10, zIndex: 4,
                                 px: 1.25, py: 0.25, borderRadius: '999px',
                                 bgcolor: 'background.paper', border: 1, borderColor: 'divider',
                                 fontSize: 11.5, fontWeight: 600, color: 'text.secondary', fontVariantNumeric: 'tabular-nums',
