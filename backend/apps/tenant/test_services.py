@@ -10,7 +10,7 @@ from uuid import uuid4
 
 
 def _make_user(is_cixci_admin=False, is_active=True, entity_active=True,
-               has_capability=False, entity=None):
+               has_capability=False, entity=None, company_has=False):
     """Build a mock user for testing check_access without a database."""
     user = MagicMock()
     user.id = uuid4()
@@ -26,7 +26,8 @@ def _make_user(is_cixci_admin=False, is_active=True, entity_active=True,
         user.entity.company.id = user.entity.company_id
         user.entity.company.status = "active"
         mock_comp_qs = MagicMock()
-        mock_comp_qs.filter.return_value.exists.return_value = True
+        # A company-level grant reaches every user of the company (BR-TEN-006).
+        mock_comp_qs.filter.return_value.exists.return_value = company_has
         user.entity.company.capabilities = mock_comp_qs
     else:
         user.entity = None
@@ -105,6 +106,13 @@ class TestCheckAccessCapability:
         result = check_access(user, "catalog.product.import")
         assert result.granted is False
         assert result.reason == "capability_missing"
+
+    @patch("apps.tenant.models.CompanyUserMembership")
+    def test_company_grant_reaches_the_user(self, mock_membership):
+        mock_membership.objects.filter.return_value.filter.return_value.exists.return_value = False
+        from apps.tenant.services import check_access
+        result = check_access(_make_user(company_has=True), "catalog.product.import")
+        assert result.granted is True
 
     @patch("apps.tenant.models.CompanyUserMembership")
     def test_has_capability_granted(self, mock_membership):

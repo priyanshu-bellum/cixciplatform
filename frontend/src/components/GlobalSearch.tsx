@@ -122,6 +122,7 @@ export default function GlobalSearch() {
   const pages = useMemo(() => {
     const items = visibleNav(user).flatMap(section => section.items.map(item => ({ to: item.to, label: item.label, icon: item.icon })))
     items.push({ to: '/users', label: 'Users', icon: <PersonIcon fontSize="small" /> }, { to: '/settings', label: 'Settings', icon: <BusinessIcon fontSize="small" /> })
+    if (user?.is_cixci_admin) items.push({ to: '/access', label: 'Access & Permissions', icon: <BusinessIcon fontSize="small" /> })
     return items
   }, [user])
 

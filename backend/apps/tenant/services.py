@@ -75,6 +75,7 @@ def check_access(user, capability_code: str, company_id=None, entity_id=None, re
         return AccessResult(granted=False, reason="user_inactive", actor_id=user.id, capability_code=capability_code)
 
     # ── 3. Company & Entity checks ────────────────────────────────────────────
+    assigned_in_company = False
     if user.entity_id is not None:
         company = user.entity.company
         if company:
@@ -83,106 +84,8 @@ def check_access(user, capability_code: str, company_id=None, entity_id=None, re
                 logger.debug("check_access DENIED: company %s is not active (status: %s)", company.id, company.status)
                 return AccessResult(granted=False, reason="company_inactive", actor_id=user.id, capability_code=capability_code)
             
-            # Fallback for standard buyer capabilities if company type is buyer
-            buyer_safe_caps = {
-                "company_user_management.read_users",
-                "company_user_management.manage_invitations",
-                "company_user_management.manage_user_access",
-                "company_user_management.manage_user_lifecycle",
-                "company_user_management.grant_company_admin",
-                "devices.portfolio.self_modify",
-                "devices.device.list",
-                "devices.device.read",
-                "devices.type.list",
-                "devices.type.read",
-                "devices.manufacturer.list",
-                "devices.manufacturer.read",
-                "devices.feature.list",
-                "devices.feature.read",
-                "catalog.product.list",
-                "catalog.product.read",
-                "pricing.buyer_price.list",
-                "integration.connection.list",
-                "integration.connection.read",
-                "integration.connection.manage",
-                "procurement.po.create",
-                "procurement.po.list",
-                "procurement.po.read",
-                "procurement.po.update",
-                "routing.order.list",
-                "routing.order.read",
-                "fulfillment.handoff.list",
-                "fulfillment.handoff.read",
-                "fulfillment.handoff.update",
-                "fulfillment.return.list",
-                "fulfillment.return.read",
-                "fulfillment.return.update",
-                "invoicing.invoice.list",
-                "invoicing.invoice.read",
-                "invoicing.run.list",
-                "invoicing.run.read",
-                "media.buyer_images.list",
-                "media.buyer_images.download",
-            }
-            if (company.company_type or "").lower() == "buyer" and capability_code in buyer_safe_caps:
-                if company_id and str(user.entity.company_id) != str(company_id):
-                    logger.debug(
-                        "check_access DENIED (buyer fallback): user %s company %s != requested %s",
-                        user.id, user.entity.company_id, company_id
-                    )
-                    return AccessResult(granted=False, reason="company_scope_mismatch", actor_id=user.id, capability_code=capability_code)
-                if entity_id and str(user.entity_id) != str(entity_id):
-                    logger.debug(
-                        "check_access DENIED (buyer fallback): user %s entity %s != requested %s",
-                        user.id, user.entity_id, entity_id
-                    )
-                    return AccessResult(granted=False, reason="entity_scope_mismatch", actor_id=user.id, capability_code=capability_code)
-                return AccessResult(granted=True, reason="buyer_default_capability", actor_id=user.id, capability_code=capability_code)
-
-            # Fallback for standard vendor capabilities if company type is vendor
-            vendor_safe_caps = {
-                "company_user_management.read_users",
-                "company_user_management.manage_invitations",
-                "company_user_management.manage_user_access",
-                "company_user_management.manage_user_lifecycle",
-                "company_user_management.grant_company_admin",
-                "devices.device.list",
-                "devices.device.read",
-                "devices.type.list",
-                "devices.type.read",
-                "devices.manufacturer.list",
-                "devices.manufacturer.read",
-                "fulfillment.handoff.list",
-                "fulfillment.handoff.read",
-                "fulfillment.handoff.update",
-                "fulfillment.return.list",
-                "fulfillment.return.read",
-                "fulfillment.return.update",
-                "routing.order.list",
-                "routing.order.read",
-                "invoicing.invoice.list",
-                "invoicing.invoice.read",
-                "invoicing.run.list",
-                "invoicing.run.read",
-                "invoicing.reconciliation.read",
-                "invoicing.reconciliation.upload",
-                # Confirm or dispute the vendor's own statement (Vendor Financial API).
-                "invoicing.statement.respond",
-            }
-            if (company.company_type or "").lower() == "vendor" and capability_code in vendor_safe_caps:
-                if company_id and str(user.entity.company_id) != str(company_id):
-                    logger.debug(
-                        "check_access DENIED (vendor fallback): user %s company %s != requested %s",
-                        user.id, user.entity.company_id, company_id
-                    )
-                    return AccessResult(granted=False, reason="company_scope_mismatch", actor_id=user.id, capability_code=capability_code)
-                if entity_id and str(user.entity_id) != str(entity_id):
-                    logger.debug(
-                        "check_access DENIED (vendor fallback): user %s entity %s != requested %s",
-                        user.id, user.entity_id, entity_id
-                    )
-                    return AccessResult(granted=False, reason="entity_scope_mismatch", actor_id=user.id, capability_code=capability_code)
-                return AccessResult(granted=True, reason="vendor_default_capability", actor_id=user.id, capability_code=capability_code)
+            # Buyer and vendor base access are company-level default capabilities (BR-TEN-006),
+            # seeded on every buyer/vendor company and switchable per company by a CIXCI admin.
 
             # Check user and company capability assignment
             from apps.tenant.models import CompanyUserMembership
@@ -190,10 +93,14 @@ def check_access(user, capability_code: str, company_id=None, entity_id=None, re
 
             has_user_direct_cap = user.capabilities.filter(code=capability_code, is_active=True).exists()
             has_company_cap = company.capabilities.filter(code=capability_code, is_active=True).exists()
+            # A Company Admin has everything meant for the company's type, never CIXCI-only
+            # capabilities (BR-TEN-006).
+            from apps.tenant.capability_catalog import allowed_for
+            admin_scope = Q(is_company_admin=True) if allowed_for(capability_code, company) else Q(pk__in=[])
             has_membership_cap = CompanyUserMembership.objects.filter(
                 user=user, company=company, status="active"
             ).filter(
-                Q(is_company_admin=True) |
+                admin_scope |
                 Q(assigned_capabilities__code=capability_code) |
                 Q(delegated_capabilities__code=capability_code)
             ).exists()
@@ -201,6 +108,7 @@ def check_access(user, capability_code: str, company_id=None, entity_id=None, re
             if not (has_user_direct_cap or has_company_cap or has_membership_cap):
                 logger.debug("check_access DENIED: user %s lacks capability %s", user.id, capability_code)
                 return AccessResult(granted=False, reason="capability_missing", actor_id=user.id, capability_code=capability_code)
+            assigned_in_company = True
 
         if not _entity_is_active(user):
             logger.debug("check_access DENIED: entity for user %s is not active", user.id)
@@ -221,6 +129,10 @@ def check_access(user, capability_code: str, company_id=None, entity_id=None, re
                 user.id, user.entity_id, entity_id
             )
             return AccessResult(granted=False, reason="entity_scope_mismatch", actor_id=user.id, capability_code=capability_code)
+
+        # Given to the user, to the company or through the membership, inside the right scope.
+        if assigned_in_company:
+            return AccessResult(granted=True, reason="capability_matched", actor_id=user.id, capability_code=capability_code)
 
     # ── 4. Capability check ───────────────────────────────────────────────────
     has_capability = user.capabilities.filter(code=capability_code, is_active=True).exists()
@@ -882,134 +794,42 @@ def handle_vendor_region_change(vendor_company_id, region_code, action, actor_re
     return event
 
 
+def effective_capabilities(user):
+    """Every active capability a user has: individually, through the company, or through the
+    company membership. A CIXCI admin has all of them."""
+    from django.db.models import Q
+    from apps.tenant.models import Capability
+    active = Capability.objects.filter(is_active=True)
+    if getattr(user, "is_cixci_admin", False):
+        return active.order_by("code")
+    company_id = user.entity.company_id if getattr(user, "entity", None) else None
+    query = Q(users=user)
+    if company_id:
+        query |= Q(companies__id=company_id)
+        query |= Q(membership_assignments__user=user, membership_assignments__company_id=company_id, membership_assignments__status="active")
+        query |= Q(membership_delegations__user=user, membership_delegations__company_id=company_id, membership_delegations__status="active")
+    return active.filter(query).distinct().order_by("code")
+
+
 def is_capability_allowed_for_company(capability_code: str, company_type: str, buyer_type: Optional[str] = None) -> bool:
-    """Check if a capability is allowed to be assigned to a company based on its type."""
-    from apps.tenant.models import CompanyType
-    
-    comp_type = (company_type or "").lower()
-    if comp_type in (CompanyType.CIXCI_INTERNAL, "cixci_internal"):
-        return True
-
-    if comp_type in (CompanyType.VENDOR, "vendor"):
-        # Vendor allowed patterns/prefixes
-        allowed_prefixes = (
-            "catalog.product.",
-            "media.asset.",
-            "analytics.metrics.",
-            "analytics.summary.",
-            "tenant.relationship.read",
-            "tenant.relationship.list",
-            "devices.device.list",
-            "devices.device.read",
-            "devices.type.list",
-            "devices.type.read",
-            "devices.manufacturer.list",
-            "devices.manufacturer.read",
-            "fulfillment.return.",
-            "fulfillment.handoff.",
-            "routing.order.",
-            "routing.export.",
-        )
-        return capability_code.startswith(allowed_prefixes)
-
-    if comp_type in (CompanyType.BUYER, "buyer"):
-        # Buyer allowed capabilities
-        buyer_safe_caps = {
-            "devices.portfolio.self_modify",
-            "devices.device.list",
-            "devices.device.read",
-            "devices.type.list",
-            "devices.type.read",
-            "devices.manufacturer.list",
-            "devices.manufacturer.read",
-            "devices.feature.list",
-            "devices.feature.read",
-            "catalog.product.list",
-            "catalog.product.read",
-            "pricing.buyer_price.list",
-            "tenant.company.read",
-            "tenant.entity.list",
-            "tenant.entity.read",
-            "tenant.user.list",
-            "tenant.user.read",
-            "tenant.relationship.list",
-            "tenant.relationship.read",
-            "tenant.relationship.create",
-            "integration.connection.list",
-            "integration.connection.read",
-            "integration.connection.manage",
-            "procurement.po.create",
-            "procurement.po.list",
-            "procurement.po.read",
-            "procurement.po.update",
-            # Fulfillment: buyers need to view handoffs and manage their returns
-            "fulfillment.handoff.list",
-            "fulfillment.handoff.read",
-            "fulfillment.return.list",
-            "fulfillment.return.read",
-            "fulfillment.return.create",
-            "fulfillment.return.update",
-            "company_user_management.read_users",
-            "company_user_management.manage_invitations",
-            "company_user_management.manage_user_access",
-            "company_user_management.manage_user_lifecycle",
-            "company_user_management.grant_company_admin",
-        }
-        if capability_code in buyer_safe_caps:
-            return True
-
-        # DQE capabilities are only allowed for MVNO / Wireless Carrier
-        if buyer_type in ("mvno", "wireless_carrier"):
-            dqe_caps = {
-                "devices.dqe.create",
-                "devices.dqe.read",
-                "devices.dqe.list",
-            }
-            if capability_code in dqe_caps:
-                return True
-
-        return False
-
-    return True
-
-
-def assign_default_capabilities_for_company(company) -> None:
-    """Automatically assigns default capabilities based on company type and buyer type."""
-    from apps.tenant.models import Capability, CompanyType
+    """Whether a capability may be given to a company of this type (BR-TEN-006: the capability
+    catalog says whom each capability is for)."""
     import json
+    from types import SimpleNamespace
+    from apps.tenant.capability_catalog import allowed_for
+    return allowed_for(capability_code, SimpleNamespace(company_type=company_type,
+                       external_id=json.dumps({"buyer_type": buyer_type}) if buyer_type else None))
 
-    buyer_type = None
-    if company.external_id:
-        try:
-            meta = json.loads(company.external_id)
-            buyer_type = meta.get("buyer_type")
-        except Exception:
-            pass
 
-    comp_type = (company.company_type or "").lower()
-    default_codes = []
-    if comp_type in (CompanyType.VENDOR, "vendor"):
-        default_codes = [
-            "catalog.product.create",
-            "catalog.product.update",
-            "catalog.product.delete",
-            "catalog.product.manage_selling",
-        ]
-    elif comp_type in (CompanyType.BUYER, "buyer"):
-        # Every buyer gets self_modify by default
-        default_codes = ["devices.portfolio.self_modify"]
-        if buyer_type in ("mvno", "wireless_carrier"):
-            default_codes.extend([
-                "devices.dqe.create",
-                "devices.dqe.read",
-                "devices.dqe.list",
-            ])
-
+def assign_default_capabilities_for_company(company, codes=None) -> None:
+    """Give a company its default capabilities (BR-TEN-006): on creation, every default of its type;
+    ``codes`` limits this to those defaults (e.g. the device-request ones once a buyer becomes a carrier)."""
+    from apps.tenant.models import Capability
+    from apps.tenant.capability_catalog import defaults_for, ensure_catalog_capabilities
+    default_codes = [code for code in defaults_for(company) if codes is None or code in codes]
     if default_codes:
-        caps = Capability.objects.filter(code__in=default_codes)
-        for cap in caps:
-            if not company.capabilities.filter(id=cap.id).exists():
-                company.capabilities.add(cap)
+        ensure_catalog_capabilities()
+        company.capabilities.add(*Capability.objects.filter(code__in=default_codes))
 
 
 # ──────────────────────────────────────────────────────────────────────────────

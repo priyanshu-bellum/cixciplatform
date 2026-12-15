@@ -16238,6 +16238,25 @@ paths:
               schema:
                 $ref: '#/components/schemas/Capability'
           description: ''
+  /api/v1/tenant/capabilities/catalog/:
+    get:
+      operationId: v1_tenant_capabilities_catalog_retrieve
+      description: |-
+        Every capability with a readable name, description, whom it is for, its group and the
+        company types it is a default for, plus the group order (BR-TEN-006).
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Capability'
+          description: ''
   /api/v1/tenant/child-onboarding-requests/:
     get:
       operationId: v1_tenant_child_onboarding_requests_list
@@ -16820,6 +16839,59 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/tenant/companies/{id}/access/:
+    get:
+      operationId: v1_tenant_companies_access_retrieve
+      description: |-
+        Everything the Access & Permissions page needs for one company (BR-TEN-006): its granted
+        and default capabilities, those it may be given, and each user's individual grants.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this Company.
+        required: true
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Company'
+          description: ''
+  /api/v1/tenant/companies/{id}/access_history/:
+    get:
+      operationId: v1_tenant_companies_access_history_retrieve
+      description: Who changed this company's or its users' permissions, when, and
+        what (latest 100).
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this Company.
+        required: true
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Company'
+          description: ''
   /api/v1/tenant/companies/{id}/assign_capability/:
     post:
       operationId: v1_tenant_companies_assign_capability_create
@@ -16929,6 +17001,83 @@ paths:
               schema:
                 $ref: '#/components/schemas/Company'
           description: ''
+  /api/v1/tenant/companies/{id}/reset_capabilities/:
+    post:
+      operationId: v1_tenant_companies_reset_capabilities_create
+      description: Put a company's capabilities back to the defaults of its type (BR-TEN-006).
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this Company.
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CompanyRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CompanyRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CompanyRequest'
+        required: true
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Company'
+          description: ''
+  /api/v1/tenant/companies/{id}/set_capabilities/:
+    post:
+      operationId: v1_tenant_companies_set_capabilities_create
+      description: |-
+        Save a company's whole permission set at once (BR-TEN-006): ``codes`` is the new set.
+        Only permissions meant for the company type; each change permission brings the view
+        permissions it needs. One audit record lists what was switched on and off.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this Company.
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CompanyRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CompanyRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CompanyRequest'
+        required: true
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Company'
+          description: ''
   /api/v1/tenant/companies/{id}/update-regions/:
     post:
       operationId: v1_tenant_companies_update_regions_create
@@ -16958,6 +17107,24 @@ paths:
             schema:
               $ref: '#/components/schemas/CompanyRequest'
         required: true
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Company'
+          description: ''
+  /api/v1/tenant/companies/access_summary/:
+    get:
+      operationId: v1_tenant_companies_access_summary_retrieve
+      description: 'For every buyer and vendor company: how many permissions differ
+        from its defaults.'
+      tags:
+      - v1
       security:
       - ApiKeyAuth: []
       - jwtAuth: []
@@ -18057,6 +18224,45 @@ paths:
               schema:
                 $ref: '#/components/schemas/CompanyUserMembership'
           description: ''
+  /api/v1/tenant/memberships/{id}/set-capabilities/:
+    post:
+      operationId: v1_tenant_memberships_set_capabilities_create
+      description: |-
+        Save a user's individual permissions at once (BR-TEN-006): ``codes`` is the new set. Same
+        audience rule as company access; each change permission brings the view permissions it needs
+        unless the company already has them.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this company user membership.
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CompanyUserMembershipRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CompanyUserMembershipRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CompanyUserMembershipRequest'
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CompanyUserMembership'
+          description: ''
   /api/v1/tenant/memberships/system-admin-transfer/:
     post:
       operationId: v1_tenant_memberships_system_admin_transfer_create
@@ -18905,7 +19111,9 @@ paths:
   /api/v1/tenant/users/me/:
     get:
       operationId: v1_tenant_users_me_retrieve
-      description: Return the authenticated user's own profile.
+      description: |-
+        Return the authenticated user's own profile, with every capability the user has: given
+        individually, to the company, or through the company membership (BR-TEN-006).
       tags:
       - v1
       security:
@@ -20480,6 +20688,8 @@ components:
         * `failed` - Failed
     Capability:
       type: object
+      description: With the capability catalog's readable name, plain description,
+        audience and group (BR-TEN-006).
       properties:
         id:
           type: string
@@ -20488,20 +20698,34 @@ components:
         code:
           type: string
           maxLength: 150
+        name:
+          type: string
+          readOnly: true
         description:
           type: string
         module:
           type: string
           description: Owning module (e.g. catalog, devices, pricing)
           maxLength: 50
+        audience:
+          type: string
+          readOnly: true
+        group:
+          type: string
+          readOnly: true
         is_active:
           type: boolean
       required:
+      - audience
       - code
+      - group
       - id
       - module
+      - name
     CapabilityRequest:
       type: object
+      description: With the capability catalog's readable name, plain description,
+        audience and group (BR-TEN-006).
       properties:
         code:
           type: string
@@ -21434,6 +21658,9 @@ components:
         company_name:
           type: string
           readOnly: true
+        company_type:
+          type: string
+          readOnly: true
         entity:
           type: string
           format: uuid
@@ -21467,6 +21694,7 @@ components:
       - assigned_capabilities
       - company
       - company_name
+      - company_type
       - created_at
       - delegated_capabilities
       - id

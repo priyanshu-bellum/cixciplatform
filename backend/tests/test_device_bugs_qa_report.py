@@ -31,8 +31,10 @@ class TestDeviceModuleBugFixes:
         self.buyer_company = Company.objects.create(
             name="Buyer MVNO Co", slug="buyer-mvno-co", company_type="buyer", status="active"
         )
+        # An active entity: access needs one (check_access step 4) now that buyer base access is
+        # company default capabilities rather than a code fallback that skipped the check (BR-TEN-006).
         self.buyer_entity = CompanyEntity.objects.create(
-            company=self.buyer_company, name="Buyer MVNO Entity"
+            company=self.buyer_company, name="Buyer MVNO Entity", status="active"
         )
         self.buyer_user = User.objects.create_user(
             email="billy@mvno.com",

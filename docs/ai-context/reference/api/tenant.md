@@ -519,3 +519,22 @@ service calls and conditional response redaction must be read in source.
 
 Frontend consumers (resource-path text matches; confirm action callers): [frontend/src/pages/ConfirmEmailPage.tsx](../../../../frontend/src/pages/ConfirmEmailPage.tsx), [frontend/src/pages/DashboardPage.tsx](../../../../frontend/src/pages/DashboardPage.tsx), [frontend/src/pages/LoginPage.tsx](../../../../frontend/src/pages/LoginPage.tsx), [frontend/src/pages/ResetPasswordPage.tsx](../../../../frontend/src/pages/ResetPasswordPage.tsx), [frontend/src/pages/StubPages.tsx](../../../../frontend/src/pages/StubPages.tsx), [frontend/src/stores/authStore.ts](../../../../frontend/src/stores/authStore.ts).
 
+
+## Access & Permissions (TASK-098, BR-TEN-006)
+
+| Method | Endpoint | Notes |
+|---|---|---|
+| GET | `/api/v1/tenant/capabilities/catalog/` | `{groups, capabilities:[{code, name, description, audience, group, module, default_for}]}` |
+| GET | `/api/v1/tenant/companies/{id}/access/` | CIXCI admin: `{company, granted, defaults, allowed, users:[{membership_id, user_id, email, name, status, is_active, is_company_admin, assigned}]}` |
+| POST | `/api/v1/tenant/companies/{id}/reset_capabilities/` | CIXCI admin: company capabilities = defaults of its type; audited `tenant.company.capabilities_reset` |
+| POST | `/api/v1/tenant/companies/{id}/assign_capability/` | 400 when the capability is not meant for the company type; company-level only |
+| POST | `/api/v1/tenant/memberships/{id}/assign-capability/` and `remove-capability/` | CIXCI admin or `company_user_management.manage_user_access`; audience-checked; audited `tenant.user.capability_assigned/removed` |
+
+`/api/v1/tenant/users/me/` `capabilities` lists effective capabilities (direct, company, membership). Capability rows
+in every list carry `name`, `audience` and `group`.
+| POST | `/api/v1/tenant/companies/{id}/set_capabilities/` | CIXCI admin: `{codes}` is the whole new set; adds needed view permissions; audited `tenant.company.capabilities_set`; returns `{granted, added, removed}` |
+| GET | `/api/v1/tenant/companies/access_summary/` | CIXCI admin: `[{id, added, removed}]` against the defaults, for every buyer/vendor company |
+| GET | `/api/v1/tenant/companies/{id}/access_history/` | CIXCI admin: latest 100 permission changes `[{at, by, kind, user, added, removed}]` (names) |
+| POST | `/api/v1/tenant/memberships/{id}/set-capabilities/` | `{codes}` is the user's whole individual set; same rules; audited `tenant.user.capabilities_set` |
+
+Catalog rows also carry `kind` (`view` / `change`) and `requires` (view permissions of the same resource).

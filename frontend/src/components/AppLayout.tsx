@@ -33,6 +33,7 @@ const TITLES: Record<string, string> = {
   '/regions': 'Regional Visibility',
   '/users': 'Company Users',
   '/settings': 'Settings',
+  '/access': 'Access & Permissions',
   '/product-images': 'Product Images',
 }
 

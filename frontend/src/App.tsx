@@ -36,6 +36,7 @@ const BuyerProductImagesPage = lazy(() => import('./pages/BuyerProductImagesPage
 const ConfirmEmailPage = lazy(() => import('./pages/ConfirmEmailPage'))
 const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage'))
 const VendorCatalogPage = lazy(() => import('./pages/VendorCatalogPage'))
+const AccessPage = lazy(() => import('./pages/AccessPage'))
 
 const pageFallback = <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh' }}><CircularProgress /></Box>
 
@@ -128,6 +129,7 @@ function AppWithQuery() {
             <Route path="regions" element={<RegionalPage />} />
             <Route path="users" element={<CompanyUsersPage />} />
             <Route path="settings" element={<SettingsPage />} />
+            <Route path="access" element={<RequireRole allow={user => user.is_cixci_admin}><AccessPage /></RequireRole>} />
             <Route path="settings/vendor-integrations" element={<RequireRole allow={user => user.is_cixci_admin}><VendorCatalogPage /></RequireRole>} />
             <Route path="settings/vendor-integrations/:vendorId" element={<RequireRole allow={user => user.is_cixci_admin}><VendorCatalogPage /></RequireRole>} />
           </Route>

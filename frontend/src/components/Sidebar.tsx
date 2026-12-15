@@ -12,6 +12,7 @@ import Tooltip from '@mui/material/Tooltip'
 import SettingsIcon from '@mui/icons-material/SettingsOutlined'
 import LogoutIcon from '@mui/icons-material/LogoutOutlined'
 import PeopleIcon from '@mui/icons-material/PeopleOutlined'
+import KeyIcon from '@mui/icons-material/VpnKeyOutlined'
 import ApiIcon from '@mui/icons-material/ApiOutlined'
 import { useAuthStore } from '../stores/authStore'
 import { visibleNav } from './navigation/navItems'
@@ -158,6 +159,12 @@ export default function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
               <ListItemIcon sx={{ minWidth: 30, color: 'text.secondary' }}><PeopleIcon fontSize="small" /></ListItemIcon>
               <ListItemText primary="Users" slotProps={{ primary: { sx: { fontSize: '0.8125rem', fontWeight: 500 } } }} />
             </ListItemButton>
+            {isCixciAdmin && (
+              <ListItemButton component={NavLink} to="/access" sx={navItemSx}>
+                <ListItemIcon sx={{ minWidth: 30, color: 'text.secondary' }}><KeyIcon fontSize="small" /></ListItemIcon>
+                <ListItemText primary="Access & Permissions" slotProps={{ primary: { sx: { fontSize: '0.8125rem', fontWeight: 500 } } }} />
+              </ListItemButton>
+            )}
             <ListItemButton component={NavLink} to="/settings" sx={navItemSx}>
               <ListItemIcon sx={{ minWidth: 30, color: 'text.secondary' }}><SettingsIcon fontSize="small" /></ListItemIcon>
               <ListItemText primary="Settings" slotProps={{ primary: { sx: { fontSize: '0.8125rem', fontWeight: 500 } } }} />

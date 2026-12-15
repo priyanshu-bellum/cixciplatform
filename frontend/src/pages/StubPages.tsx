@@ -51,7 +51,8 @@ import CloudUploadIcon from '@mui/icons-material/CloudUpload'
 import AccessTimeIcon from '@mui/icons-material/AccessTime'
 import DeleteIcon from '@mui/icons-material/Delete'
 import { useSnackbar } from '../components/feedback/SnackbarProvider'
-import { useLocation } from 'react-router-dom'
+import { useLocation, Link as RouterLink } from 'react-router-dom'
+import Link from '@mui/material/Link'
 import PageHeader from '../components/layout/PageHeader'
 import StatusChip from '../components/data-display/StatusChip'
 import { US_STATES } from '../lib/constants'
@@ -70,197 +71,7 @@ const TYPE_COLOR: Record<string, 'secondary' | 'info' | 'warning' | 'default'> =
   cixci_internal: 'secondary', buyer: 'info', vendor: 'warning', manufacturer: 'default',
 }
 
-const CAPABILITY_INFO: Record<string, { name: string; desc: string }> = {
-  // Devices
-  'devices.device.list': { name: 'View Device List', desc: 'Allows listing and searching all cell phone and device models.' },
-  'devices.device.read': { name: 'View Device Details', desc: 'Allows viewing specifications, pricing tiers, and details of individual devices.' },
-  'devices.device.import': { name: 'Import Devices', desc: 'Allows bulk-importing new devices or specifications from sheets/feeds.' },
-  'devices.device.manage': { name: 'Manage Devices', desc: 'Allows adding, editing, updating specifications, and deleting devices.' },
-  'devices.type.list': { name: 'View Device Types', desc: 'Allows viewing categories or types of devices (e.g. smartphone, tablet).' },
-  'devices.type.read': { name: 'View Device Type Details', desc: 'Allows viewing details of specific device categories.' },
-  'devices.type.manage': { name: 'Manage Device Types', desc: 'Allows creating, editing, and deleting device categories.' },
-  'devices.manufacturer.list': { name: 'View Manufacturers', desc: 'Allows viewing list of hardware manufacturers (e.g. Apple, Samsung).' },
-  'devices.manufacturer.read': { name: 'View Manufacturer Details', desc: 'Allows viewing details about individual manufacturers.' },
-  'devices.manufacturer.manage': { name: 'Manage Manufacturers', desc: 'Allows adding, updating, and removing manufacturers.' },
-  'devices.feature.list': { name: 'View Device Features', desc: 'Allows viewing list of phone features (e.g. 5G, OLED screen).' },
-  'devices.feature.read': { name: 'View Feature Details', desc: 'Allows viewing individual feature properties.' },
-  'devices.feature.manage': { name: 'Manage Device Features', desc: 'Allows creating, editing, and deleting specs/features.' },
-  'devices.dqe.list': { name: 'View Device Quality Evaluation (DQE) Tasks', desc: 'Allows listing and monitoring device validation queues.' },
-  'devices.dqe.read': { name: 'View DQE Task Details', desc: 'Allows viewing verification tests and logs for a device.' },
-  'devices.dqe.create': { name: 'Submit DQE Task', desc: 'Allows requesting a quality check for new hardware devices.' },
-  'devices.dqe.resolve': { name: 'Resolve DQE Task', desc: 'Allows approving, rejecting, or resolving device quality issues.' },
-  'devices.portfolio.self_modify': { name: 'Update Self Portfolio', desc: 'Allows the user to adjust their own device portfolio access settings.' },
-
-  // Catalog
-  'catalog.product.list': { name: 'View Product List', desc: 'Allows listing accessories and general products in the catalog.' },
-  'catalog.product.read': { name: 'View Product Details', desc: 'Allows viewing retail price, vendor details, and SKU details.' },
-  'catalog.product.create': { name: 'Create Product', desc: 'Allows listing new accessories or products.' },
-  'catalog.product.update': { name: 'Update Product', desc: 'Allows modifying existing product descriptions, prices, and specs.' },
-  'catalog.product.delete': { name: 'Delete Product', desc: 'Allows removing products from the active catalog.' },
-  'catalog.product.manage_selling': { name: 'Manage Selling Status', desc: 'Allows toggling products online/offline or editing channels.' },
-
-  // Tenant / Company
-  'tenant.company.list': { name: 'List Companies', desc: 'Allows listing all system companies, buyers, and vendors.' },
-  'tenant.company.read': { name: 'View Company Details', desc: 'Allows viewing company registration, status, and contacts.' },
-  'tenant.company.create': { name: 'Onboard Companies', desc: 'Allows registering/onboarding new business profiles.' },
-  'tenant.company.update': { name: 'Edit Company Profiles', desc: 'Allows modifying business settings, logo, addresses, and status.' },
-  'tenant.entity.list': { name: 'List Billing Entities', desc: 'Allows viewing legal entities or billing units.' },
-  'tenant.entity.read': { name: 'View Billing Entity Details', desc: 'Allows viewing legal entity parameters.' },
-  'tenant.entity.create': { name: 'Create Billing Entity', desc: 'Allows creating new legal entity definitions.' },
-  'tenant.entity.update': { name: 'Update Billing Entity', desc: 'Allows editing legal entity parameters.' },
-  'tenant.entity.delete': { name: 'Delete Billing Entity', desc: 'Allows deleting legal entity definitions.' },
-  'tenant.user.list': { name: 'List Users', desc: 'Allows listing company users and staff.' },
-  'tenant.user.read': { name: 'View User Details', desc: 'Allows viewing user emails, roles, and status.' },
-  'tenant.user.create': { name: 'Invite Users', desc: 'Allows inviting/onboarding new staff users.' },
-  'tenant.user.update': { name: 'Edit User Roles', desc: 'Allows editing user accounts and capabilities.' },
-  'tenant.user.delete': { name: 'Delete Users', desc: 'Allows removing users from the company.' },
-  'tenant.relationship.list': { name: 'List Vendor-Buyer Relations', desc: 'Allows viewing relationships and contracts between companies.' },
-  'tenant.relationship.read': { name: 'View Relation Details', desc: 'Allows viewing relationship contract parameters.' },
-  'tenant.relationship.create': { name: 'Request Relationship', desc: 'Allows proposing a new buyer-vendor link.' },
-  'tenant.relationship.update': { name: 'Update Relationship', desc: 'Allows editing relationship agreements or terms.' },
-  'tenant.relationship.approve': { name: 'Approve Relationship Request', desc: 'Allows administrative approval of vendor links.' },
-
-  // Media
-  'media.asset.list': { name: 'List Media Files', desc: 'Allows listing uploaded files and images.' },
-  'media.asset.read': { name: 'View Media File', desc: 'Allows viewing/downloading media files and logos.' },
-  'media.asset.upload': { name: 'Upload Media Files', desc: 'Allows uploading new brand logos or product photos.' },
-  'media.asset.manage': { name: 'Delete/Edit Media Files', desc: 'Allows renaming or deleting media assets.' },
-
-  // Analytics
-  'analytics.metrics.list': { name: 'List Performance Metrics', desc: 'Allows listing metric categories.' },
-  'analytics.metrics.read': { name: 'View Analytics Metrics', desc: 'Allows reading performance, sales, and order data.' },
-  'analytics.summary.read': { name: 'View Summary Reports', desc: 'Allows viewing executive dashboards and summary charts.' },
-
-  // Integration
-  'integration.connection.list': { name: 'List ERP Connections', desc: 'Allows listing API links to ERP/wholesaler channels.' },
-  'integration.connection.read': { name: 'View Connection Details', desc: 'Allows viewing status of integrations.' },
-  'integration.connection.manage': { name: 'Configure Integrations', desc: 'Allows setting up webhook URLs and sync paths.' },
-  'integration.action.list': { name: 'List Integration Actions', desc: 'Allows listing action logs of synchronization tasks.' },
-  'integration.action.read': { name: 'View Integration Logs', desc: 'Allows reading synchronization payloads.' },
-
-  // Procurement (PO)
-  'procurement.po.list': { name: 'List Purchase Orders', desc: 'Allows viewing buy-flows and bulk purchase order records.' },
-  'procurement.po.read': { name: 'View Purchase Order Details', desc: 'Allows reading order lists, status, and shipping logs.' },
-  'procurement.po.create': { name: 'Create Purchase Order', desc: 'Allows creating new bulk POs.' },
-  'procurement.po.update': { name: 'Modify Purchase Order', desc: 'Allows editing PO quantities or items before dispatch.' },
-  'procurement.po.approve': { name: 'Approve Purchase Order', desc: 'Allows approving bulk purchase requests.' },
-  'procurement.po.manage': { name: 'Procurement Settings Manager', desc: 'Full configuration of wholesale catalog buy-flows.' },
-
-  // Launch Events
-  'launch.event.list': { name: 'List Event Runs', desc: 'Allows listing batch execution logs or event launches.' },
-  'launch.event.read': { name: 'View Event Details', desc: 'Allows reading execution results.' },
-  'launch.event.create': { name: 'Trigger Event Run', desc: 'Allows triggering sync runs or automation flows manually.' },
-  'launch.event.update': { name: 'Modify Event Options', desc: 'Allows editing scheduled event configs.' },
-  'launch.event.manage': { name: 'Launch Settings Manager', desc: 'Allows scheduling launch cycles or managing automated actions.' },
-
-  // Fulfillment & Returns
-  'fulfillment.handoff.list': { name: 'List Fulfillment Handoffs', desc: 'Allows viewing the list of vendor fulfillment handoff records.' },
-  'fulfillment.handoff.read': { name: 'View Fulfillment Handoff Details', desc: 'Allows reading individual fulfillment handoff status and shipping info.' },
-  'fulfillment.handoff.create': { name: 'Create Fulfillment Handoff', desc: 'Allows creating new fulfillment handoff records.' },
-  'fulfillment.handoff.update': { name: 'Update Fulfillment Handoff', desc: 'Allows updating shipping status, tracking numbers, and carrier info.' },
-  'fulfillment.handoff.manage': { name: 'Manage Fulfillment Handoffs', desc: 'Allows full administration of fulfillment handoff records.' },
-  'fulfillment.return.list': { name: 'List Return Requests', desc: 'Allows viewing all return requests across orders.' },
-  'fulfillment.return.read': { name: 'View Return Request Details', desc: 'Allows reading individual return request records and status.' },
-  'fulfillment.return.create': { name: 'Create Return Request', desc: 'Allows submitting new return requests for fulfilled orders.' },
-  'fulfillment.return.update': { name: 'Update Return Request', desc: 'Allows updating return outcomes, received dates, and refund amounts.' },
-  'fulfillment.return.manage': { name: 'Manage Return Requests', desc: 'Allows full administration of return requests including deletion.' },
-  'fulfillment.sla.read': { name: 'View SLA Evaluations', desc: 'Allows reading vendor SLA evaluation records and outcomes.' },
-}
-
-const getCapabilityInfo = (code: string) => {
-  if (CAPABILITY_INFO[code]) return CAPABILITY_INFO[code]
-  const parts = code.split('.')
-  const moduleName = parts[0] ? parts[0].toUpperCase() : ''
-  const entityName = parts[1] ? parts[1].replace(/_/g, ' ') : ''
-  const actionName = parts[2] ? parts[2].replace(/_/g, ' ') : ''
-  const prettyName = [actionName, entityName].filter(Boolean).map(s => s.charAt(0).toUpperCase() + s.slice(1)).join(' ') || code
-  return {
-    name: `${prettyName} (${moduleName})`,
-    desc: `Access to ${actionName || 'manage'} ${entityName || 'system records'} inside the ${moduleName} module.`,
-  }
-}
-
-const isCapabilityAllowedForCompany = (code: string, companyType: string, buyerType?: string): boolean => {
-  const normType = (companyType || '').toLowerCase();
-  if (normType === 'cixci_internal') return true;
-
-  if (normType === 'vendor') {
-    const allowedPrefixes = [
-      'catalog.product.',
-      'media.asset.',
-      'analytics.metrics.',
-      'analytics.summary.',
-      'tenant.relationship.read',
-      'tenant.relationship.list',
-      'devices.device.list',
-      'devices.device.read',
-      'devices.type.list',
-      'devices.type.read',
-      'devices.manufacturer.list',
-      'devices.manufacturer.read',
-      'fulfillment.return.',
-      'fulfillment.handoff.',
-      'routing.order.',
-      'routing.export.',
-    ];
-    return allowedPrefixes.some(pref => code.startsWith(pref));
-  }
-
-  if (normType === 'buyer') {
-    const buyerSafeCaps = new Set([
-      'devices.portfolio.self_modify',
-      'devices.device.list',
-      'devices.device.read',
-      'devices.type.list',
-      'devices.type.read',
-      'devices.manufacturer.list',
-      'devices.manufacturer.read',
-      'devices.feature.list',
-      'devices.feature.read',
-      'catalog.product.list',
-      'catalog.product.read',
-      'tenant.company.read',
-      'tenant.entity.list',
-      'tenant.entity.read',
-      'tenant.user.list',
-      'tenant.user.read',
-      'tenant.relationship.list',
-      'tenant.relationship.read',
-      'tenant.relationship.create',
-      'integration.connection.list',
-      'integration.connection.read',
-      'integration.connection.manage',
-      'procurement.po.create',
-      'procurement.po.list',
-      'procurement.po.read',
-      'procurement.po.update',
-      'fulfillment.return.list',
-      'fulfillment.return.read',
-      'fulfillment.return.create',
-      'fulfillment.handoff.list',
-      'fulfillment.handoff.read',
-      'company_user_management.read_users',
-      'company_user_management.manage_invitations',
-      'company_user_management.manage_user_access',
-      'company_user_management.manage_user_lifecycle',
-      'company_user_management.grant_company_admin',
-    ]);
-    if (buyerSafeCaps.has(code)) return true;
-
-    if (buyerType === 'mvno' || buyerType === 'wireless_carrier') {
-      const dqeCaps = new Set([
-        'devices.dqe.create',
-        'devices.dqe.read',
-        'devices.dqe.list',
-      ]);
-      if (dqeCaps.has(code)) return true;
-    }
-
-    return false;
-  }
-
-  return true;
-};
+// Capability names, descriptions and whom each is for come from the server catalog (BR-TEN-006).
 
 
 // AM/PM Time Picker — converts between 24hr storage and 12hr display
@@ -566,6 +377,20 @@ export function SettingsPage() {
   const entitiesList = Array.isArray(entitiesData) ? entitiesData : (entitiesData?.results ?? [])
   const usersList = Array.isArray(usersData) ? usersData : (usersData?.results ?? [])
   const allCapabilitiesList = Array.isArray(allCapabilitiesData) ? allCapabilitiesData : (allCapabilitiesData?.results ?? [])
+  type CatalogCap = { code: string; name?: string; description?: string; audience?: string }
+  const capByCode = new Map<string, CatalogCap>((allCapabilitiesList as CatalogCap[]).map(cap => [cap.code, cap]))
+  const getCapabilityInfo = (code: string) => {
+    const cap = capByCode.get(code)
+    return { name: cap?.name || code, desc: cap?.description || '' }
+  }
+  // Only capabilities meant for the company's type; device requests only for MVNOs and carriers.
+  const isCapabilityAllowedForCompany = (code: string, companyType: string, buyerType?: string) => {
+    const cap = capByCode.get(code)
+    const kind = (companyType || '').toLowerCase()
+    if (kind === 'cixci_internal') return true
+    if (!cap || cap.audience === 'admin' || (cap.audience !== 'both' && cap.audience !== kind)) return false
+    return !code.startsWith('devices.dqe.') || ['mvno', 'wireless_carrier'].includes(buyerType || '')
+  }
   const onboardingRequestsList = Array.isArray(onboardingRequestsData) ? onboardingRequestsData : (onboardingRequestsData?.results ?? [])
 
 
@@ -2863,7 +2688,10 @@ export function SettingsPage() {
 
                 {/* Governance & Capabilities */}
                 <Box sx={{ borderLeft: '1px solid var(--border-light)', pl: 3 }}>
-                  <Typography variant="subtitle2" sx={{ mb: 1.5, color: 'var(--accent)' }}>Assigned Capabilities</Typography>
+                  <Typography variant="subtitle2" sx={{ mb: 0.5, color: 'var(--accent)' }}>Assigned Capabilities</Typography>
+                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1.5 }}>
+                    Manage every permission, with defaults and per-user access, on the <Link component={RouterLink} to="/access">Access &amp; Permissions</Link> page.
+                  </Typography>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: '240px', overflowY: 'auto', marginBottom: 16, background: 'rgba(0,0,0,0.2)', padding: 10, borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-light)' }}>
                     {(!selectedCompany.capabilities || selectedCompany.capabilities.length === 0) ? (
                       <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'center', py: 2.5 }}>No capabilities assigned</Typography>

@@ -13,6 +13,8 @@ import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlined'
 import api from '../../lib/apiClient'
 import { errorText } from '../../lib/apiErrors'
 import { addPasskey, passkeyError, passkeysSupported } from './passkeys'
+import ConfirmDialog from '../feedback/ConfirmDialog'
+import { useConfirmDialog } from '../../hooks/useConfirmDialog'
 
 interface PasskeyRow { id: string; name: string; created_at: string; last_used_at: string | null }
 
@@ -28,6 +30,7 @@ export default function PasskeysCard({ userId, title = 'Passkeys' }: { userId?: 
   const [name, setName] = useState('')
   const [message, setMessage] = useState<{ tone: 'success' | 'error'; text: string } | null>(null)
   const [supported] = useState(passkeysSupported)
+  const { dialogProps, confirm } = useConfirmDialog()
   const list = useQuery<PasskeyRow[]>({
     queryKey: ['passkeys', userId || 'me'],
     queryFn: () => api.get('/auth/passkeys/', { params: { user: userId } }).then(r => r.data),
@@ -75,7 +78,10 @@ export default function PasskeysCard({ userId, title = 'Passkeys' }: { userId?: 
               <Tooltip title="Remove passkey">
                 <span>
                   <IconButton size="small" aria-label={`Remove ${row.name}`} disabled={remove.isPending}
-                    onClick={() => { if (window.confirm(`Remove the passkey "${row.name}"? It can no longer be used to sign in.`)) remove.mutate(row.id) }}>
+                    onClick={async () => {
+                      if (await confirm({ title: 'Remove passkey?', message: `"${row.name}" can no longer be used to sign in.`,
+                        confirmLabel: 'Remove', confirmColor: 'error' })) remove.mutate(row.id)
+                    }}>
                     <DeleteOutlineIcon fontSize="small" />
                   </IconButton>
                 </span>
@@ -96,6 +102,7 @@ export default function PasskeysCard({ userId, title = 'Passkeys' }: { userId?: 
       ) : (
         <Alert severity="info">This browser does not support passkeys.</Alert>
       ))}
+      <ConfirmDialog {...dialogProps} />
     </div>
   )
 }

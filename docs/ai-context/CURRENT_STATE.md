@@ -2,6 +2,9 @@
 
 Active task: TASK-019 — in_progress.
 
+TASK-098 (2026-12-15, in progress, uncommitted): Access & Permissions page, capability catalog and company defaults
+(BR-TEN-006); check_access no longer has a code fallback. Migration tenant 0017 (data).
+
 TASK-097 (2026-12-15, in progress, uncommitted): sign-in by email code or passkey (BR-TEN-005); new packages; migration
 tenant 0016. Browser check with a real device pending.
 

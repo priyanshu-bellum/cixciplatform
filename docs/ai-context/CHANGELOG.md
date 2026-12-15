@@ -4,6 +4,13 @@ Historical implementation changes belong in Git history and existing release gui
 they are not reconstructed as newly verified facts here. Add meaningful entries
 chronologically with task, reason, files/features/contracts, verification and risk.
 
+## 2026-12-15 — TASK-098 — Access & Permissions
+
+- Capability catalog with readable names and audiences; buyer/vendor base access moved from code into company
+  defaults (BR-TEN-006); Access & Permissions page; Company Admin limited to capabilities of the company type.
+  Migration tenant 0017 (data only, adds defaults, removes nothing).
+- Verification: 12 new tests, updated tenant service tests, full suite, frontend checks, clone access comparison.
+
 ## 2026-12-15 — TASK-097 — Email code and passkey sign-in
 
 - New sign-in ways for every user (BR-TEN-005); packages webauthn 3.0.1 and @simplewebauthn/browser 14.0.0 (approved);

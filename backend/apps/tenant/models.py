@@ -164,6 +164,9 @@ class Company(models.Model):
     def save(self, *args, **kwargs):
         self.full_clean()
         is_new = self._state.adding
+        from apps.tenant.capability_catalog import CARRIER_BUYER_TYPES, CARRIER_DEFAULTS, buyer_type_of
+        was_carrier = (not is_new and buyer_type_of(type(self).objects.filter(pk=self.pk).only("external_id").first()
+                                                    or self) in CARRIER_BUYER_TYPES)
         super().save(*args, **kwargs)
         if is_new:
             CompanyEntity.objects.create(
@@ -173,8 +176,13 @@ class Company(models.Model):
                 country_code=self.country_code or '',
                 region_code=self.region_code or '',
             )
+        # Defaults are given once (BR-TEN-006); a CIXCI admin may switch them off afterwards, and a
+        # later save must not switch them back on.
         from apps.tenant.services import assign_default_capabilities_for_company
-        assign_default_capabilities_for_company(self)
+        if is_new:
+            assign_default_capabilities_for_company(self)
+        elif not was_carrier and buyer_type_of(self) in CARRIER_BUYER_TYPES:
+            assign_default_capabilities_for_company(self, codes=CARRIER_DEFAULTS)
 
     def __str__(self):
         return f"{self.name} ({self.company_type})"

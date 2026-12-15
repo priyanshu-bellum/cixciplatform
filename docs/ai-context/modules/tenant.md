@@ -36,7 +36,7 @@ effective regional shipping fee. Ambiguous fees fail eligibility rather than gue
 
 ## Rules, security, tests and precautions
 
-Rules: BR-TEN-001/002, BR-TEN-005, BR-AUTH-001, BR-REG-001, BR-AUD-001. Preserve both company
+Rules: BR-TEN-001/002, BR-TEN-005, BR-TEN-006, BR-AUTH-001, BR-REG-001, BR-AUD-001. Preserve both company
 and entity scope. The middleware only adds a lazy scope; it does not replace DRF,
 queryset and service checks. Never authorize solely from a UI role label.
 
@@ -58,6 +58,18 @@ some hooks. Clarify fallback/membership semantics before changing authority.
   `DELETE /tenant/users/<id>/` -> `{result}`. Company lists exclude `archived` unless `status=` or
   `include_archived=true`; user lists exclude removed users.
 - CLI commands purge_vendor_company / purge_vendor_products stay for bulk operator runs.
+
+## Capabilities and Access & Permissions (TASK-098, BR-TEN-006)
+
+`capability_catalog.py` is the single source of capability names, descriptions, audience (buyer/vendor/both/admin),
+group and buyer/vendor/carrier defaults; `allowed_for(code, company)` decides what a company may be given.
+check_access grants a capability given to the user, to the company or through the active membership (Company Admin:
+only capabilities allowed for the company type), after company/entity status and scope checks; there is no code
+fallback. Defaults are added on company creation (and carrier defaults when a buyer becomes MVNO/carrier), never on
+later saves, so an admin's switch-off sticks. Page: frontend `pages/AccessPage.tsx` (`/access`) on
+`/tenant/companies/{id}/access/`, `assign_capability`, `remove_capability`, `reset_capabilities`,
+`/tenant/memberships/{id}/assign-capability|remove-capability/` and `/tenant/capabilities/catalog/`.
+Tests: [capability access](../../../backend/tests/test_capability_access.py).
 
 ## Sign-in by email code or passkey (TASK-097, BR-TEN-005)
 

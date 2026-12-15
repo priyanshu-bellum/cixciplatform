@@ -56,8 +56,11 @@ interface CapabilityItem {
   name?: string
   description?: string
   module?: string
+  audience?: 'buyer' | 'vendor' | 'both' | 'admin'
   is_active?: boolean
 }
+
+const capabilityName = (cap: CapabilityItem) => cap.name || cap.code
 
 interface Membership {
   id: string
@@ -66,6 +69,7 @@ interface Membership {
   user_first_name: string
   user_last_name: string
   company_name: string
+  company_type?: string
   role_bundle: string
   is_company_admin: boolean
   status: 'active' | 'suspended' | 'deactivated'
@@ -324,7 +328,12 @@ export default function CompanyUsersPage() {
   )
 
   const assignedCodes = new Set((selectedMember?.assigned_capabilities || []).map(c => c.code))
-  const availableCapabilities = allCapabilities.filter(c => !assignedCodes.has(c.code))
+  // Only permissions meant for this company's type (BR-TEN-006), listed by readable name.
+  const memberKind = (selectedMember?.company_type || authUser?.company_type || '').toLowerCase()
+  const availableCapabilities = allCapabilities
+    .filter(c => !assignedCodes.has(c.code))
+    .filter(c => c.audience !== 'admin' && (!memberKind || c.audience === 'both' || c.audience === memberKind))
+    .sort((a, b) => capabilityName(a).localeCompare(capabilityName(b)))
 
   return (
     <Box>
@@ -724,17 +733,9 @@ export default function CompanyUsersPage() {
                         key={cap.id || cap.code}
                         label={
                           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                            <Typography
-                              variant="caption"
-                              sx={{ fontWeight: 600, fontFamily: 'monospace', color: 'primary.light' }}
-                            >
-                              {cap.code}
+                            <Typography variant="caption" sx={{ fontWeight: 600 }} title={cap.description || cap.code}>
+                              {capabilityName(cap)}
                             </Typography>
-                            {cap.module && (
-                              <Typography variant="caption" color="text.disabled">
-                                ({cap.module})
-                              </Typography>
-                            )}
                           </Box>
                         }
                         onDelete={() => handleRemoveCapability(cap.code)}
@@ -771,8 +772,9 @@ export default function CompanyUsersPage() {
                         <em>-- Select a capability to grant --</em>
                       </MenuItem>
                       {availableCapabilities.map((c) => (
-                        <MenuItem key={c.id || c.code} value={c.code}>
-                          {c.code} {c.description ? `\u2014 ${c.description}` : ''}
+                        <MenuItem key={c.id || c.code} value={c.code} sx={{ display: 'block', whiteSpace: 'normal' }}>
+                          <Typography variant="body2" sx={{ fontWeight: 600 }}>{capabilityName(c)}</Typography>
+                          {c.description && <Typography variant="caption" color="text.secondary">{c.description}</Typography>}
                         </MenuItem>
                       ))}
                     </Select>

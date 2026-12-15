@@ -38,6 +38,11 @@ class CompanyViewSet(CheckAccessMixin, viewsets.ModelViewSet):
         "removal_preview": "tenant.company.delete",
         "assign_capability": "tenant.company.update",
         "remove_capability": "tenant.company.update",
+        "access": "tenant.company.read",
+        "reset_capabilities": "tenant.company.update",
+        "set_capabilities": "tenant.company.update",
+        "access_history": "tenant.company.read",
+        "access_summary": "tenant.company.list",
     }
     filter_backends = [DjangoFilterBackend, SearchFilter]
     filterset_fields = ["company_type", "status", "parent_company", "is_parent", "region_code"]
@@ -169,25 +174,16 @@ class CompanyViewSet(CheckAccessMixin, viewsets.ModelViewSet):
         except Capability.DoesNotExist:
             return Response({"error": "Capability not found"}, status=status.HTTP_404_NOT_FOUND)
 
-        import json
-        buyer_type = None
-        if company.external_id:
-            try:
-                meta = json.loads(company.external_id)
-                buyer_type = meta.get("buyer_type")
-            except Exception:
-                pass
-
-        from apps.tenant.services import is_capability_allowed_for_company
-        if not is_capability_allowed_for_company(capability_code, company.company_type, buyer_type):
+        # Only capabilities meant for this company's type (BR-TEN-006). A company-level grant
+        # reaches every user of the company through check_access; it is not copied to users.
+        from apps.tenant.capability_catalog import allowed_for, entry
+        if not allowed_for(capability_code, company):
             return Response(
-                {"error": f"Capability {capability_code} is not allowed for this company type or buyer type."},
+                {"error": f"\"{entry(capability_code)[0]}\" is not available for this company type."},
                 status=status.HTTP_400_BAD_REQUEST
             )
 
         company.capabilities.add(capability)
-        for u in User.objects.filter(entity__company=company):
-            u.capabilities.add(capability)
 
         from apps.tenant.services import log_tenant_audit
         log_tenant_audit(
@@ -212,7 +208,10 @@ class CompanyViewSet(CheckAccessMixin, viewsets.ModelViewSet):
             return Response({"error": "Capability not found"}, status=status.HTTP_404_NOT_FOUND)
 
         company.capabilities.remove(capability)
-        for u in User.objects.filter(entity__company=company):
+        # Earlier company grants were also copied to each user; drop those copies, but keep the
+        # capability for users it was given to individually.
+        individually = CompanyUserMembership.objects.filter(company=company, assigned_capabilities=capability).values_list("user_id", flat=True)
+        for u in User.objects.filter(entity__company=company, capabilities=capability).exclude(pk__in=individually):
             u.capabilities.remove(capability)
 
         from apps.tenant.services import log_tenant_audit
@@ -225,6 +224,121 @@ class CompanyViewSet(CheckAccessMixin, viewsets.ModelViewSet):
             source_record_id=company.id
         )
         return Response({"success": f"Capability {capability_code} removed successfully."})
+
+    @action(detail=True, methods=["get"])
+    def access(self, request, pk=None):
+        """Everything the Access & Permissions page needs for one company (BR-TEN-006): its granted
+        and default capabilities, those it may be given, and each user's individual grants."""
+        from apps.tenant.capability_catalog import allowed_for, buyer_type_of, defaults_for, ensure_catalog_capabilities
+        company = self.get_object()
+        ensure_catalog_capabilities()
+        members = CompanyUserMembership.objects.filter(company=company).select_related("user").prefetch_related("assigned_capabilities")
+        known = {member.user_id for member in members}
+        users = [{"membership_id": str(member.id), "user_id": str(member.user_id), "email": member.user.email,
+                  "name": f"{member.user.first_name} {member.user.last_name}".strip() or member.user.email,
+                  "status": member.status, "is_active": member.user.is_active, "is_company_admin": member.is_company_admin,
+                  "assigned": sorted(cap.code for cap in member.assigned_capabilities.all())} for member in members]
+        # Users without a membership row still belong to the company through their entity.
+        for user in User.objects.filter(entity__company=company).exclude(pk__in=known):
+            users.append({"membership_id": None, "user_id": str(user.pk), "email": user.email,
+                          "name": f"{user.first_name} {user.last_name}".strip() or user.email, "status": "active" if user.is_active else "inactive",
+                          "is_active": user.is_active, "is_company_admin": False, "assigned": []})
+        return Response({
+            "company": {"id": str(company.id), "name": company.name, "company_type": company.company_type,
+                        "buyer_type": buyer_type_of(company), "status": company.status},
+            "granted": sorted(company.capabilities.values_list("code", flat=True)),
+            "defaults": defaults_for(company),
+            "allowed": sorted(code for code in Capability.objects.filter(is_active=True).values_list("code", flat=True) if allowed_for(code, company)),
+            "users": sorted(users, key=lambda row: row["name"].lower()),
+        })
+
+    @action(detail=True, methods=["post"])
+    def set_capabilities(self, request, pk=None):
+        """Save a company's whole permission set at once (BR-TEN-006): ``codes`` is the new set.
+        Only permissions meant for the company type; each change permission brings the view
+        permissions it needs. One audit record lists what was switched on and off."""
+        import json
+        from apps.tenant.capability_catalog import allowed_for, ensure_catalog_capabilities, entry, with_requirements
+        from apps.tenant.services import log_tenant_audit
+        company = self.get_object()
+        codes = request.data.get("codes")
+        if not isinstance(codes, list) or not all(isinstance(code, str) for code in codes):
+            return Response({"error": "codes must be a list of capability codes."}, status=status.HTTP_400_BAD_REQUEST)
+        ensure_catalog_capabilities()
+        allowed = {code for code in Capability.objects.filter(is_active=True).values_list("code", flat=True) if allowed_for(code, company)}
+        refused = sorted({entry(code)[0] for code in codes if code not in allowed})
+        if refused:
+            return Response({"error": "Not available for this company type: " + ", ".join(refused)}, status=status.HTTP_400_BAD_REQUEST)
+        wanted = with_requirements(codes, allowed)
+        before = set(company.capabilities.values_list("code", flat=True))
+        company.capabilities.set(Capability.objects.filter(code__in=wanted))
+        # Copies an earlier company grant left on users go with it, unless given to the user individually.
+        dropped = Capability.objects.filter(code__in=before - wanted)
+        individually = set(CompanyUserMembership.objects.filter(company=company).values_list("user_id", "assigned_capabilities__code"))
+        for user in User.objects.filter(entity__company=company, capabilities__in=dropped).distinct():
+            user.capabilities.remove(*[cap for cap in dropped if (user.pk, cap.code) not in individually])
+        added, removed = sorted(wanted - before), sorted(before - wanted)
+        if added or removed:
+            log_tenant_audit(event_code="tenant.company.capabilities_set", description=json.dumps({"added": added, "removed": removed}),
+                             company_id=company.id, actor_id=request.user.id, source_record_type="Company", source_record_id=company.id)
+        return Response({"granted": sorted(wanted), "added": added, "removed": removed})
+
+    @action(detail=True, methods=["get"])
+    def access_history(self, request, pk=None):
+        """Who changed this company's or its users' permissions, when, and what (latest 100)."""
+        import json
+        from apps.audit.models import AuditRecord
+        from apps.tenant.capability_catalog import entry
+        company = self.get_object()
+        records = AuditRecord.objects.filter(company_scope_reference=company.id, event_code__in=[
+            "tenant.company.capability_assigned", "tenant.company.capability_removed", "tenant.company.capabilities_reset",
+            "tenant.company.capabilities_set", "tenant.user.capability_assigned", "tenant.user.capability_removed",
+            "tenant.user.capabilities_set"]).order_by("-created_at")[:100]
+        people = {str(row.pk): row.email for row in User.objects.filter(pk__in={r.actor_reference for r in records} | {r.source_record_id for r in records})}
+        rows = []
+        for record in records:
+            try:
+                detail = json.loads(record.event_description)
+            except (TypeError, ValueError):
+                detail = {}
+            code = detail.get("capability") if isinstance(detail, dict) else None
+            if not code and record.event_code.startswith("tenant.company.capability_"):
+                code = record.event_description.split(" ")[1] if record.event_description.startswith("Capability ") else None
+            added = detail.get("added", []) if isinstance(detail, dict) else []
+            removed = detail.get("removed", []) if isinstance(detail, dict) else []
+            if code:
+                (added if record.event_code.endswith("assigned") else removed).append(code)
+            rows.append({"at": record.created_at, "by": people.get(str(record.actor_reference), "CIXCI"),
+                         "kind": record.event_code.split(".")[-1], "user": people.get(str(record.source_record_id)) if record.source_record_type == "User" else None,
+                         "added": [entry(item)[0] for item in added], "removed": [entry(item)[0] for item in removed]})
+        return Response(rows)
+
+    @action(detail=False, methods=["get"])
+    def access_summary(self, request):
+        """For every buyer and vendor company: how many permissions differ from its defaults."""
+        from apps.tenant.capability_catalog import defaults_for
+        rows = []
+        for company in Company.objects.filter(company_type__in=["buyer", "vendor"]).exclude(status=CompanyStatus.ARCHIVED).prefetch_related("capabilities"):
+            granted = {cap.code for cap in company.capabilities.all()}
+            defaults = set(defaults_for(company))
+            rows.append({"id": str(company.id), "added": len(granted - defaults), "removed": len(defaults - granted)})
+        return Response(rows)
+
+    @action(detail=True, methods=["post"])
+    def reset_capabilities(self, request, pk=None):
+        """Put a company's capabilities back to the defaults of its type (BR-TEN-006)."""
+        import json
+        from apps.tenant.capability_catalog import defaults_for, ensure_catalog_capabilities
+        from apps.tenant.services import log_tenant_audit
+        company = self.get_object()
+        ensure_catalog_capabilities()
+        before = set(company.capabilities.values_list("code", flat=True))
+        defaults = set(defaults_for(company))
+        company.capabilities.set(Capability.objects.filter(code__in=defaults))
+        log_tenant_audit(event_code="tenant.company.capabilities_reset",
+                         description=json.dumps({"added": sorted(defaults - before), "removed": sorted(before - defaults)}),
+                         company_id=company.id, actor_id=request.user.id, source_record_type="Company", source_record_id=company.id)
+        return Response({"granted": sorted(defaults)})
 
     @action(detail=True, methods=["post"], url_path="update-regions")
     def update_regions(self, request, pk=None):
@@ -364,9 +478,12 @@ class UserViewSet(CheckAccessMixin, viewsets.ModelViewSet):
 
     @action(detail=False, methods=["get"], permission_classes=[IsAuthenticated])
     def me(self, request):
-        """Return the authenticated user's own profile."""
-        serializer = UserSerializer(request.user)
-        return Response(serializer.data)
+        """Return the authenticated user's own profile, with every capability the user has: given
+        individually, to the company, or through the company membership (BR-TEN-006)."""
+        from .services import effective_capabilities
+        data = dict(UserSerializer(request.user).data)
+        data["capabilities"] = CapabilitySerializer(effective_capabilities(request.user), many=True).data
+        return Response(data)
 
     @action(detail=False, methods=["get"], permission_classes=[AllowAny])
     def verify_token(self, request):
@@ -869,6 +986,15 @@ class CapabilityViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [IsAuthenticated]
     pagination_class = None
 
+    @action(detail=False, methods=["get"])
+    def catalog(self, request):
+        """Every capability with a readable name, description, whom it is for, its group and the
+        company types it is a default for, plus the group order (BR-TEN-006)."""
+        from .capability_catalog import GROUP_ORDER, describe, ensure_catalog_capabilities
+        ensure_catalog_capabilities()
+        return Response({"groups": GROUP_ORDER,
+                         "capabilities": [describe(cap) for cap in Capability.objects.filter(is_active=True).order_by("code")]})
+
 
 from rest_framework.permissions import AllowAny
 from .models import UserInvitation, CompanyUserMembership
@@ -1049,8 +1175,46 @@ class CompanyUserMembershipViewSet(viewsets.ModelViewSet):
         except Capability.DoesNotExist:
             return Response({"error": "Capability not found"}, status=status.HTTP_404_NOT_FOUND)
 
+        denied = _membership_access_denied(request, mem, capability_code)
+        if denied:
+            return denied
         mem.assigned_capabilities.add(capability)
         mem.user.capabilities.add(capability)
+        _audit_member_capability(request, mem, capability_code, "assigned")
+        return Response(CompanyUserMembershipSerializer(mem).data)
+
+    @action(detail=True, methods=["post"], url_path="set-capabilities")
+    def set_capabilities(self, request, pk=None):
+        """Save a user's individual permissions at once (BR-TEN-006): ``codes`` is the new set. Same
+        audience rule as company access; each change permission brings the view permissions it needs
+        unless the company already has them."""
+        import json
+        from .capability_catalog import allowed_for, entry, with_requirements
+        from .services import log_tenant_audit
+        mem = self.get_object()
+        codes = request.data.get("codes")
+        if not isinstance(codes, list) or not all(isinstance(code, str) for code in codes):
+            return Response({"error": "codes must be a list of capability codes."}, status=status.HTTP_400_BAD_REQUEST)
+        if not request.user.is_cixci_admin and not check_access(request.user, "company_user_management.manage_user_access",
+                                                                  company_id=mem.company_id).granted:
+            return Response({"error": "You cannot change team members' access."}, status=status.HTTP_403_FORBIDDEN)
+        refused = sorted({entry(code)[0] for code in codes if not allowed_for(code, mem.company)})
+        if refused:
+            return Response({"error": "Not available for this company type: " + ", ".join(refused)}, status=status.HTTP_400_BAD_REQUEST)
+        company_codes = set(mem.company.capabilities.values_list("code", flat=True))
+        allowed = {code for code in Capability.objects.filter(is_active=True).values_list("code", flat=True) if allowed_for(code, mem.company)}
+        wanted = with_requirements(codes, allowed) - company_codes | (set(codes) & company_codes)
+        before = set(mem.assigned_capabilities.values_list("code", flat=True))
+        caps = Capability.objects.filter(code__in=wanted)
+        mem.assigned_capabilities.set(caps)
+        dropped = Capability.objects.filter(code__in=before - wanted)
+        mem.user.capabilities.remove(*dropped)
+        mem.user.capabilities.add(*caps)
+        added, removed = sorted(wanted - before), sorted(before - wanted)
+        if added or removed:
+            log_tenant_audit(event_code="tenant.user.capabilities_set",
+                             description=json.dumps({"user_id": str(mem.user_id), "added": added, "removed": removed}),
+                             company_id=mem.company_id, actor_id=request.user.id, source_record_type="User", source_record_id=mem.user_id)
         return Response(CompanyUserMembershipSerializer(mem).data)
 
     @action(detail=True, methods=["post"], url_path="remove-capability")
@@ -1064,9 +1228,34 @@ class CompanyUserMembershipViewSet(viewsets.ModelViewSet):
         except Capability.DoesNotExist:
             return Response({"error": "Capability not found"}, status=status.HTTP_404_NOT_FOUND)
 
+        if not request.user.is_cixci_admin and not check_access(request.user, "company_user_management.manage_user_access",
+                                                                  company_id=mem.company_id).granted:
+            return Response({"error": "You cannot change team members' access."}, status=status.HTTP_403_FORBIDDEN)
         mem.assigned_capabilities.remove(capability)
         mem.user.capabilities.remove(capability)
+        _audit_member_capability(request, mem, capability_code, "removed")
         return Response(CompanyUserMembershipSerializer(mem).data)
+
+
+def _membership_access_denied(request, mem, capability_code):
+    """A user's individual grant must be meant for the company type (BR-TEN-006), and only a CIXCI
+    admin or someone who may manage the team's access can give it."""
+    from .capability_catalog import allowed_for, entry
+    if not request.user.is_cixci_admin and not check_access(request.user, "company_user_management.manage_user_access",
+                                                              company_id=mem.company_id).granted:
+        return Response({"error": "You cannot change team members' access."}, status=status.HTTP_403_FORBIDDEN)
+    if not allowed_for(capability_code, mem.company):
+        return Response({"error": f"\"{entry(capability_code)[0]}\" is not available for this company type."},
+                        status=status.HTTP_400_BAD_REQUEST)
+    return None
+
+
+def _audit_member_capability(request, mem, capability_code, change):
+    import json
+    from .services import log_tenant_audit
+    log_tenant_audit(event_code=f"tenant.user.capability_{change}",
+                     description=json.dumps({"user_id": str(mem.user_id), "capability": capability_code}),
+                     company_id=mem.company_id, actor_id=request.user.id, source_record_type="User", source_record_id=mem.user_id)
 
 
 class DistributionCenterViewSet(CheckAccessMixin, viewsets.ModelViewSet):

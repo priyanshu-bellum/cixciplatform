@@ -2,6 +2,11 @@
 
 Active task: TASK-019 — in_progress.
 
+TASK-098 (2026-12-15, uncommitted on main): backend tenant/{capability_catalog,services,views,serializers,models}.py,
+migrations/0017, tests/test_capability_access.py, apps/tenant/test_services.py, tests/test_device_bugs_qa_report.py,
+schema.yml; frontend pages/AccessPage.tsx, StubPages (Settings modal), CompanyUsersPage, App.tsx, Sidebar, AppLayout,
+GlobalSearch. Next: push on request; deploy runs migrate; browser check of /access as a CIXCI admin.
+
 TASK-097 (2026-12-15, uncommitted on main): backend tenant/{login_models,login_methods,login_views,models}.py,
 urls/auth.py, migrations/0016, templates/emails/login_code.html, config/settings.py, requirements.txt (webauthn),
 tests/test_login_methods.py, schema.yml; docker-compose.prod.yml, env examples; frontend package.json/lock

@@ -15,9 +15,32 @@ def sanitize_html(text):
 
 
 class CapabilitySerializer(serializers.ModelSerializer):
+    """With the capability catalog's readable name, plain description, audience and group (BR-TEN-006)."""
+    name = serializers.SerializerMethodField()
+    audience = serializers.SerializerMethodField()
+    group = serializers.SerializerMethodField()
+
     class Meta:
         model = Capability
-        fields = ["id", "code", "description", "module", "is_active"]
+        fields = ["id", "code", "name", "description", "module", "audience", "group", "is_active"]
+
+    def get_name(self, obj):
+        from .capability_catalog import entry
+        return entry(obj.code)[0]
+
+    def get_audience(self, obj):
+        from .capability_catalog import entry
+        return entry(obj.code)[2]
+
+    def get_group(self, obj):
+        from .capability_catalog import entry
+        return entry(obj.code)[3]
+
+    def to_representation(self, obj):
+        data = super().to_representation(obj)
+        from .capability_catalog import entry
+        data["description"] = entry(obj.code)[1] or obj.description
+        return data
 
 
 class CompanySerializer(serializers.ModelSerializer):
@@ -495,6 +518,7 @@ class CompanyUserMembershipSerializer(serializers.ModelSerializer):
     user_first_name = serializers.CharField(source="user.first_name", read_only=True)
     user_last_name = serializers.CharField(source="user.last_name", read_only=True)
     company_name = serializers.CharField(source="company.name", read_only=True)
+    company_type = serializers.CharField(source="company.company_type", read_only=True)
     assigned_capabilities = CapabilitySerializer(many=True, read_only=True)
     delegated_capabilities = CapabilitySerializer(many=True, read_only=True)
 
@@ -502,7 +526,7 @@ class CompanyUserMembershipSerializer(serializers.ModelSerializer):
         model = CompanyUserMembership
         fields = [
             "id", "user", "user_email", "user_first_name", "user_last_name",
-            "company", "company_name", "entity", "status", "role_bundle",
+            "company", "company_name", "company_type", "entity", "status", "role_bundle",
             "is_company_admin", "assigned_capabilities", "delegated_capabilities",
             "created_at", "updated_at"
         ]
