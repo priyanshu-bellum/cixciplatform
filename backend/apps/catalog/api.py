@@ -4092,13 +4092,18 @@ class BuyerExportJobViewSet(BuyerScopedQuerysetMixin, viewsets.GenericViewSet):
                                  else "This product is already added.", "already_added": already_added},
                                 status=status.HTTP_409_CONFLICT)
             product_ids = [value for value in product_ids if value not in set(already_added)]
+        # A selected product that fits none of the chosen devices is skipped and reported, so it
+        # does not stop the rest from being added.
+        not_for_devices = []
+        if product_ids and selected_devices:
+            fits = {str(value) for value in ProductCompatibilityAssertion.objects.filter(product_id__in=product_ids,
+                device_reference__in=selected_devices, is_compatible=True, is_excluded=False).values_list("product_id", flat=True)}
+            not_for_devices = [value for value in product_ids if value not in fits]
+            if len(not_for_devices) == len(product_ids):
+                raise ValidationError({"device_ids": "The selected products fit none of the chosen devices."})
+            product_ids = [value for value in product_ids if value in fits]
         projection = ensure_buyer_compatibility_projection(request.user, trigger="export_request", force=True)
         eligible_ids = set(projection.compatible_product_ids if projection else [])
-        if selected_devices:
-            selected_ids = {str(value) for value in ProductCompatibilityAssertion.objects.filter(
-                device_reference__in=selected_devices, is_compatible=True, is_excluded=False,
-            ).values_list("product_id", flat=True)}
-            eligible_ids &= selected_ids
         # Named reasons first: a product hidden from the assortment because of a MAP
         # rule or incomplete compatibility must be reported (and the MAP violation
         # audited) as such, not as a generic "outside your assortment".
@@ -4254,7 +4259,8 @@ class BuyerExportJobViewSet(BuyerScopedQuerysetMixin, viewsets.GenericViewSet):
             logger = logging.getLogger("apps.catalog")
             logger.error("Export task failed inline for job %s: %s", job.id, task_exc)
 
-        return Response({**BuyerExportJobSerializer(job, context={"request": request}).data, "already_added": already_added},
+        return Response({**BuyerExportJobSerializer(job, context={"request": request}).data, "already_added": already_added,
+                         "not_for_devices": not_for_devices},
                         status=status.HTTP_201_CREATED)
 
     @action(detail=False, methods=["get"])

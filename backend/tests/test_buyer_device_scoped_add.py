@@ -107,3 +107,24 @@ def test_a_device_outside_the_portfolio_is_refused(two_devices, buyer_client):
     other = Device.objects.create(name="Not Mine", manufacturer=iphone18.manufacturer, device_type=iphone18.device_type,
                                   lifecycle_status="available")
     assert add(buyer_client, product, other).status_code == 400
+
+
+def test_a_product_that_fits_none_of_the_chosen_devices_is_skipped_not_fatal(two_devices, buyer_user, buyer_client, vendor_company):
+    product, iphone18, iphone16 = two_devices
+    only16 = make_product(vendor_company, "SCOPED-2", "25.00", "50.00")
+    give_ready_image(only16)
+    from apps.catalog.models import ProductCompatibilityAssertion
+    ProductCompatibilityAssertion.objects.filter(product=only16).delete()
+    # only16 fits the second device only (same assortment rules as the first product)
+    from apps.catalog.models import Product
+    Product.objects.filter(pk=only16.pk).update(product_category=product.product_category, compatibility_mode="direct_device",
+                                                compatibility_status="complete")
+    ProductCompatibilityAssertion.objects.create(product=only16, device_reference=iphone16.pk, is_compatible=True,
+        is_excluded=False, compatibility_basis="manual_assertion", match_status="Active",
+        match_evidence={"explicit": {"active": True, "basis": "manual_assertion", "reason": "test"}})
+    response = buyer_client.post(ADD, {"product_ids": [str(product.pk), str(only16.pk)], "device_ids": [str(iphone18.pk)]}, format="json")
+    assert response.status_code == 201, response.data
+    assert response.data["not_for_devices"] == [str(only16.pk)]
+    assert added_for(buyer_user, product) == {str(iphone18.pk)} and added_for(buyer_user, only16) == set()
+    refused = buyer_client.post(ADD, {"product_ids": [str(only16.pk)], "device_ids": [str(iphone18.pk)]}, format="json")
+    assert refused.status_code == 400

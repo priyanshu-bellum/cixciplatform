@@ -19,8 +19,10 @@ TASK-002–008 record earlier discoveries. IDs are permanent.
   additive); create_job takes `device_ids`, already-added = added for every chosen device it fits; task sends and
   records per device; `product_devices` action for the picker; API-key product reads list only added devices.
   Frontend: product page adds for the device the list was filtered to ("For <device>"), otherwise BuyerDevicePicker;
-  My Compatibility Add Products sends the filtered devices and says which devices go out.
-- Checks: tests/test_buyer_device_scoped_add.py (7); related export tests 20 passed; full suite 1424 passed; tsc clean, eslint equal to HEAD,
+  My Compatibility Add Products dialog lists the portfolio devices (one product: the devices it fits, Added marked),
+  ticked from the device filter; Add needs at least one device. A selected product that fits none of the chosen
+  devices is skipped (`not_for_devices`), not fatal. Follow-up 2026-12-15: user asked where the picker was in that dialog.
+- Checks: tests/test_buyer_device_scoped_add.py (7); related export tests 20 passed; full suite 1425 passed (after the dialog follow-up); tsc clean, eslint equal to HEAD,
   build OK; clone probe (Kaseory, product fitting 10 portfolio devices): add for one device sent 1, second device sent
   2, repeat 409, rolled back. Next: push on request; deploy runs migrate; browser check on test.
 

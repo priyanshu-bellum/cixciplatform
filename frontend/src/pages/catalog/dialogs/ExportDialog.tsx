@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import Dialog from '@mui/material/Dialog'
 import DialogTitle from '@mui/material/DialogTitle'
 import DialogContent from '@mui/material/DialogContent'
@@ -14,6 +15,7 @@ import FormControlLabel from '@mui/material/FormControlLabel'
 import Checkbox from '@mui/material/Checkbox'
 import Alert from '@mui/material/Alert'
 import IconButton from '@mui/material/IconButton'
+import Chip from '@mui/material/Chip'
 import LinearProgress from '@mui/material/LinearProgress'
 import CloseIcon from '@mui/icons-material/Close'
 import FileDownloadIcon from '@mui/icons-material/FileDownload'
@@ -30,10 +32,10 @@ interface ExportDialogProps {
   selectedProductIds: string[]
   tab: string
   user?: any
-  /** Buyers: the devices the products are added for (the device filter); none means every portfolio device. */
+  /** Buyers: devices ticked at first (the list's device filter). */
   deviceIds?: string[]
-  /** Names of those devices, shown to the buyer. */
-  deviceNames?: string[]
+  /** Buyers: the portfolio devices to choose from. */
+  devices?: { device_id: string; name: string }[]
 }
 
 const FORMAT_OPTIONS = [
@@ -52,9 +54,22 @@ export default function ExportDialog({
   tab,
   user,
   deviceIds,
-  deviceNames,
+  devices,
 }: ExportDialogProps) {
   const isBuyer = user?.company_type === 'buyer'
+  // The buyer ticks the devices the products are added for; only these go out as their
+  // compatibility (BR-EXP-002). One product: only the devices it fits, marked when already added.
+  // The parent remounts this dialog on open (key), so the ticks start from the device filter.
+  const single = isBuyer && open && selectedProductIds.length === 1 ? selectedProductIds[0] : null
+  const productDevices = useQuery<{ devices: { device_id: string; name: string; added: boolean }[] }>({
+    queryKey: ['buyer-product-devices', single],
+    queryFn: () => api.get('/catalog/export-jobs/product_devices/', { params: { product_id: single } }).then(r => r.data),
+    enabled: !!single,
+  })
+  const choices = single ? productDevices.data?.devices || [] : (devices || []).map(device => ({ ...device, added: false }))
+  const [chosen, setChosen] = useState<string[]>(deviceIds || [])
+  const ticked = chosen.filter(id => choices.some(device => device.device_id === id && !device.added))
+  const toggle = (id: string) => setChosen(prev => (prev.includes(id) ? prev.filter(value => value !== id) : [...prev, id]))
   const [format, setFormat] = useState('csv')
   const [includeIncompatible, setIncludeIncompatible] = useState(false)
   const [exporting, setExporting] = useState(false)
@@ -82,16 +97,18 @@ export default function ExportDialog({
         format,
         include_incompatible: includeIncompatible,
         product_ids: selectedProductIds,
-        device_ids: deviceIds?.length ? deviceIds : undefined,
+        device_ids: isBuyer ? ticked : undefined,
       }
 
       const { data } = await api.post('/catalog/export-jobs/create_job/', payload)
       const skipped: string[] = data?.already_added || []
-      const added = selectedProductIds.filter(id => !skipped.includes(id))
+      const unfit: string[] = data?.not_for_devices || []
+      const added = selectedProductIds.filter(id => !skipped.includes(id) && !unfit.includes(id))
 
       setSuccess(isBuyer
         ? `${added.length || 'The'} product${added.length === 1 ? '' : 's'} being added.${skipped.length
-          ? ` ${skipped.length} ${skipped.length === 1 ? 'was' : 'were'} already added and skipped.` : ''}`
+          ? ` ${skipped.length} ${skipped.length === 1 ? 'was' : 'were'} already added and skipped.` : ''}${unfit.length
+          ? ` ${unfit.length} ${unfit.length === 1 ? 'does' : 'do'} not fit the chosen devices and ${unfit.length === 1 ? 'was' : 'were'} skipped.` : ''}`
         : 'Export job created successfully. You will be notified when it is ready.')
       onExported(added)
     } catch (err: any) {
@@ -99,7 +116,7 @@ export default function ExportDialog({
     } finally {
       setExporting(false)
     }
-  }, [format, includeIncompatible, selectedProductIds, onExported, deviceIds, isBuyer])
+  }, [format, includeIncompatible, selectedProductIds, onExported, ticked, isBuyer])
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
@@ -127,11 +144,28 @@ export default function ExportDialog({
           </Typography>
           {/* Only these devices go out as the products' compatibility (BR-EXP-002). */}
           {isBuyer && (
-            <Alert severity="info" sx={{ py: 0.25 }}>
-              {deviceNames?.length
-                ? `Added for ${deviceNames.join(', ')}. Only ${deviceNames.length === 1 ? 'this device is' : 'these devices are'} sent as compatibility.`
-                : 'Added for every device in your portfolio each product fits. To add for one device, filter by that device first.'}
-            </Alert>
+            <Box>
+              <Typography variant="subtitle2" sx={{ fontWeight: 650 }}>Add for which device?</Typography>
+              <Typography variant="caption" color="text.secondary">
+                Only the devices you tick are sent as the products&apos; compatibility.
+              </Typography>
+              {single && productDevices.isLoading ? (
+                <LinearProgress sx={{ mt: 1 }} />
+              ) : !choices.length ? (
+                <Alert severity="info" sx={{ mt: 1 }}>{single ? 'This product fits none of your portfolio devices.' : 'No devices in your portfolio.'}</Alert>
+              ) : (
+                <Box sx={{ display: 'flex', flexDirection: 'column', mt: 0.5, maxHeight: 260, overflowY: 'auto' }}>
+                  {choices.map(device => (
+                    <Box key={device.device_id} sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
+                      <FormControlLabel label={device.name} control={
+                        <Checkbox size="small" checked={device.added || chosen.includes(device.device_id)}
+                          disabled={device.added || exporting || !!success} onChange={() => toggle(device.device_id)} />} />
+                      {device.added && <Chip label="Added" size="small" color="success" variant="outlined" />}
+                    </Box>
+                  ))}
+                </Box>
+              )}
+            </Box>
           )}
 
           {/* Format select — hidden for buyers (API-only) */}
@@ -178,7 +212,7 @@ export default function ExportDialog({
           <Button
             variant="contained"
             onClick={handleExport}
-            disabled={exporting}
+            disabled={exporting || (isBuyer && !ticked.length)}
             startIcon={<FileDownloadIcon />}
           >
             {exporting ? 'Processing...' : isBuyer ? 'Add Products' : 'Export'}

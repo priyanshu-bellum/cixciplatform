@@ -171,6 +171,13 @@ export default function CompatibilityTab({
   }
 
   const filterDeviceIds = useMemo(() => filters.filterDeviceId.split(',').filter(Boolean), [filters.filterDeviceId])
+  // Active portfolio devices, one each, for the Add Products device choice.
+  const portfolioDevices = useMemo(() => {
+    const rows = Array.isArray(portfolio) ? portfolio as { device: string; device_name?: string; active_flag?: boolean }[] : []
+    const seen = new Map<string, string>()
+    rows.forEach(ref => { if (ref.active_flag && ref.device && !seen.has(ref.device)) seen.set(ref.device, ref.device_name || 'Device') })
+    return [...seen].map(([device_id, name]) => ({ device_id, name })).sort((a, b) => a.name.localeCompare(b.name))
+  }, [portfolio])
 
   const filteredDeviceName = useMemo(() => {
     if (!filters.filterDeviceId || !Array.isArray(portfolio)) return null
@@ -372,6 +379,7 @@ export default function CompatibilityTab({
       />
 
       <ExportDialog
+        key={showExportModal ? `open-${filters.filterDeviceId}` : 'closed'}
         open={showExportModal}
         onClose={() => setShowExportModal(false)}
         onExported={(addedIds) => {
@@ -384,8 +392,7 @@ export default function CompatibilityTab({
         tab="projection"
         user={user}
         deviceIds={filterDeviceIds}
-        deviceNames={filterDeviceIds.map(id => (Array.isArray(portfolio) ? portfolio as { device: string; device_name?: string }[] : [])
-          .find(ref => ref.device === id)?.device_name || 'a selected device')}
+        devices={portfolioDevices}
       />
     </Box>
   )
