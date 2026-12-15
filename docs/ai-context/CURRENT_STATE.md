@@ -2,6 +2,9 @@
 
 Active task: TASK-019 — in_progress.
 
+TASK-096 (2026-12-15, in progress, uncommitted): buyer add is per device; only added devices go out as compatibility
+(BR-EXP-002). Migration catalog 0054 (additive). Browser check pending.
+
 TASK-091 (2026-12-14, in progress, uncommitted): client video items (buyer add on product page, back to previous
 product, multi-device link BR-INT-009, Vendor Audit page kept). Migration catalog 0053 (additive). Browser check pending.
 

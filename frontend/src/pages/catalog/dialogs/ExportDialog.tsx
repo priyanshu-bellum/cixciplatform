@@ -30,7 +30,10 @@ interface ExportDialogProps {
   selectedProductIds: string[]
   tab: string
   user?: any
-  deviceId?: string
+  /** Buyers: the devices the products are added for (the device filter); none means every portfolio device. */
+  deviceIds?: string[]
+  /** Names of those devices, shown to the buyer. */
+  deviceNames?: string[]
 }
 
 const FORMAT_OPTIONS = [
@@ -48,7 +51,8 @@ export default function ExportDialog({
   selectedProductIds,
   tab,
   user,
-  deviceId,
+  deviceIds,
+  deviceNames,
 }: ExportDialogProps) {
   const isBuyer = user?.company_type === 'buyer'
   const [format, setFormat] = useState('csv')
@@ -78,7 +82,7 @@ export default function ExportDialog({
         format,
         include_incompatible: includeIncompatible,
         product_ids: selectedProductIds,
-        device_id: deviceId || undefined,
+        device_ids: deviceIds?.length ? deviceIds : undefined,
       }
 
       const { data } = await api.post('/catalog/export-jobs/create_job/', payload)
@@ -95,7 +99,7 @@ export default function ExportDialog({
     } finally {
       setExporting(false)
     }
-  }, [format, includeIncompatible, selectedProductIds, onExported, deviceId, isBuyer])
+  }, [format, includeIncompatible, selectedProductIds, onExported, deviceIds, isBuyer])
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
@@ -121,6 +125,14 @@ export default function ExportDialog({
                 ? 'All compatible products will be added.'
                 : `All products in the "${tab}" tab will be exported.`}
           </Typography>
+          {/* Only these devices go out as the products' compatibility (BR-EXP-002). */}
+          {isBuyer && (
+            <Alert severity="info" sx={{ py: 0.25 }}>
+              {deviceNames?.length
+                ? `Added for ${deviceNames.join(', ')}. Only ${deviceNames.length === 1 ? 'this device is' : 'these devices are'} sent as compatibility.`
+                : 'Added for every device in your portfolio each product fits. To add for one device, filter by that device first.'}
+            </Alert>
+          )}
 
           {/* Format select — hidden for buyers (API-only) */}
           {!isBuyer && (

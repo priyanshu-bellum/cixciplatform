@@ -170,6 +170,8 @@ export default function CompatibilityTab({
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
+  const filterDeviceIds = useMemo(() => filters.filterDeviceId.split(',').filter(Boolean), [filters.filterDeviceId])
+
   const filteredDeviceName = useMemo(() => {
     if (!filters.filterDeviceId || !Array.isArray(portfolio)) return null
     const deviceIds = filters.filterDeviceId.split(',').filter(Boolean)
@@ -381,7 +383,9 @@ export default function CompatibilityTab({
         selectedProductIds={selectedIds}
         tab="projection"
         user={user}
-        deviceId={activeDeviceId || undefined}
+        deviceIds={filterDeviceIds}
+        deviceNames={filterDeviceIds.map(id => (Array.isArray(portfolio) ? portfolio as { device: string; device_name?: string }[] : [])
+          .find(ref => ref.device === id)?.device_name || 'a selected device')}
       />
     </Box>
   )

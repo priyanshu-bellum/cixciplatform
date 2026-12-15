@@ -106,7 +106,6 @@ def _process_buyer_export_job(job_id):
         from django.core.exceptions import ValidationError
         from .services import ensure_buyer_compatibility_projection
         from .compatibility_contract import entity_portfolio_device_ids
-        from .models import ProductCompatibilityAssertion
         actor = get_user_model().objects.select_related("entity__company").filter(pk=job.buyer_reference, is_active=True).first()
         if (not actor or not actor.entity or actor.entity.company.company_type != "buyer"
                 or actor.entity_id != job.buyer_entity_reference
@@ -120,25 +119,25 @@ def _process_buyer_export_job(job_id):
         if snapshot is None or not snapshot.product_ids:
             product_ids = list(allowed_products)
         portfolio = entity_portfolio_device_ids(job.company_scope_reference, job.buyer_entity_reference)
-        if job.device_reference:
-            if job.device_reference not in portfolio:
-                raise ValidationError("The selected device is outside the current eligible Buyer Entity portfolio.")
-            portfolio = {job.device_reference}
-        matches = ProductCompatibilityAssertion.objects.filter(
-            product_id__in=product_ids, device_reference__in=portfolio,
-            is_compatible=True, is_excluded=False,
-        )
-        matched_ids = set(str(value) for value in matches.values_list("product_id", flat=True))
-        products = Product.objects.filter(id__in=[value for value in product_ids if str(value) in allowed_products & matched_ids])
+        # The devices these products are added for (BR-EXP-002); none chosen: every portfolio device.
+        from .buyer_added import added_devices, compatible_pairs, job_devices
+        chosen = job_devices(job, portfolio)
+        if (job.device_references or job.device_reference) and not chosen <= {str(value) for value in portfolio}:
+            raise ValidationError("The selected device is outside the current eligible Buyer Entity portfolio.")
+        added_for = compatible_pairs(product_ids, chosen)
+        products = Product.objects.filter(id__in=[value for value in product_ids if str(value) in allowed_products & set(added_for)])
         from .source_visibility import eligible_vendor_sources
         products = eligible_vendor_sources(products)
         product_ids = [str(value) for value in products.values_list("id", flat=True)]
+        # Compatibility sent = the devices each product is added for, now and before, that are still
+        # in the portfolio and still fit; never the rest of the portfolio.
+        earlier = added_devices(job.company_scope_reference, job.buyer_entity_reference, product_ids, pending=False)
+        wanted = {product_id: added_for.get(product_id, set()) | earlier.get(product_id, set()) for product_id in product_ids}
+        fits = compatible_pairs(product_ids, {device for devices in wanted.values() for device in devices} & {str(value) for value in portfolio})
         from apps.devices.models import Device
         names = {str(device.id): str(device) for device in Device.objects.filter(id__in=portfolio)}
-        device_names = {}
-        for product_id, device_id in matches.values_list("product_id", "device_reference"):
-            if str(device_id) in names:
-                device_names.setdefault(str(product_id), set()).add(names[str(device_id)])
+        device_names = {product_id: {names[device] for device in wanted[product_id] & fits.get(product_id, set()) if device in names}
+                        for product_id in product_ids}
 
         # ── Media readiness gate (Rule §25) ──
         # Buyer exports may include ONLY products whose primary image is a
@@ -397,19 +396,20 @@ def _process_buyer_export_job(job_id):
         job.completed_at = timezone.now()
         job.save()
 
-        # Update or create BuyerProductExportDate records for each product (per device)
+        # One added record per product and device it was added for (BR-EXP-002).
         from apps.catalog.models import BuyerProductExportDate
         for product_id in product_ids:
-            BuyerProductExportDate.objects.update_or_create(
-                company_scope_reference=job.company_scope_reference,
-                buyer_entity_reference=job.buyer_entity_reference,
-                product_id=product_id,
-                device_reference=job.device_reference,
-                defaults={
-                    "buyer_reference": job.buyer_reference,
-                    "exported_at": job.completed_at,
-                }
-            )
+            for device_id in sorted(added_for.get(product_id, set())):
+                BuyerProductExportDate.objects.update_or_create(
+                    company_scope_reference=job.company_scope_reference,
+                    buyer_entity_reference=job.buyer_entity_reference,
+                    product_id=product_id,
+                    device_reference=device_id,
+                    defaults={
+                        "buyer_reference": job.buyer_reference,
+                        "exported_at": job.completed_at,
+                    }
+                )
 
     except Exception as e:
         job.status = "failed"

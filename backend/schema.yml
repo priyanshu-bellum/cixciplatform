@@ -1383,7 +1383,9 @@ paths:
   /api/v1/catalog/export-jobs/added_products/:
     get:
       operationId: v1_catalog_export_jobs_added_products_retrieve
-      description: Return product IDs already added by this buyer for a specific device.
+      description: |-
+        Product IDs this buyer entity already added (for device_id, or for any device), including
+        products still waiting in an add job, so they show as added at once.
       tags:
       - v1
       security:
@@ -1429,6 +1431,25 @@ paths:
     get:
       operationId: v1_catalog_export_jobs_list_jobs_retrieve
       description: Buyer product export jobs.
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BuyerExportJob'
+          description: ''
+  /api/v1/catalog/export-jobs/product_devices/:
+    get:
+      operationId: v1_catalog_export_jobs_product_devices_retrieve
+      description: |-
+        The buyer's portfolio devices this product fits, each marked when the product is already
+        added (or waiting to be added) for it, so the buyer picks the devices to add it for.
       tags:
       - v1
       security:
@@ -1542,8 +1563,8 @@ paths:
   /api/v1/catalog/missing-devices/link_device/:
     post:
       operationId: v1_catalog_missing_devices_link_device_create
-      description: The vendor's name is another spelling of a device that already
-        exists.
+      description: The vendor's name stands for one or more devices that already exist
+        (device_ids, or device_id).
       tags:
       - v1
       security:

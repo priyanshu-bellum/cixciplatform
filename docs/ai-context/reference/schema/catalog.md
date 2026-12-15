@@ -85,6 +85,7 @@ Table: `catalog_buyer_export_job`. Source: [backend/apps/catalog/models.py](../.
 | `portfolio_snapshot_reference` / `portfolio_snapshot_reference` | `UUIDField` | `NULL; blank allowed; length=32; default="<not set>"` | `—` |
 | `compatibility_projection_reference` / `compatibility_projection_reference` | `UUIDField` | `NULL; blank allowed; length=32; default="<not set>"` | `—` |
 | `device_reference` / `device_reference` | `UUIDField` | `indexed; NULL; blank allowed; length=32; default="<not set>"` | `—` |
+| `device_references` / `device_references` | `JSONField` | `NOT NULL; blank allowed; default=list` | `—` |
 | `include_incompatible` / `include_incompatible` | `BooleanField` | `NOT NULL; default=false` | `—` |
 | `include_media_missing` / `include_media_missing` | `BooleanField` | `NOT NULL; default=false` | `—` |
 | `format` / `format` | `CharField` | `NOT NULL; length=20; default="API"` | `—` |

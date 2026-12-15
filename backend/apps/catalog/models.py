@@ -1079,6 +1079,8 @@ class BuyerProductExportJob(models.Model):
         null=True, blank=True, db_index=True,
         help_text="Device ID the buyer was filtering by when creating this export"
     )
+    # Every device the products are added for (BR-EXP-002); empty means every portfolio device.
+    device_references = models.JSONField(default=list, blank=True)
 
     # Job configuration
     include_incompatible = models.BooleanField(default=False)

@@ -61,7 +61,7 @@ cyclic because shared source/projection/export features affect one another.
 
 ## Rules, security, tests and precautions
 
-BR-SRC-001, BR-CMP-001, BR-CAT-001, BR-MED-001, BR-EXP-001, BR-REG-001. Keep
+BR-SRC-001, BR-CMP-001, BR-CAT-001, BR-MED-001, BR-EXP-001, BR-EXP-002, BR-REG-001. Keep
 current eligibility separate from immutable completed export/order facts. Do not
 route by global SKU, infer universal evidence, rewrite source data through a buyer
 projection, expose vendor wholesale, or change rules without approval. MAP/config
@@ -73,6 +73,7 @@ Tests: [catalog](../../../backend/tests/test_catalog.py),
 [feature matrix](../../../backend/tests/test_compatibility_feature_matrix.py),
 [supplier mapping](../../../backend/tests/test_supplier_export_mapping.py),
 [export history](../../../backend/tests/test_buyer_export_history.py),
+[per-device add](../../../backend/tests/test_buyer_device_scoped_add.py),
 [backend verification](../../../scripts/verify-compatibility-backend.ps1).
 Known issues: ISSUE-007 logging-only notification intent; ISSUE-012 coupling/performance
 debt. Check all entry forms/import paths when modifying a compatibility field.

@@ -34,6 +34,7 @@ import ProductFormDialog from './dialogs/ProductFormDialog'
 import ManageProductDialog from './dialogs/ManageProductDialog'
 import RelatedProducts from './RelatedProducts'
 import BuyerAddButton from './BuyerAddButton'
+import BuyerDevicePicker from './BuyerDevicePicker'
 import { useBuyerAddProduct } from './hooks/useBuyerAddProduct'
 import BulkUploadDialog from './dialogs/BulkUploadDialog'
 import DropdownManagerDialog from './dialogs/DropdownManagerDialog'
@@ -181,7 +182,20 @@ export default function CatalogPage() {
   const backTo: string = pageState?.from || '/catalog'
   // Opened inside the app: Back is the browser's back (the previous product, or the list at its page
   // and scroll). Opened from a link or a new tab: the catalog list.
-  const buyerAdd = useBuyerAddProduct(isBuyer)
+  // The device the buyer is shopping for: the one device the list was filtered to. Adds go out for
+  // that device only (BR-EXP-002); with none, Add asks which devices.
+  const shopDevice = (() => {
+    const query = new URLSearchParams((pageState?.from || '').split('?')[1] || '')
+    const ids = (query.get('compat_device_id') || query.get('all_device_id') || '').split(',').filter(Boolean)
+    return ids.length === 1 ? ids[0] : null
+  })()
+  const buyerAdd = useBuyerAddProduct(isBuyer, shopDevice)
+  const shopDeviceName: string | null = (() => {
+    type NamedDevice = { id: string; name?: string; display_name?: string; manufacturer_name?: string }
+    const list: NamedDevice[] = Array.isArray(devices) ? devices : []
+    const device = shopDevice ? list.find(item => String(item.id) === shopDevice) : null
+    return device ? device.display_name || [device.manufacturer_name, device.name].filter(Boolean).join(' ') : null
+  })()
   const goBack = () => (pageState?.from ? navigate(-1) : navigate('/catalog'))
   const pageProduct = useQuery({
     queryKey: ['product', productId],
@@ -343,7 +357,12 @@ export default function CatalogPage() {
               </Box>
             </Button>
             {isBuyer && pageProduct.data && (
-              <BuyerAddButton product={pageProduct.data} adder={buyerAdd} />
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, flexWrap: 'wrap' }}>
+                {shopDeviceName && (
+                  <Typography sx={{ fontSize: 13, color: 'text.secondary' }}>For {shopDeviceName}</Typography>
+                )}
+                <BuyerAddButton product={pageProduct.data} adder={buyerAdd} />
+              </Box>
             )}
           </Box>
           {isBuyer && buyerAdd.error && (
@@ -376,6 +395,7 @@ export default function CatalogPage() {
             <RelatedProducts productId={productId} user={user} onOpen={openRelated} onQuickView={handleQuickView}
               adder={isBuyer ? buyerAdd : undefined} />
           )}
+          {isBuyer && <BuyerDevicePicker key={buyerAdd.picking || ''} adder={buyerAdd} />}
         </Box>
       ) : (
         <>

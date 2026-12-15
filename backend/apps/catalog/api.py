@@ -154,6 +154,16 @@ class ProductSerializerBase(serializers.ModelSerializer):
                 if "_buyer_compatible_devices" not in self.context:
                     self.context["_buyer_compatible_devices"] = {str(value) for value in (buyer_portfolio_device_ids(user) or set())}
                 allowed_devices = self.context["_buyer_compatible_devices"]
+                from apps.integration.models import CompanyAPIKey
+                if isinstance(getattr(request, "auth", None), CompanyAPIKey):
+                    # The buyer's storefront gets only the devices the product was added for
+                    # (BR-EXP-002); a product added before devices were recorded keeps the portfolio.
+                    if "_buyer_added_devices" not in self.context:
+                        from .buyer_added import added_devices
+                        self.context["_buyer_added_devices"] = added_devices(user.entity.company_id, user.entity_id, pending=False)
+                    added = self.context["_buyer_added_devices"].get(str(instance.id))
+                    if added:
+                        allowed_devices = allowed_devices & added
                 ret["device_compatibility"] = [row for row in ret["device_compatibility"] if str(row.get("device_id")) in allowed_devices]
             if is_buyer and "buyer_wholesale_price" in ret:
                 ret["buyer_wholesale_price"] = instance.price_for_buyer(user.company)
@@ -3970,35 +3980,15 @@ class BuyerCompatibilityProjectionViewSet(BuyerScopedQuerysetMixin, viewsets.Gen
 def buyer_added_ids(user, device=None, product_ids=None):
     """Ids (str) of products the user's buyer entity already added, or that wait in an add job.
 
-    With a device: added for that device. Without: added for any device (the product page adds
-    for every portfolio device). ``product_ids`` limits the answer to those products.
+    With a device: added for that device (BR-EXP-002). Without: added for any device, including
+    adds from before devices were recorded. ``product_ids`` limits the answer to those products.
     """
-    from datetime import timedelta
-    from django.db.models import Q
-    from django.utils import timezone
-    from .models import BuyerProductExportDate, BuyerProductExportJob, BuyerProductExportSelectionSnapshot
-    wanted = {str(value) for value in product_ids} if product_ids is not None else None
-    scope = dict(company_scope_reference=user.entity.company_id, buyer_entity_reference=user.entity_id)
-    dates = BuyerProductExportDate.objects.filter(**scope)
-    if wanted is not None:
-        dates = dates.filter(product_id__in=wanted)
+    from .buyer_added import added_devices, legacy_added_ids
+    company_id, entity_id = user.entity.company_id, user.entity_id
+    added = added_devices(company_id, entity_id, product_ids)
     if device:
-        dates = dates.filter(device_reference=device)
-    added = {str(value) for value in dates.values_list("product_id", flat=True).distinct()}
-    # A job stuck for over an hour (lost worker) does not block the product for good.
-    open_jobs = BuyerProductExportJob.objects.filter(status__in=["pending", "running", "processing"],
-                                                     created_at__gte=timezone.now() - timedelta(hours=1), **scope)
-    if device:
-        open_jobs = open_jobs.filter(Q(device_reference=device) | Q(device_reference__isnull=True))
-    for selection in BuyerProductExportSelectionSnapshot.objects.filter(export_job__in=open_jobs).values_list("product_ids", flat=True):
-        waiting = {str(value) for value in selection or []}
-        added |= waiting if wanted is None else wanted & waiting
-    return added
-
-
-def buyer_already_added(user, product_ids, device=None):
-    """Which of these products the buyer entity already added (see buyer_added_ids)."""
-    return buyer_added_ids(user, device, product_ids)
+        return {product_id for product_id, devices in added.items() if str(device) in devices}
+    return set(added) | legacy_added_ids(company_id, entity_id, product_ids)
 
 
 class BuyerExportJobViewSet(BuyerScopedQuerysetMixin, viewsets.GenericViewSet):
@@ -4065,6 +4055,7 @@ class BuyerExportJobViewSet(BuyerScopedQuerysetMixin, viewsets.GenericViewSet):
             )
 
         device_id = request.data.get("device_id", None)
+        device_ids = request.data.get("device_ids", None)
         product_ids = request.data.get("product_ids", [])
         from rest_framework.exceptions import ValidationError, PermissionDenied
         from .compatibility_contract import buyer_portfolio_device_ids
@@ -4076,20 +4067,26 @@ class BuyerExportJobViewSet(BuyerScopedQuerysetMixin, viewsets.GenericViewSet):
             raise PermissionDenied("Catalog read access is required.")
         if not isinstance(product_ids, list):
             raise ValidationError({"product_ids": "Supply an array of Product IDs."})
+        if device_ids is not None and not isinstance(device_ids, list):
+            raise ValidationError({"device_ids": "Supply an array of Device IDs."})
         import uuid
         try:
             product_ids = list(dict.fromkeys(str(uuid.UUID(str(value))) for value in product_ids))
-            selected_device = uuid.UUID(str(device_id)) if device_id else None
+            # The devices the products are added for (BR-EXP-002): only these go out as the
+            # products' compatibility. None chosen: every portfolio device the product fits.
+            selected_devices = list(dict.fromkeys(uuid.UUID(str(value)) for value in (device_ids or ([device_id] if device_id else []))))
         except (ValueError, TypeError, AttributeError):
             raise ValidationError({"selection": "Use valid canonical product and device UUIDs."}) from None
         portfolio = buyer_portfolio_device_ids(request.user) or set()
-        if selected_device and selected_device not in portfolio:
+        if any(device not in portfolio for device in selected_devices):
             raise ValidationError({"device_id": "Select a current eligible device in this Buyer Entity portfolio."})
-        # A product the buyer entity already added (for this device, or for any device when none is
-        # chosen), or one still waiting in an add job, is not added again.
+        # A product the buyer entity already added for every chosen device it fits, or one still
+        # waiting in an add job for them, is not added again.
         already_added = []
         if product_ids:
-            already_added = sorted(buyer_already_added(request.user, product_ids, selected_device))
+            from .buyer_added import already_added as added_for_all
+            already_added = sorted(added_for_all(request.user.entity.company_id, request.user.entity_id, product_ids,
+                                                 selected_devices or portfolio, portfolio))
             if len(already_added) == len(product_ids):
                 return Response({"error": "These products are already added." if len(product_ids) > 1
                                  else "This product is already added.", "already_added": already_added},
@@ -4097,9 +4094,9 @@ class BuyerExportJobViewSet(BuyerScopedQuerysetMixin, viewsets.GenericViewSet):
             product_ids = [value for value in product_ids if value not in set(already_added)]
         projection = ensure_buyer_compatibility_projection(request.user, trigger="export_request", force=True)
         eligible_ids = set(projection.compatible_product_ids if projection else [])
-        if selected_device:
+        if selected_devices:
             selected_ids = {str(value) for value in ProductCompatibilityAssertion.objects.filter(
-                device_reference=selected_device, is_compatible=True, is_excluded=False,
+                device_reference__in=selected_devices, is_compatible=True, is_excluded=False,
             ).values_list("product_id", flat=True)}
             eligible_ids &= selected_ids
         # Named reasons first: a product hidden from the assortment because of a MAP
@@ -4218,15 +4215,6 @@ class BuyerExportJobViewSet(BuyerScopedQuerysetMixin, viewsets.GenericViewSet):
         if not user_full_name:
             user_full_name = request.user.email
 
-        # Validate device_id if provided
-        device_ref = None
-        if device_id:
-            from uuid import UUID as _UUID
-            try:
-                device_ref = _UUID(str(device_id))
-            except (ValueError, TypeError):
-                device_ref = None
-
         from apps.integration.storefront_api import request_storefront
         storefront = request_storefront(request, required=True)
         job = BuyerProductExportJob.objects.create(
@@ -4236,7 +4224,8 @@ class BuyerExportJobViewSet(BuyerScopedQuerysetMixin, viewsets.GenericViewSet):
             buyer_entity_reference=request.user.entity_id,
             requested_by=request.user.id,
             portfolio_snapshot_reference=portfolio_snapshot_ref,
-            device_reference=device_ref,
+            device_reference=selected_devices[0] if len(selected_devices) == 1 else None,
+            device_references=[str(device) for device in selected_devices],
             format="API",
             include_incompatible=False,
             include_media_missing=bool(request.data.get("include_media_missing", False)),
@@ -4283,6 +4272,29 @@ class BuyerExportJobViewSet(BuyerScopedQuerysetMixin, viewsets.GenericViewSet):
             except (ValueError, TypeError):
                 return Response({"product_ids": []})
         return Response({"product_ids": sorted(buyer_added_ids(request.user, device_uuid))})
+
+    @action(detail=False, methods=["get"])
+    def product_devices(self, request):
+        """The buyer's portfolio devices this product fits, each marked when the product is already
+        added (or waiting to be added) for it, so the buyer picks the devices to add it for."""
+        import uuid
+        from rest_framework.exceptions import ValidationError
+        from apps.devices.models import Device
+        from .buyer_added import added_devices, compatible_pairs
+        from .compatibility_contract import buyer_portfolio_device_ids
+        try:
+            product_id = str(uuid.UUID(str(request.query_params.get("product_id"))))
+        except (ValueError, TypeError):
+            raise ValidationError({"product_id": "Supply a valid product ID."}) from None
+        portfolio = buyer_portfolio_device_ids(request.user)
+        if not portfolio:
+            return Response({"devices": []})
+        fits = compatible_pairs([product_id], portfolio).get(product_id, set())
+        added = added_devices(request.user.entity.company_id, request.user.entity_id, [product_id],
+                              portfolio=portfolio).get(product_id, set())
+        devices = Device.objects.filter(id__in=fits).select_related("manufacturer").order_by("manufacturer__name", "name")
+        return Response({"devices": [{"device_id": str(device.pk), "name": f"{device.manufacturer.name} {device.name}",
+                                      "added": str(device.pk) in added} for device in devices]})
 
 
 class DynamicDropdownConfigViewSet(viewsets.ModelViewSet):

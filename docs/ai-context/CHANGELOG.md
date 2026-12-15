@@ -4,6 +4,12 @@ Historical implementation changes belong in Git history and existing release gui
 they are not reconstructed as newly verified facts here. Add meaningful entries
 chronologically with task, reason, files/features/contracts, verification and risk.
 
+## 2026-12-15 — TASK-096 — Buyer add is per device
+
+- A product goes out with only the devices the buyer added it for (BR-EXP-002): export file and storefront API.
+  Product page adds for the filtered device or asks which devices; migration catalog 0054 (additive).
+- Verification: 7 new tests, related export tests, full suite, frontend checks, rolled-back clone probe.
+
 ## 2026-12-14 — TASK-095 — Resolved reviews stay resolved
 
 - Vendor Audit resolutions are remembered per issue and feed value; a sync raises the issue again only when the

@@ -59,6 +59,7 @@ Serializer fields: `["id","status","format","include_incompatible","portfolio_sn
 | GET | `/api/v1/catalog/export-jobs/added_products/` | `added_products` |
 | POST | `/api/v1/catalog/export-jobs/create_job/` | `create_job` |
 | GET | `/api/v1/catalog/export-jobs/list_jobs/` | `list_jobs` |
+| GET | `/api/v1/catalog/export-jobs/product_devices/` | `product_devices` |
 | GET | `/api/v1/catalog/export-jobs/{pk}/` | `retrieve` |
 | GET | `/api/v1/catalog/export-jobs/{pk}/download/` | `download` |
 
