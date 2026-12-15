@@ -76,6 +76,18 @@ Constraints: `[]`.
 
 Unique together: `[]`. Ordering: `["-created_at"]`.
 
+## tenant.EmailLoginCode
+
+One-time sign-in code (TASK-097). Table `tenant_email_login_code`. Fields: `id` UUID pk; `user` FK tenant.User
+(CASCADE); `code_hash` (HMAC-SHA256, 64 chars); `created_at`; `expires_at`; `used_at` (null until used);
+`attempts` (wrong entries); `requested_ip` (null). Index (`user`, `created_at`).
+
+## tenant.Passkey
+
+WebAuthn credential (TASK-097). Table `tenant_passkey`. Fields: `id` UUID pk; `user` FK tenant.User (CASCADE,
+related_name `passkeys`); `credential_id` (base64url, unique); `public_key` (binary COSE key); `sign_count`;
+`transports` (JSON list); `name`; `created_at`; `last_used_at` (null).
+
 ## tenant.Company
 
 Table: `tenant_company`. Source: [backend/apps/tenant/models.py](../../../../backend/apps/tenant/models.py).
@@ -521,3 +533,4 @@ Unique together: `[["user","permission"]]`. Ordering: `[]`.
 - [backend/apps/tenant/migrations/0013_explicit_operating_regions.py](../../../../backend/apps/tenant/migrations/0013_explicit_operating_regions.py)
 - [backend/apps/tenant/migrations/0014_buyer_region_from_country.py](../../../../backend/apps/tenant/migrations/0014_buyer_region_from_country.py)
 - [backend/apps/tenant/migrations/0015_platform_maintenance.py](../../../../backend/apps/tenant/migrations/0015_platform_maintenance.py)
+- [backend/apps/tenant/migrations/0016_login_codes_passkeys.py](../../../../backend/apps/tenant/migrations/0016_login_codes_passkeys.py)

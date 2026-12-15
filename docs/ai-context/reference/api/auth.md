@@ -90,3 +90,20 @@ service calls and conditional response redaction must be read in source.
 
 Frontend consumers (resource-path text matches; confirm action callers): [frontend/src/lib/apiClient.ts](../../../../frontend/src/lib/apiClient.ts).
 
+
+## Sign-in by email code or passkey (TASK-097, BR-TEN-005)
+
+Views in [backend/apps/tenant/login_views.py](../../../../backend/apps/tenant/login_views.py); logic in
+[login_methods.py](../../../../backend/apps/tenant/login_methods.py). Public endpoints have no authenticator, so a
+refused sign-in answers 403. Successful sign-ins return `{refresh, access}` like `/auth/login/`.
+
+| Method | Endpoint | Body / query | Answer |
+|---|---|---|---|
+| POST | `/api/v1/auth/email-code/request/` | `email` | 200 always (no account disclosure) |
+| POST | `/api/v1/auth/email-code/verify/` | `email`, `code` | tokens, or 403 |
+| POST | `/api/v1/auth/passkey/options/` | — | `{state, options}` (WebAuthn request options) |
+| POST | `/api/v1/auth/passkey/verify/` | `state`, `credential` | tokens, or 403 |
+| GET | `/api/v1/auth/passkeys/` | `?user=` (CIXCI admin only) | `[{id, name, created_at, last_used_at}]` |
+| POST | `/api/v1/auth/passkeys/register/options/` | — (signed in) | `{state, options}` |
+| POST | `/api/v1/auth/passkeys/register/` | `state`, `credential`, `name` | passkey row, 201 |
+| DELETE | `/api/v1/auth/passkeys/{id}/` | own, or any for a CIXCI admin | 204 |

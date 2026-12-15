@@ -4,6 +4,12 @@ Historical implementation changes belong in Git history and existing release gui
 they are not reconstructed as newly verified facts here. Add meaningful entries
 chronologically with task, reason, files/features/contracts, verification and risk.
 
+## 2026-12-15 — TASK-097 — Email code and passkey sign-in
+
+- New sign-in ways for every user (BR-TEN-005); packages webauthn 3.0.1 and @simplewebauthn/browser 14.0.0 (approved);
+  migration tenant 0016 (two new tables).
+- Verification: 12 new tests (software authenticator), full suite, frontend checks, rolled-back clone probe.
+
 ## 2026-12-15 — TASK-096 — Buyer add is per device
 
 - A product goes out with only the devices the buyer added it for (BR-EXP-002): export file and storefront API.

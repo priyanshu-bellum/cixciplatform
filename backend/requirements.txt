@@ -32,6 +32,8 @@ sentry-sdk==2.77.0
 # Utils
 python-decouple==3.8
 cryptography==50.0.2
+# Passkey sign-in (WebAuthn): verifies registrations and assertions (TASK-097, user approved 2026-12-15)
+webauthn==3.0.1
 Pillow==10.4.0
 python-dateutil==2.9.0
 openpyxl==3.1.5

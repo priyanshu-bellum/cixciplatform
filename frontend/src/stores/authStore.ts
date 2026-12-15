@@ -19,6 +19,8 @@ interface AuthState {
   loading: boolean
   initialized: boolean
   login: (email: string, password: string) => Promise<void>
+  /** Sign in with tokens from an email code or a passkey. */
+  signInWithTokens: (tokens: { access: string; refresh: string }) => Promise<void>
   logout: () => void
   fetchMe: () => Promise<void>
 }
@@ -37,6 +39,21 @@ export const useAuthStore = create<AuthState>((set) => ({
       const me = await api.get('/tenant/users/me/')
       set({ user: me.data, loading: false, initialized: true })
     } catch (err) {
+      set({ loading: false })
+      throw err
+    }
+  },
+
+  signInWithTokens: async (tokens) => {
+    set({ loading: true })
+    try {
+      localStorage.setItem('access', tokens.access)
+      localStorage.setItem('refresh', tokens.refresh)
+      const me = await api.get('/tenant/users/me/')
+      set({ user: me.data, loading: false, initialized: true })
+    } catch (err) {
+      localStorage.removeItem('access')
+      localStorage.removeItem('refresh')
       set({ loading: false })
       throw err
     }

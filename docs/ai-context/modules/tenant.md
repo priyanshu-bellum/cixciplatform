@@ -36,7 +36,7 @@ effective regional shipping fee. Ambiguous fees fail eligibility rather than gue
 
 ## Rules, security, tests and precautions
 
-Rules: BR-TEN-001/002, BR-AUTH-001, BR-REG-001, BR-AUD-001. Preserve both company
+Rules: BR-TEN-001/002, BR-TEN-005, BR-AUTH-001, BR-REG-001, BR-AUD-001. Preserve both company
 and entity scope. The middleware only adds a lazy scope; it does not replace DRF,
 queryset and service checks. Never authorize solely from a UI role label.
 
@@ -58,6 +58,16 @@ some hooks. Clarify fallback/membership semantics before changing authority.
   `DELETE /tenant/users/<id>/` -> `{result}`. Company lists exclude `archived` unless `status=` or
   `include_archived=true`; user lists exclude removed users.
 - CLI commands purge_vendor_company / purge_vendor_products stay for bulk operator runs.
+
+## Sign-in by email code or passkey (TASK-097, BR-TEN-005)
+
+`login_methods.py` holds both ways and `issue_login` (same checks and tokens as the password sign-in);
+`login_views.py` the public endpoints (no authenticator, ScopedRateThrottle `login_code` / `passkey_login`) and
+passkey management; `login_models.py` EmailLoginCode (hash only) and Passkey (public key, sign count). Passkey
+challenges live in the cache for 5 minutes and are taken once. RP ID is `cixci.com` for *.cixci.com
+(`WEBAUTHN_RP_ID` overrides); the expected origin is the request's https Origin on that domain, else FRONTEND_URL.
+Audit records of users without a company use the platform scope UUID(int=0). Tests:
+[login methods](../../../backend/tests/test_login_methods.py).
 
 ## Maintenance mode (TASK-035, BR-OPS-001)
 

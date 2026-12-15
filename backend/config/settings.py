@@ -241,6 +241,8 @@ REST_FRAMEWORK = {
         "csv_import": "10/hour",      # CSV imports: 10/hour (heavy operations)
         "export": "20/hour",          # Exports: 20/hour
         "webhook": "100/minute",      # Webhooks: 100/minute
+        "login_code": "30/hour",      # Email sign-in codes requested/entered per IP (TASK-097)
+        "passkey_login": "120/hour",  # Passkey sign-in attempts per IP (TASK-097)
     },
     "DEFAULT_PAGINATION_CLASS": "config.pagination.CixciCursorPagination",
     "PAGE_SIZE": 50,
@@ -270,6 +272,9 @@ SIMPLE_JWT = {
 # ─── CORS ─────────────────────────────────────────────────────────────────────
 FRONTEND_URL = config("FRONTEND_URL", default="http://localhost:5173")
 CORS_ALLOWED_ORIGINS = [FRONTEND_URL]
+# Passkeys belong to this domain. Empty: cixci.com for any *.cixci.com FRONTEND_URL (one passkey for
+# test and live), else the FRONTEND_URL host (apps/tenant/login_methods.py).
+WEBAUTHN_RP_ID = config("WEBAUTHN_RP_ID", default="")
 CORS_ALLOW_CREDENTIALS = True
 
 from corsheaders.defaults import default_headers

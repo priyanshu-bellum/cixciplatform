@@ -708,3 +708,4 @@ class RegionChangeEvent(models.Model):
 
 
 from .maintenance_models import PlatformMaintenance  # noqa: E402,F401
+from .login_models import EmailLoginCode, Passkey  # noqa: E402,F401

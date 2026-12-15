@@ -2,6 +2,12 @@
 
 Active task: TASK-019 — in_progress.
 
+TASK-097 (2026-12-15, uncommitted on main): backend tenant/{login_models,login_methods,login_views,models}.py,
+urls/auth.py, migrations/0016, templates/emails/login_code.html, config/settings.py, requirements.txt (webauthn),
+tests/test_login_methods.py, schema.yml; docker-compose.prod.yml, env examples; frontend package.json/lock
+(@simplewebauthn/browser), components/security/*, LoginPage, StubPages (Settings), stores/authStore.ts.
+Next: push on request; deploy (image rebuild + migrate); real-device check on testnew.
+
 TASK-096 (2026-12-15, uncommitted on main): backend catalog/{buyer_added,api,models,tasks}.py, migrations/0054,
 tests/test_buyer_device_scoped_add.py; frontend catalog/{CatalogPage,BuyerAddButton,BuyerDevicePicker,
 CompatibilityTab}.tsx, dialogs/ExportDialog.tsx, hooks/useBuyerAddProduct.ts. Next: push on request; deploy runs

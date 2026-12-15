@@ -1075,6 +1075,26 @@ paths:
               schema:
                 $ref: '#/components/schemas/AuditRecord'
           description: ''
+  /api/v1/auth/email-code/request/:
+    post:
+      operationId: v1_auth_email_code_request_create
+      tags:
+      - v1
+      security:
+      - {}
+      responses:
+        '200':
+          description: No response body
+  /api/v1/auth/email-code/verify/:
+    post:
+      operationId: v1_auth_email_code_verify_create
+      tags:
+      - v1
+      security:
+      - {}
+      responses:
+        '200':
+          description: No response body
   /api/v1/auth/login/:
     post:
       operationId: v1_auth_login_create
@@ -1118,6 +1138,84 @@ paths:
             schema:
               $ref: '#/components/schemas/TokenBlacklistRequest'
         required: true
+      responses:
+        '200':
+          description: No response body
+  /api/v1/auth/passkey/options/:
+    post:
+      operationId: v1_auth_passkey_options_create
+      tags:
+      - v1
+      security:
+      - {}
+      responses:
+        '200':
+          description: No response body
+  /api/v1/auth/passkey/verify/:
+    post:
+      operationId: v1_auth_passkey_verify_create
+      tags:
+      - v1
+      security:
+      - {}
+      responses:
+        '200':
+          description: No response body
+  /api/v1/auth/passkeys/:
+    get:
+      operationId: v1_auth_passkeys_retrieve
+      description: Your passkeys; a CIXCI admin may list another user's with ?user=<id>.
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/v1/auth/passkeys/{id}/:
+    delete:
+      operationId: v1_auth_passkeys_destroy
+      description: 'Remove a passkey: your own, or any user''s for a CIXCI admin (a
+        lost device).'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/v1/auth/passkeys/register/:
+    post:
+      operationId: v1_auth_passkeys_register_create
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/v1/auth/passkeys/register/options/:
+    post:
+      operationId: v1_auth_passkeys_register_options_create
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
       responses:
         '200':
           description: No response body

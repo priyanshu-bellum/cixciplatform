@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import PasskeysCard from '../components/security/PasskeysCard'
 import { useAuthStore } from '../stores/authStore'
 import api from '../lib/apiClient'
 
@@ -328,6 +329,7 @@ export function SettingsPage() {
   }
 
   // Modals / Dialog state
+  const [passkeyUser, setPasskeyUser] = useState<{ id: string; label: string } | null>(null)
   const [showCompanyModal, setShowCompanyModal] = useState(false)
   const [showEntityModal, setShowEntityModal] = useState(false)
   const [showUserModal, setShowUserModal] = useState(false)
@@ -1138,6 +1140,10 @@ export function SettingsPage() {
             </div>
           </div>
 
+          <div style={{ marginBottom: 20 }}>
+            <PasskeysCard />
+          </div>
+
           <div className="card">
             <div className="section-header">
               <span className="section-title">API & Integrations</span>
@@ -1601,7 +1607,12 @@ export function SettingsPage() {
                             <Chip label="Org User" size="small" color="info" />
                           )}
                         </TableCell>
-                        <TableCell>
+                        <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                          {/* A lost device: the admin removes the user's passkeys (BR-TEN-005). */}
+                          <Button variant="outlined" size="small" sx={{ mr: 1 }}
+                            onClick={() => setPasskeyUser({ id: u.id, label: `${u.first_name} ${u.last_name}`.trim() || u.email })}>
+                            Passkeys
+                          </Button>
                           <Button
                             variant="outlined"
                             color="error"
@@ -1631,6 +1642,12 @@ export function SettingsPage() {
           )}
         </Box>
       )}
+
+      <Dialog open={!!passkeyUser} onClose={() => setPasskeyUser(null)} maxWidth="sm" fullWidth>
+        <DialogContent>
+          {passkeyUser && <PasskeysCard userId={passkeyUser.id} title={`Passkeys of ${passkeyUser.label}`} />}
+        </DialogContent>
+      </Dialog>
 
       {/* DELETE CONFIRM MODAL */}
       <Dialog open={!!deleteConfirm} onClose={() => setDeleteConfirm(null)} maxWidth="xs" fullWidth>

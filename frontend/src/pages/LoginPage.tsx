@@ -16,7 +16,13 @@ import StorefrontIcon from '@mui/icons-material/Storefront'
 import InventoryIcon from '@mui/icons-material/Inventory'
 import DevicesIcon from '@mui/icons-material/Devices'
 import HandshakeIcon from '@mui/icons-material/Handshake'
+import Button from '@mui/material/Button'
+import Divider from '@mui/material/Divider'
+import FingerprintIcon from '@mui/icons-material/Fingerprint'
+import MailOutlineIcon from '@mui/icons-material/MailOutlined'
 import { useAuthStore } from '../stores/authStore'
+import EmailCodeSignIn from '../components/security/EmailCodeSignIn'
+import { passkeyError, passkeySignIn, passkeysSupported } from '../components/security/passkeys'
 import api from '../lib/apiClient'
 import { useSnackbar } from '../components/feedback/SnackbarProvider'
 import { useThemeMode } from '../theme/ThemeProvider'
@@ -28,7 +34,11 @@ export default function LoginPage() {
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
-  const { login, loading } = useAuthStore()
+  const { login, loading, signInWithTokens } = useAuthStore()
+  // Other ways in (BR-TEN-005): a code sent by email, or a passkey.
+  const [useCode, setUseCode] = useState(false)
+  const [passkeyBusy, setPasskeyBusy] = useState(false)
+  const [canPasskey] = useState(passkeysSupported)
   const navigate = useNavigate()
   const { showSnackbar } = useSnackbar()
   const { mode } = useThemeMode()
@@ -46,6 +56,19 @@ export default function LoginPage() {
       navigate('/')
     } catch {
       setError('Invalid email or password.')
+    }
+  }
+
+  const handlePasskey = async () => {
+    setError('')
+    setPasskeyBusy(true)
+    try {
+      await signInWithTokens(await passkeySignIn())
+      navigate('/')
+    } catch (err) {
+      setError(passkeyError(err, 'The passkey could not be used to sign in.'))
+    } finally {
+      setPasskeyBusy(false)
     }
   }
 
@@ -232,11 +255,13 @@ export default function LoginPage() {
             <Typography variant="body2" color="text.secondary">
               {showForgot
                 ? "Enter your email and we'll send a reset link."
-                : 'Enter your credentials to access your account.'}
+                : useCode
+                  ? 'Sign in with a code sent to your email.'
+                  : 'Enter your credentials to access your account.'}
             </Typography>
           </Box>
 
-          {error && !showForgot && (
+          {error && !showForgot && !useCode && (
             <Alert severity="error" sx={{ mb: 2.5, borderRadius: 1.5 }}>{error}</Alert>
           )}
 
@@ -294,7 +319,10 @@ export default function LoginPage() {
                 </Box>
               </form>
             )
+          ) : useCode ? (
+            <EmailCodeSignIn initialEmail={email} onSignedIn={() => navigate('/')} onBack={() => setUseCode(false)} />
           ) : (
+            <>
             <form onSubmit={handleSubmit}>
               <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 500, mb: 0.5 }}>
                 Email address
@@ -359,6 +387,22 @@ export default function LoginPage() {
                 Sign in
               </LoadingButton>
             </form>
+            <Divider sx={{ my: 3, fontSize: 12, color: 'text.secondary' }}>or</Divider>
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.25 }}>
+              <Button fullWidth variant="outlined" size="large" startIcon={<MailOutlineIcon />}
+                onClick={() => { setError(''); setUseCode(true) }}
+                sx={{ borderRadius: 1.5, textTransform: 'none', fontWeight: 600, py: 1.1 }}>
+                Email me a sign-in code
+              </Button>
+              {canPasskey && (
+                <LoadingButton fullWidth variant="outlined" size="large" startIcon={<FingerprintIcon />}
+                  loading={passkeyBusy} onClick={handlePasskey}
+                  sx={{ borderRadius: 1.5, textTransform: 'none', fontWeight: 600, py: 1.1 }}>
+                  Sign in with a passkey
+                </LoadingButton>
+              )}
+            </Box>
+            </>
           )}
 
           <Typography

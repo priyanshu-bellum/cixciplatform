@@ -2,6 +2,9 @@
 
 Active task: TASK-019 — in_progress.
 
+TASK-097 (2026-12-15, in progress, uncommitted): sign-in by email code or passkey (BR-TEN-005); new packages; migration
+tenant 0016. Browser check with a real device pending.
+
 TASK-096 (2026-12-15, in progress, uncommitted): buyer add is per device; only added devices go out as compatibility
 (BR-EXP-002). Migration catalog 0054 (additive). Browser check pending.
 
