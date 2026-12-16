@@ -42,4 +42,8 @@ Tests: [validation](../../../backend/tests/test_media_validation.py),
 Test settings disable some runtime media gates for fixtures: enable them explicitly
 when validating buyer visibility. Live storage signing/upload was not exercised.
 
+TASK-100: read stored image bytes through the configured storage (`default_storage`, as the proxy and renditions
+do), never by `MediaAsset.storage_provider`: its model default is "s3" and synced images keep a value that does not say
+where the file is. Buyer/admin downloads use `shared_api._read_stored_file`.
+
 TASK-068 (BR-MED-002): a CIXCI admin may activate a product without an image; buyer visibility/export still need one.

@@ -2,6 +2,10 @@
 
 Active task: TASK-019 — in_progress.
 
+TASK-100 (2026-12-17, pushed to main): backend apps/shared_api.py (_read_stored_file, BuyerProductImagesViewSet
+downloads), tests/test_buyer_product_images.py, tests/test_device_market_scope.py; frontend BuyerProductImagesPage,
+pages/devices/{DeviceMarketFields.tsx,deviceMarket.ts}. Next: deploy; admin retries a download.
+
 TASK-099 (2026-12-16, pushed to main 2026-12-17): backend devices/{models,market_scope,services,serializers,views,urls}.py,
 migrations 0007-0008, catalog/{compatibility_contract,mapping_api}.py, tenant/models.py, tests/test_device_market_scope.py;
 frontend pages/devices/{DeviceMarketFields.tsx,deviceMarket.ts,DeviceCards.tsx}, DevicesPage, catalog/MissingDevicesTab.

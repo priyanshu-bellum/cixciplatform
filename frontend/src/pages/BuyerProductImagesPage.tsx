@@ -23,6 +23,8 @@ import InputLabel from '@mui/material/InputLabel'
 import CircularProgress from '@mui/material/CircularProgress'
 import Checkbox from '@mui/material/Checkbox'
 import Tooltip from '@mui/material/Tooltip'
+import Snackbar from '@mui/material/Snackbar'
+import Alert from '@mui/material/Alert'
 import SearchIcon from '@mui/icons-material/Search'
 import ImageIcon from '@mui/icons-material/ImageOutlined'
 import DownloadIcon from '@mui/icons-material/Download'
@@ -65,6 +67,28 @@ interface ImageItem {
   url: string
 }
 
+/** The server's message for a failed download; the body of a blob request arrives as a Blob. */
+async function downloadErrorText(error: unknown, fallback: string) {
+  const data = (error as { response?: { data?: unknown } })?.response?.data
+  try {
+    const body = data instanceof Blob ? JSON.parse(await data.text()) : data
+    if (body && typeof body === 'object' && typeof (body as { error?: unknown }).error === 'string') return (body as { error: string }).error
+  } catch { /* not JSON */ }
+  return fallback
+}
+
+/** Saves a downloaded blob; the object URL is released after the browser has started the save. */
+function saveBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  document.body.appendChild(link)
+  link.click()
+  document.body.removeChild(link)
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
 export default function BuyerProductImagesPage() {
   // A CIXCI admin sees every product's images without exporting them (TASK-073).
   const { user } = useAuthStore()
@@ -77,6 +101,7 @@ export default function BuyerProductImagesPage() {
   const [filterCategory, setFilterCategory] = useState('')
   const [galleryProduct, setGalleryProduct] = useState<ProductRow | null>(null)
   const [downloading, setDownloading] = useState<string | null>(null)
+  const [downloadError, setDownloadError] = useState<string | null>(null)
   const [selectedImages, setSelectedImages] = useState<Set<string>>(new Set())
 
   useEffect(() => {
@@ -127,17 +152,9 @@ export default function BuyerProductImagesPage() {
         responseType: 'blob',
       })
       const contentType = String(resp.headers['content-type'] || 'image/png')
-      const blob = new Blob([resp.data], { type: contentType })
-      const url = URL.createObjectURL(blob)
-      const link = document.createElement('a')
-      link.href = url
-      link.download = filename
-      document.body.appendChild(link)
-      link.click()
-      document.body.removeChild(link)
-      URL.revokeObjectURL(url)
-    } catch {
-      console.error('Download failed')
+      saveBlob(new Blob([resp.data], { type: contentType }), filename)
+    } catch (error) {
+      setDownloadError(await downloadErrorText(error, 'The image could not be downloaded. Please try again.'))
     } finally {
       setDownloading(null)
     }
@@ -149,17 +166,9 @@ export default function BuyerProductImagesPage() {
       const resp = await api.get(`/media/buyer-product-images/${product.id}/download-all/`, {
         responseType: 'blob',
       })
-      const blob = new Blob([resp.data], { type: 'application/zip' })
-      const url = URL.createObjectURL(blob)
-      const link = document.createElement('a')
-      link.href = url
-      link.download = `${product.sku}_images.zip`
-      document.body.appendChild(link)
-      link.click()
-      document.body.removeChild(link)
-      URL.revokeObjectURL(url)
-    } catch {
-      console.error('ZIP download failed')
+      saveBlob(new Blob([resp.data], { type: 'application/zip' }), `${product.sku}_images.zip`)
+    } catch (error) {
+      setDownloadError(await downloadErrorText(error, 'The images could not be downloaded. Please try again.'))
     } finally {
       setDownloading(null)
     }
@@ -177,17 +186,9 @@ export default function BuyerProductImagesPage() {
         })
         zip.file(img.filename, resp.data)
       }))
-      const blob = await zip.generateAsync({ type: 'blob' })
-      const url = URL.createObjectURL(blob)
-      const link = document.createElement('a')
-      link.href = url
-      link.download = `${product.sku}_selected_images.zip`
-      document.body.appendChild(link)
-      link.click()
-      document.body.removeChild(link)
-      URL.revokeObjectURL(url)
-    } catch {
-      console.error('Selected download failed')
+      saveBlob(await zip.generateAsync({ type: 'blob' }), `${product.sku}_selected_images.zip`)
+    } catch (error) {
+      setDownloadError(await downloadErrorText(error, 'The selected images could not be downloaded. Please try again.'))
     } finally {
       setDownloading(null)
     }
@@ -492,6 +493,10 @@ export default function BuyerProductImagesPage() {
           </>
         )}
       </Dialog>
+
+      <Snackbar open={!!downloadError} autoHideDuration={8000} onClose={() => setDownloadError(null)} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
+        <Alert severity="error" variant="filled" onClose={() => setDownloadError(null)}>{downloadError}</Alert>
+      </Snackbar>
     </Box>
   )
 }

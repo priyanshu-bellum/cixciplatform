@@ -2,7 +2,7 @@
 
 export type MarketScope = 'GLOBAL' | 'CARRIER_BUYER_SPECIFIC'
 export type Purpose = 'ACCESSORY_SUPPORT' | 'BYOD_SUPPORT' | 'DEVICE_SALES'
-export interface MarketOwner { id: string; name: string; kind: string; is_active: boolean; linked_company_name?: string | null }
+export interface MarketOwner { id: string; name: string; kind: string; is_active: boolean; linked_company?: string | null; linked_company_name?: string | null }
 export interface MarketValue {
   scope: MarketScope
   ownerId: string | null

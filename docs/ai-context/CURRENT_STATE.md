@@ -2,6 +2,9 @@
 
 Active task: TASK-019 — in_progress.
 
+TASK-100 (2026-12-17, pushed to main): Product Images downloads read the configured storage; brand dialog links a buyer
+company. No migration.
+
 TASK-099 (2026-12-16, pushed to main 2026-12-17): device market scope and buyer eligibility per use (BR-DEV-010).
 Migrations devices 0007 (schema) and 0008 (GLOBAL baseline).
 

@@ -1893,6 +1893,22 @@ class LaunchEventViewSet(CheckAccessMixin, viewsets.ModelViewSet):
 
 # ── Buyer Product Images ──────────────────────────────────────────────────────
 
+def _read_stored_file(storage_key):
+    """Bytes of a stored file, or None. Reads the configured storage, as the image proxy and renditions do:
+    MediaAsset.storage_provider does not say where a file is (its default is "s3" and synced images keep it
+    whatever storage holds them), so following it gave 404s and empty ZIPs on GCS."""
+    if not storage_key:
+        return None
+    from django.core.files.storage import default_storage
+    try:
+        with default_storage.open(storage_key, "rb") as handle:
+            return handle.read()
+    except Exception as exc:
+        import logging
+        logging.getLogger("apps.media").warning("Could not read stored file %s: %s", storage_key, exc)
+        return None
+
+
 class BuyerProductImagesViewSet(CheckAccessMixin, viewsets.ViewSet):
     """
     Buyer-facing, product-centric image library (read-only).
@@ -2119,64 +2135,22 @@ class BuyerProductImagesViewSet(CheckAccessMixin, viewsets.ViewSet):
             from rest_framework.exceptions import NotFound
             raise NotFound("Image not found for this product.")
 
-        import os
-        from django.conf import settings
-        from django.http import FileResponse
+        data = _read_stored_file(asset.storage_key)
+        if not data:
+            return Response({"error": "This image file could not be found in storage."}, status=404)
 
-        data = None
-        provider = (asset.storage_provider or "local").lower()
-        try:
-            if provider == "gcs":
-                bucket_name = getattr(settings, "GS_BUCKET_NAME", None)
-                if bucket_name:
-                    client = get_gcs_client()
-                    blob = client.bucket(bucket_name).blob(asset.storage_key)
-                    data = blob.download_as_bytes()
-            elif provider == "s3":
-                import boto3
-                s3_client = boto3.client(
-                    "s3",
-                    aws_access_key_id=settings.AWS_ACCESS_KEY_ID,
-                    aws_secret_access_key=settings.AWS_SECRET_ACCESS_KEY,
-                    region_name=getattr(settings, "AWS_S3_REGION_NAME", "us-east-1"),
-                    endpoint_url=getattr(settings, "AWS_S3_ENDPOINT_URL", None),
-                )
-                obj = s3_client.get_object(
-                    Bucket=settings.AWS_STORAGE_BUCKET_NAME, Key=asset.storage_key,
-                )
-                data = obj["Body"].read()
-            else:
-                full_path = os.path.join(settings.MEDIA_ROOT, asset.storage_key)
-                if os.path.exists(full_path):
-                    from apps.media.services import log_media_audit
-                    log_media_audit(
-                        event_code="media.buyer_image.downloaded",
-                        description=f"Buyer downloaded image {asset.id} for product {product.id}",
-                        asset_id=asset.id,
-                        company_id=getattr(company, "id", None),
-                        actor_id=request.user.id,
-                    )
-                    response = FileResponse(open(full_path, "rb"), content_type=asset.mime_type or "image/png")
-                    response["Content-Disposition"] = f'attachment; filename="{product.sku}_{asset.original_filename}"'
-                    return response
-        except Exception:
-            pass
-
-        if data:
-            from apps.media.services import log_media_audit
-            log_media_audit(
-                event_code="media.buyer_image.downloaded",
-                description=f"Buyer downloaded image {asset.id} for product {product.id}",
-                asset_id=asset.id,
-                company_id=getattr(company, "id", None),
-                actor_id=request.user.id,
-            )
-            from django.http import HttpResponse
-            response = HttpResponse(data, content_type=asset.mime_type or "image/png")
-            response["Content-Disposition"] = f'attachment; filename="{product.sku}_{asset.original_filename}"'
-            return response
-
-        return Response({"error": "Image file not found in storage."}, status=404)
+        from apps.media.services import log_media_audit
+        from django.http import HttpResponse
+        log_media_audit(
+            event_code="media.buyer_image.downloaded",
+            description=f"Buyer downloaded image {asset.id} for product {product.id}",
+            asset_id=asset.id,
+            company_id=getattr(company, "id", None),
+            actor_id=request.user.id,
+        )
+        response = HttpResponse(data, content_type=asset.mime_type or "image/png")
+        response["Content-Disposition"] = f'attachment; filename="{product.sku}_{asset.original_filename}"'
+        return response
 
     @action(detail=True, methods=["get"], url_path="download-all")
     def download_all(self, request, pk=None):
@@ -2188,49 +2162,23 @@ class BuyerProductImagesViewSet(CheckAccessMixin, viewsets.ViewSet):
             return Response({"error": "No images available for this product."}, status=404)
 
         import io
-        import os
         import zipfile
-        from django.conf import settings
         from django.http import HttpResponse
 
         buf = io.BytesIO()
+        written = 0
         with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
             for idx, asset in enumerate(assets):
-                file_data = None
-                provider = (asset.storage_provider or "local").lower()
-                try:
-                    if provider == "gcs":
-                        bucket_name = getattr(settings, "GS_BUCKET_NAME", None)
-                        if bucket_name:
-                            client = get_gcs_client()
-                            blob = client.bucket(bucket_name).blob(asset.storage_key)
-                            file_data = blob.download_as_bytes()
-                    elif provider == "s3":
-                        import boto3
-                        s3_client = boto3.client(
-                            "s3",
-                            aws_access_key_id=settings.AWS_ACCESS_KEY_ID,
-                            aws_secret_access_key=settings.AWS_SECRET_ACCESS_KEY,
-                            region_name=getattr(settings, "AWS_S3_REGION_NAME", "us-east-1"),
-                            endpoint_url=getattr(settings, "AWS_S3_ENDPOINT_URL", None),
-                        )
-                        obj = s3_client.get_object(
-                            Bucket=settings.AWS_STORAGE_BUCKET_NAME, Key=asset.storage_key,
-                        )
-                        file_data = obj["Body"].read()
-                    else:
-                        full_path = os.path.join(settings.MEDIA_ROOT, asset.storage_key)
-                        if os.path.exists(full_path):
-                            with open(full_path, "rb") as fh:
-                                file_data = fh.read()
-                except Exception:
-                    continue
-
+                file_data = _read_stored_file(asset.storage_key)
                 if file_data:
                     is_primary = str(asset.id) == str(product.primary_image_reference)
                     prefix = "primary_" if is_primary else f"{idx+1:02d}_"
                     fname = f"{prefix}{asset.original_filename}"
                     zf.writestr(fname, file_data)
+                    written += 1
+
+        if not written:
+            return Response({"error": "The image files for this product could not be found in storage."}, status=404)
 
         buf.seek(0)
         from apps.media.services import log_media_audit

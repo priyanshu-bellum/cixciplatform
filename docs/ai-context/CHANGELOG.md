@@ -4,6 +4,12 @@ Historical implementation changes belong in Git history and existing release gui
 they are not reconstructed as newly verified facts here. Add meaningful entries
 chronologically with task, reason, files/features/contracts, verification and risk.
 
+## 2026-12-17 — TASK-100 — Product Images downloads
+
+- Downloads read the configured storage instead of MediaAsset.storage_provider (404 and empty ZIP on GCS); errors shown
+  on the page. Brand dialog: optional linked buyer company and brand editing (TASK-099 follow-up).
+- Verification: image download suites, market scope suite, clone probe.
+
 ## 2026-12-16 — TASK-099 — Device market scope
 
 - Carrier/MVNO-specific devices with brand labels, purpose policies and per-use My Devices (BR-DEV-010); retailer

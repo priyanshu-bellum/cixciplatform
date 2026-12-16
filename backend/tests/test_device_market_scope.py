@@ -121,12 +121,15 @@ def test_another_carrier_or_an_untyped_buyer_does_not_see_the_brand_device(celer
     assert AuditRecord.objects.filter(event_code="devices.portfolio.add_denied").count() == 2
 
 
-def test_the_brands_own_company_sees_its_device_once_linked(celero):
+def test_the_brands_own_company_sees_its_device_once_linked(admin_client, celero, vendor_company):
     device, boost, _ = celero
     company, _, client = other_buyer("Boost Buyer", "wireless_carrier")
     assert not listed(client, device)
-    boost.linked_company = company
-    boost.save()
+    url = f"/api/v1/devices/market-owners/{boost.pk}/"
+    assert admin_client.patch(url, {"linked_company": str(vendor_company.pk)}, format="json").status_code == 400
+    linked = admin_client.patch(url, {"linked_company": str(company.pk)}, format="json")
+    assert linked.status_code == 200 and linked.data["linked_company_name"] == "Boost Buyer"
+    assert AuditRecord.objects.filter(event_code="devices.market_owner.updated").exists()
     assert listed(client, device)
 
 

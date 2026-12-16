@@ -204,3 +204,31 @@ class TestBuyerProductImageDownload:
         assert resp.status_code == 200
         assert resp["Content-Type"] == "application/zip"
         assert ".zip" in resp["Content-Disposition"]
+
+    @override_settings(MEDIA_READINESS_ENFORCE_BUYER=False)
+    def test_download_reads_configured_storage_whatever_provider_says(self, buyer_client, admin_client, buyer_portfolio, vendor_product, product_image):
+        """Synced images keep storage_provider "s3" (the model default) although the configured storage holds
+        them; downloads gave 404 and an empty ZIP on GCS. They read the configured storage, like the image proxy."""
+        import io
+        import zipfile
+        from django.core.files.base import ContentFile
+        from django.core.files.storage import default_storage
+        MediaAsset.objects.filter(pk=product_image.pk).update(storage_provider="s3")
+        STORED = b"PNG stored bytes"
+        default_storage.save(product_image.storage_key, ContentFile(STORED))
+        base = f"/api/v1/media/buyer-product-images/{vendor_product.id}/"
+
+        for client in (buyer_client, admin_client):
+            single = client.get(f"{base}download-image/{product_image.id}/")
+            assert single.status_code == 200
+            assert single.content == STORED
+            archive = client.get(f"{base}download-all/")
+            assert archive.status_code == 200
+            assert zipfile.ZipFile(io.BytesIO(archive.content)).namelist() == ["primary_front.png"]
+
+        # A file missing from storage is a clear 404, never an empty ZIP.
+        default_storage.delete(product_image.storage_key)
+        assert buyer_client.get(f"{base}download-image/{product_image.id}/").status_code == 404
+        missing = buyer_client.get(f"{base}download-all/")
+        assert missing.status_code == 404
+        assert "could not be found" in missing.data["error"]

@@ -30,6 +30,10 @@ const USES: { purpose: Purpose; label: string; help: string }[] = [
   { purpose: 'DEVICE_SALES', label: 'Device sales', help: 'Who may sell the phone itself. Nobody can until Device Sales subscriptions exist on CIXCI.' },
   { purpose: 'BYOD_SUPPORT', label: 'BYOD support', help: 'Recorded for later: BYOD is not available on CIXCI yet.' },
 ]
+type BrandForm = { id?: string; name: string; kind: string; linked_company: string | null }
+type BuyerCompany = { id: string; name: string }
+const blankBrand = (): BrandForm => ({ name: '', kind: 'carrier', linked_company: null })
+
 const RULES: Record<string, string> = {
   allow_all: 'Every buyer', owner_and_retailers: "Retailers and the brand's own company", owner_only: "Only the brand's own company", deny: 'Nobody',
 }
@@ -50,14 +54,22 @@ export default function DeviceMarketFields({ value, onChange, deviceId, withUses
 }) {
   const queryClient = useQueryClient()
   const [showUses, setShowUses] = useState(false)
-  const [newBrand, setNewBrand] = useState<{ name: string; kind: string } | null>(null)
+  const [newBrand, setNewBrand] = useState<BrandForm | null>(null)
   const owners = useQuery<MarketOwner[]>({ queryKey: ['market-owners'], queryFn: () => api.get('/devices/market-owners/').then(r => r.data) })
   const stored = useQuery<PolicyRow[]>({
     queryKey: ['device-purpose-policies', deviceId], enabled: !!deviceId,
     queryFn: () => api.get(`/devices/devices/${deviceId}/`).then(r => r.data.purpose_policies || []),
   })
+  const buyers = useQuery<BuyerCompany[]>({
+    queryKey: ['buyer-companies-for-brands'], enabled: !!newBrand,
+    queryFn: async () => {
+      const data = (await api.get('/tenant/companies/', { params: { company_type: 'buyer', paginate: 'false' } })).data
+      return (Array.isArray(data) ? data : data.results || []).map((row: BuyerCompany) => ({ id: row.id, name: row.name }))
+    },
+  })
   const create = useMutation({
-    mutationFn: (brand: { name: string; kind: string }) => api.post('/devices/market-owners/', brand).then(r => r.data as MarketOwner),
+    mutationFn: ({ id, ...brand }: BrandForm) =>
+      (id ? api.patch(`/devices/market-owners/${id}/`, brand) : api.post('/devices/market-owners/', brand)).then(r => r.data as MarketOwner),
     onSuccess: owner => {
       void queryClient.invalidateQueries({ queryKey: ['market-owners'] })
       onChange({ ...value, ownerId: owner.id })
@@ -106,11 +118,19 @@ export default function DeviceMarketFields({ value, onChange, deviceId, withUses
               </Box>
             </li>
           )}
-          noOptionsText={<Button size="small" onClick={() => setNewBrand({ name: '', kind: 'carrier' })}>Add a new brand</Button>}
+          noOptionsText={<Button size="small" onClick={() => { create.reset(); setNewBrand(blankBrand()) }}>Add a new brand</Button>}
           renderInput={params => <TextField {...params} label="Carrier / MVNO / brand *" placeholder="e.g. Cricket, Boost Mobile"
             helperText="A brand label; it does not need to be a CIXCI buyer." />}
         />
-        <Button size="small" sx={{ mt: 0.5, textTransform: 'none' }} onClick={() => setNewBrand({ name: '', kind: 'carrier' })}>+ Add a new brand</Button>
+        <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mt: 0.5 }}>
+          <Button size="small" sx={{ textTransform: 'none' }} onClick={() => { create.reset(); setNewBrand(blankBrand()) }}>+ Add a new brand</Button>
+          {owner && (
+            <Button size="small" sx={{ textTransform: 'none' }}
+              onClick={() => { create.reset(); setNewBrand({ id: owner.id, name: owner.name, kind: owner.kind, linked_company: owner.linked_company ?? null }) }}>
+              Edit {owner.name}
+            </Button>
+          )}
+        </Box>
       </Collapse>
       <Alert severity="info" icon={false} sx={{ mt: 1, py: 0.25, fontSize: 13 }}>
         <strong>Accessory support:</strong> {who} can add it to My Devices and sell its compatible accessories.
@@ -148,12 +168,12 @@ export default function DeviceMarketFields({ value, onChange, deviceId, withUses
       </Collapse>
 
       <Dialog open={!!newBrand} onClose={() => !create.isPending && setNewBrand(null)} maxWidth="xs" fullWidth>
-        <DialogTitle>Add a brand</DialogTitle>
+        <DialogTitle>{newBrand?.id ? 'Edit brand' : 'Add a brand'}</DialogTitle>
         <DialogContent>
           <Typography sx={{ fontSize: 13, color: 'text.secondary', mb: 1.5 }}>
             A carrier, MVNO, retailer or private-label brand. It is a label only; no buyer company is created.
           </Typography>
-          {create.isError && <Alert severity="error" sx={{ mb: 1.5 }}>{errorText(create.error, 'The brand could not be added.')}</Alert>}
+          {create.isError && <Alert severity="error" sx={{ mb: 1.5 }}>{errorText(create.error, 'The brand could not be saved.')}</Alert>}
           <TextField autoFocus fullWidth size="small" label="Brand name" value={newBrand?.name || ''} sx={{ mb: 1.5 }}
             onChange={event => setNewBrand(prev => prev && { ...prev, name: event.target.value })} />
           <FormControl size="small" fullWidth>
@@ -162,11 +182,19 @@ export default function DeviceMarketFields({ value, onChange, deviceId, withUses
               {KINDS.map(kind => <MenuItem key={kind.value} value={kind.value}>{kind.label}</MenuItem>)}
             </Select>
           </FormControl>
+          <Autocomplete
+            size="small" sx={{ mt: 1.5 }} options={buyers.data || []} loading={buyers.isLoading}
+            value={(buyers.data || []).find(company => company.id === newBrand?.linked_company) || null}
+            getOptionLabel={option => option.name} isOptionEqualToValue={(a, b) => a.id === b.id}
+            onChange={(_, picked) => setNewBrand(prev => prev && { ...prev, linked_company: picked?.id ?? null })}
+            renderInput={params => <TextField {...params} label="Linked buyer company (optional)"
+              helperText="If this brand is a buyer on CIXCI, pick its company. That company becomes the brand's own company and can use the brand's devices." />}
+          />
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setNewBrand(null)} disabled={create.isPending}>Cancel</Button>
           <Button variant="contained" disabled={!newBrand?.name.trim() || create.isPending} onClick={() => newBrand && create.mutate(newBrand)}>
-            {create.isPending ? 'Adding…' : 'Add brand'}
+            {create.isPending ? 'Saving…' : newBrand?.id ? 'Save brand' : 'Add brand'}
           </Button>
         </DialogActions>
       </Dialog>
