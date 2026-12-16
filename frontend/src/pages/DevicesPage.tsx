@@ -59,6 +59,8 @@ import { useSnackbar } from '../components/feedback/SnackbarProvider'
 import { formatCurrency, formatDate } from '../lib/formatters'
 import { MONO_FONT } from '../theme/typography'
 import { DeviceCard, PortfolioDeviceCard, DeviceCardSkeleton, DeviceStat } from './devices/DeviceCards'
+import DeviceMarketFields from './devices/DeviceMarketFields'
+import { type MarketValue, newMarket, marketFrom, marketPayload, marketError } from './devices/deviceMarket'
 
 function parseApiError(err: any, fallback: string = 'An error occurred'): string {
   const data = err?.response?.data
@@ -201,6 +203,7 @@ export default function DevicesPage() {
   const [addBluetooth, setAddBluetooth] = useState('')
   const [addWireless, setAddWireless] = useState<string[]>([])
   const [addWatchCase, setAddWatchCase] = useState('')
+  const [addMarket, setAddMarket] = useState<MarketValue>(newMarket)
   const [addError, setAddError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
 
@@ -291,6 +294,7 @@ export default function DevicesPage() {
   const [editBluetooth, setEditBluetooth] = useState('')
   const [editWireless, setEditWireless] = useState<string[]>([])
   const [editWatchCase, setEditWatchCase] = useState('')
+  const [editMarket, setEditMarket] = useState<MarketValue>(newMarket)
   const [editError, setEditError] = useState('')
   const [isSubmittingEdit, setIsSubmittingEdit] = useState(false)
 
@@ -393,6 +397,7 @@ export default function DevicesPage() {
   }
 
   const resetAddState = () => {
+    setAddMarket(newMarket())
     setAddManufacturer('')
     setAddName('')
     setAddDeviceType('')
@@ -647,6 +652,7 @@ export default function DevicesPage() {
 
   const handleRowClick = (d: any) => {
     setEditingDevice(d)
+    setEditMarket(marketFrom(d))
     setEditTab('details')
     setEditManufacturer(d.manufacturer || '')
     setEditName(d.name || '')
@@ -716,12 +722,18 @@ export default function DevicesPage() {
       return
     }
 
+    if (marketError(editMarket)) {
+      setEditError(marketError(editMarket))
+      setIsSubmittingEdit(false)
+      return
+    }
     const payload: any = {
       manufacturer: editManufacturer,
       name: editName.trim(),
       device_type: editDeviceType,
       launch_date: editLaunchDate ? formatLaunchDate(editLaunchDate) : null,
       lifecycle_status: editStatus,
+      ...marketPayload(editMarket),
     }
 
     // Dynamic validation and payload based on device type compatibility_rules
@@ -842,12 +854,18 @@ export default function DevicesPage() {
       return
     }
 
+    if (marketError(addMarket)) {
+      setAddError(marketError(addMarket))
+      setIsSubmitting(false)
+      return
+    }
     const payload: any = {
       manufacturer: addManufacturer,
       name: addName.trim(),
       device_type: addDeviceType,
       launch_date: formatLaunchDate(addLaunchDate),
       lifecycle_status: 'available',
+      ...marketPayload(addMarket),
     }
 
     // Dynamic validation and payload based on device type compatibility_rules
@@ -1297,6 +1315,7 @@ export default function DevicesPage() {
                   status={getDisplayStatus(d.lifecycle_status, d.launch_date)}
                   launchDate={d.launch_date ? formatLaunchDate(d.launch_date) : null}
                   onOpen={() => handleRowClick(d)}
+                  brandLabel={d.market_scope === 'CARRIER_BUYER_SPECIFIC' ? (isBuyer ? `${d.market_owner_name} · Accessory support` : `Carrier: ${d.market_owner_name}`) : null}
                   showPortfolioAction={isBuyer}
                   inPortfolio={portfolioDeviceIds.has(d.id)}
                   onAddToPortfolio={() => handleAdd(d.id)}
@@ -1490,7 +1509,9 @@ export default function DevicesPage() {
                   status={getDisplayStatus(ref.device_status, ref.device_launch_date) || 'available'}
                   addedDate={formatDate(ref.created_at)}
                   active={!!ref.active_flag}
-                  canViewProducts={!!(ref.active_flag && ref.has_accessories)}
+                  canViewProducts={!!(ref.active_flag && ref.has_accessories && ref.accessory_support?.allowed !== false)}
+                  brandLabel={ref.market_scope === 'CARRIER_BUYER_SPECIFIC' ? ref.market_owner_name : null}
+                  notice={ref.active_flag && ref.accessory_support?.allowed === false ? `Not eligible for accessories: ${ref.accessory_support.reason}` : null}
                   onOpen={() => handlePortfolioDeviceClick(ref)}
                   onViewProducts={() => navigate(`/catalog?tab=projection&compat_device_id=${ref.device}`)}
                   onRemove={() => handleRemoveClick(ref.device, ref.device_name)}
@@ -1619,7 +1640,9 @@ export default function DevicesPage() {
                     bluetooth_compatibility: setAddBluetooth, wireless_charging_compatibility: value => setAddWireless(value.split('+').filter(Boolean)),
                     storage_expansion_compatibility: setAddStorage, memory_capacity: setAddMaxStorage, compatible_watch_case_size: setAddWatchCase }
                   setters[field]?.(value)
-                }} /></Box>            </Box>
+                }} /></Box>
+              <Box sx={{ gridColumn: '1 / -1' }}><DeviceMarketFields value={addMarket} onChange={setAddMarket} /></Box>
+            </Box>
           </DialogContent>
           <DialogActions>
             <Button onClick={() => setShowAddModal(false)} disabled={isSubmitting}>
@@ -2215,7 +2238,18 @@ export default function DevicesPage() {
                     bluetooth_compatibility: setEditBluetooth, wireless_charging_compatibility: value => setEditWireless(value.split('+').filter(Boolean)),
                     storage_expansion_compatibility: setEditStorage, memory_capacity: setEditMaxStorage, compatible_watch_case_size: setEditWatchCase }
                   setters[field]?.(value)
-                }} /></Box>              </Box>
+                }} /></Box>
+              <Box sx={{ gridColumn: '1 / -1' }}>
+                {isCixciAdmin ? (
+                  <DeviceMarketFields key={editingDevice?.id} value={editMarket} onChange={setEditMarket} deviceId={editingDevice?.id} />
+                ) : editingDevice?.market_scope === 'CARRIER_BUYER_SPECIFIC' && (
+                  <Alert severity="info">
+                    <strong>{editingDevice.market_owner_name}-branded device.</strong> Available for accessory support: you can sell its
+                    compatible accessories. CIXCI does not offer this device itself for sale.
+                  </Alert>
+                )}
+              </Box>
+              </Box>
             </DialogContent>
             <DialogActions>
               <Button onClick={() => setEditingDevice(null)}>

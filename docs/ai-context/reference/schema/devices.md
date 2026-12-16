@@ -3,6 +3,20 @@
 Generated from Django metadata using test settings. No database queried.
 This describes checked-in definitions, not applied/deployed schema.
 
+## devices.MarketOwner
+
+Brand label (TASK-099). Table `device_market_owner`: `id`, `name` (unique), `kind` (carrier/mvno/retailer/
+private_label), `external_reference`, `linked_company` FK tenant.Company (null), `is_active`, `created_by`, timestamps.
+
+## devices.DevicePurposePolicy
+
+Admin rule per device and use (TASK-099). Table `device_purpose_policy`: `id`, `device` FK, `purpose`
+(ACCESSORY_SUPPORT/DEVICE_SALES/BYOD_SUPPORT), `rule` (allow_all/owner_and_retailers/owner_only/deny), `reason`,
+`reference`, `actor_reference`, `effective_from`, `superseded_at` (null = active; unique active per device+purpose).
+Device adds `market_scope` (GLOBAL/CARRIER_BUYER_SPECIFIC, default GLOBAL, indexed) and `market_owner` FK (PROTECT);
+BuyerDevicePortfolioReference adds `portfolio_use` (default ACCESSORY_SUPPORT; unique together with device, buyer,
+company, entity).
+
 ## devices.BuyerDevicePortfolioChangeRecord
 
 Table: `device_buyer_portfolio_change_record`. Source: [backend/apps/devices/models.py](../../../../backend/apps/devices/models.py).

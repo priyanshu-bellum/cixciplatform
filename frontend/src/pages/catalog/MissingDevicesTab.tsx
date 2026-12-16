@@ -1,3 +1,5 @@
+import DeviceMarketFields from '../devices/DeviceMarketFields'
+import { type MarketValue, newMarket, marketError } from '../devices/deviceMarket'
 import { Fragment, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Alert, AlertTitle, Autocomplete, Box, Button, Chip, CircularProgress, Collapse, Dialog, DialogActions, DialogContent,
@@ -248,6 +250,7 @@ function AddDeviceDialog({ row, listing, busy, error, onClose, onSubmit }: { row
   const [type, setType] = useState(listing.device_types.some(item => item.code === row.suggested_device_type) ? row.suggested_device_type! : '')
   const [compat, setCompat] = useState<Record<string, string>>({})
   const [launchDate, setLaunchDate] = useState('')
+  const [market, setMarket] = useState<MarketValue>(newMarket)
   const existing = typeof manufacturer === 'string' ? listing.manufacturers.find(item => item.name.toLowerCase() === manufacturerName.toLowerCase()) : manufacturer
   const selectedType = listing.device_types.find(item => item.code === type)
   const typeName = selectedType?.name
@@ -256,7 +259,7 @@ function AddDeviceDialog({ row, listing, busy, error, onClose, onSubmit }: { row
   const missingAnswers = Object.keys(COMPATIBILITY_LABELS).filter(field => rules[field]?.mode === 'required' && !compat[field]
     && !(field === 'memory_capacity' && (!compat.storage_expansion_compatibility || compat.storage_expansion_compatibility === 'Not Compatible'))
     && !(field === 'wireless_charging_compatibility' && type === 'tablet'))
-  const ready = !!manufacturerName && !!name.trim() && !!type && !!launchDate && !missingAnswers.length
+  const ready = !!manufacturerName && !!name.trim() && !!type && !!launchDate && !missingAnswers.length && !marketError(market)
   return <Dialog open onClose={busy ? undefined : onClose} maxWidth="sm" fullWidth>
     <DialogTitle>Add device to the catalog</DialogTitle>
     <DialogContent>
@@ -287,6 +290,7 @@ function AddDeviceDialog({ row, listing, busy, error, onClose, onSubmit }: { row
         )}
         {!!type && missingAnswers.length > 0 && <Typography variant="caption" color="warning.main">
           Required for {typeName}: {missingAnswers.map(field => COMPATIBILITY_LABELS[field]).join(', ')}</Typography>}
+        <DeviceMarketFields value={market} onChange={setMarket} withUses={false} />
         {ready && <Typography variant="body2" color="text.secondary">Will be saved as <b>{manufacturerName} {name.trim()}</b> · {typeName}</Typography>}
       </Stack>
     </DialogContent>
@@ -296,6 +300,7 @@ function AddDeviceDialog({ row, listing, busy, error, onClose, onSubmit }: { row
         onClick={() => {
           const compatValues = Object.fromEntries(Object.entries(compat).filter(([, v]) => v))
           onSubmit({ device_name: name.trim(), device_type_code: type, launch_date: launchDate,
+            market_scope: market.scope, market_owner_id: market.scope === 'CARRIER_BUYER_SPECIFIC' ? market.ownerId : null,
             ...(existing ? { manufacturer_id: existing.id } : { manufacturer_name: manufacturerName }), ...compatValues })
         }}>
         {busy ? 'Adding…' : 'Add device and map products'}</Button>

@@ -3835,6 +3835,21 @@ paths:
         schema:
           type: string
           format: uuid
+      - in: query
+        name: market_owner
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: market_scope
+        schema:
+          type: string
+          enum:
+          - CARRIER_BUYER_SPECIFIC
+          - GLOBAL
+        description: |-
+          * `GLOBAL` - Global
+          * `CARRIER_BUYER_SPECIFIC` - Carrier/MVNO-specific
       - name: ordering
         required: false
         in: query
@@ -5081,10 +5096,129 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/v1/devices/market-owners/:
+    get:
+      operationId: v1_devices_market_owners_list
+      description: |-
+        Carrier / MVNO / retailer / private-label brands devices are associated with (BR-DEV-010).
+        CIXCI admins manage them; a brand is a label and never creates a buyer company.
+      parameters:
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MarketOwner'
+          description: ''
+    post:
+      operationId: v1_devices_market_owners_create
+      description: |-
+        Carrier / MVNO / retailer / private-label brands devices are associated with (BR-DEV-010).
+        CIXCI admins manage them; a brand is a label and never creates a buyer company.
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MarketOwnerRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MarketOwnerRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MarketOwnerRequest'
+        required: true
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MarketOwner'
+          description: ''
+  /api/v1/devices/market-owners/{id}/:
+    get:
+      operationId: v1_devices_market_owners_retrieve
+      description: |-
+        Carrier / MVNO / retailer / private-label brands devices are associated with (BR-DEV-010).
+        CIXCI admins manage them; a brand is a label and never creates a buyer company.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MarketOwner'
+          description: ''
+    patch:
+      operationId: v1_devices_market_owners_partial_update
+      description: |-
+        Carrier / MVNO / retailer / private-label brands devices are associated with (BR-DEV-010).
+        CIXCI admins manage them; a brand is a label and never creates a buyer company.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedMarketOwnerRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedMarketOwnerRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedMarketOwnerRequest'
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MarketOwner'
+          description: ''
   /api/v1/devices/portfolio/add/:
     post:
       operationId: v1_devices_portfolio_add_create
-      description: Add a device to My Devices portfolio.
+      description: Add a device to My Devices portfolio for a use (accessory support
+        by default).
       tags:
       - v1
       requestBody:
@@ -20409,6 +20543,17 @@ components:
         has_accessories:
           type: string
           readOnly: true
+        market_scope:
+          type: string
+          readOnly: true
+        market_owner_name:
+          type: string
+          readOnly: true
+        accessory_support:
+          type: string
+          readOnly: true
+        portfolio_use:
+          $ref: '#/components/schemas/PortfolioUseEnum'
         active_flag:
           type: boolean
         change_source:
@@ -20427,6 +20572,7 @@ components:
           format: date-time
           readOnly: true
       required:
+      - accessory_support
       - change_source
       - created_at
       - current_portfolio_snapshot_reference
@@ -20443,12 +20589,16 @@ components:
       - has_accessories
       - id
       - last_change_timestamp
+      - market_owner_name
+      - market_scope
     BuyerPortfolioReferenceRequest:
       type: object
       properties:
         device:
           type: string
           format: uuid
+        portfolio_use:
+          $ref: '#/components/schemas/PortfolioUseEnum'
         active_flag:
           type: boolean
         change_source:
@@ -22152,15 +22302,25 @@ components:
         * `NONE` - None
     DeviceDetail:
       type: object
+      description: Market scope fields on device reads (BR-DEV-010).
       properties:
         id:
           type: string
           format: uuid
           readOnly: true
+        market_owner_name:
+          type: string
+          readOnly: true
+        market_owner_kind:
+          type: string
+          readOnly: true
         manufacturer_name:
           type: string
           readOnly: true
         device_type_name:
+          type: string
+          readOnly: true
+        purpose_policies:
           type: string
           readOnly: true
         launch_date:
@@ -22227,12 +22387,18 @@ components:
         compatible_watch_case_size:
           type: string
           maxLength: 50
+        market_scope:
+          $ref: '#/components/schemas/MarketScopeEnum'
         device_type:
           type: string
           format: uuid
         manufacturer:
           type: string
           format: uuid
+        market_owner:
+          type: string
+          format: uuid
+          nullable: true
       required:
       - created_at
       - device_type
@@ -22240,10 +22406,14 @@ components:
       - id
       - manufacturer
       - manufacturer_name
+      - market_owner_kind
+      - market_owner_name
       - name
+      - purpose_policies
       - updated_at
     DeviceDetailRequest:
       type: object
+      description: Market scope fields on device reads (BR-DEV-010).
       properties:
         launch_date:
           type: string
@@ -22302,12 +22472,18 @@ components:
         compatible_watch_case_size:
           type: string
           maxLength: 50
+        market_scope:
+          $ref: '#/components/schemas/MarketScopeEnum'
         device_type:
           type: string
           format: uuid
         manufacturer:
           type: string
           format: uuid
+        market_owner:
+          type: string
+          format: uuid
+          nullable: true
       required:
       - device_type
       - manufacturer
@@ -22319,6 +22495,12 @@ components:
         id:
           type: string
           format: uuid
+          readOnly: true
+        market_owner_name:
+          type: string
+          readOnly: true
+        market_owner_kind:
+          type: string
           readOnly: true
         manufacturer_name:
           type: string
@@ -22390,12 +22572,18 @@ components:
         compatible_watch_case_size:
           type: string
           maxLength: 50
+        market_scope:
+          $ref: '#/components/schemas/MarketScopeEnum'
         device_type:
           type: string
           format: uuid
         manufacturer:
           type: string
           format: uuid
+        market_owner:
+          type: string
+          format: uuid
+          nullable: true
       required:
       - created_at
       - device_type
@@ -22403,6 +22591,8 @@ components:
       - id
       - manufacturer
       - manufacturer_name
+      - market_owner_kind
+      - market_owner_name
       - name
       - updated_at
     DeviceType:
@@ -24112,6 +24302,18 @@ components:
         * `damaged` - Damaged
         * `defective` - Defective
         * `other` - Other
+    KindEnum:
+      enum:
+      - carrier
+      - mvno
+      - retailer
+      - private_label
+      type: string
+      description: |-
+        * `carrier` - Carrier
+        * `mvno` - MVNO
+        * `retailer` - Retailer
+        * `private_label` - Private label
     LaunchEvent:
       type: object
       properties:
@@ -24382,6 +24584,75 @@ components:
         * `pending` - Pending
         * `approved` - Approved
         * `rejected` - Rejected
+    MarketOwner:
+      type: object
+      description: A device brand (carrier, MVNO, retailer or private label); never
+        a buyer company (BR-DEV-010).
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          maxLength: 120
+        kind:
+          $ref: '#/components/schemas/KindEnum'
+        external_reference:
+          type: string
+          maxLength: 200
+        linked_company:
+          type: string
+          format: uuid
+          nullable: true
+        linked_company_name:
+          type: string
+          readOnly: true
+        is_active:
+          type: boolean
+        device_count:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - device_count
+      - id
+      - linked_company_name
+      - name
+    MarketOwnerRequest:
+      type: object
+      description: A device brand (carrier, MVNO, retailer or private label); never
+        a buyer company (BR-DEV-010).
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        kind:
+          $ref: '#/components/schemas/KindEnum'
+        external_reference:
+          type: string
+          maxLength: 200
+        linked_company:
+          type: string
+          format: uuid
+          nullable: true
+        is_active:
+          type: boolean
+      required:
+      - name
+    MarketScopeEnum:
+      enum:
+      - GLOBAL
+      - CARRIER_BUYER_SPECIFIC
+      type: string
+      description: |-
+        * `GLOBAL` - Global
+        * `CARRIER_BUYER_SPECIFIC` - Carrier/MVNO-specific
     MatchResultStatusEnum:
       enum:
       - matched
@@ -27091,6 +27362,7 @@ components:
           nullable: true
     PatchedDeviceDetailRequest:
       type: object
+      description: Market scope fields on device reads (BR-DEV-010).
       properties:
         launch_date:
           type: string
@@ -27149,12 +27421,18 @@ components:
         compatible_watch_case_size:
           type: string
           maxLength: 50
+        market_scope:
+          $ref: '#/components/schemas/MarketScopeEnum'
         device_type:
           type: string
           format: uuid
         manufacturer:
           type: string
           format: uuid
+        market_owner:
+          type: string
+          format: uuid
+          nullable: true
     PatchedDeviceTypeRequest:
       type: object
       properties:
@@ -27501,6 +27779,26 @@ components:
           $ref: '#/components/schemas/MapExceptionStatusEnum'
         approval_notes:
           type: string
+    PatchedMarketOwnerRequest:
+      type: object
+      description: A device brand (carrier, MVNO, retailer or private label); never
+        a buyer company (BR-DEV-010).
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        kind:
+          $ref: '#/components/schemas/KindEnum'
+        external_reference:
+          type: string
+          maxLength: 200
+        linked_company:
+          type: string
+          format: uuid
+          nullable: true
+        is_active:
+          type: boolean
     PatchedMediaAssetRequest:
       type: object
       properties:
@@ -28496,6 +28794,16 @@ components:
       - status
       - vendor_name
       - watermark
+    PortfolioUseEnum:
+      enum:
+      - ACCESSORY_SUPPORT
+      - DEVICE_SALES
+      - BYOD_SUPPORT
+      type: string
+      description: |-
+        * `ACCESSORY_SUPPORT` - Accessory support
+        * `DEVICE_SALES` - Device sales
+        * `BYOD_SUPPORT` - BYOD support
     PreferenceOutcomeEnum:
       enum:
       - send

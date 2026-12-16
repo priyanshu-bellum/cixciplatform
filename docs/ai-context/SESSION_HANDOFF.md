@@ -2,6 +2,11 @@
 
 Active task: TASK-019 — in_progress.
 
+TASK-099 (2026-12-16, pushed to main 2026-12-17): backend devices/{models,market_scope,services,serializers,views,urls}.py,
+migrations 0007-0008, catalog/{compatibility_contract,mapping_api}.py, tenant/models.py, tests/test_device_market_scope.py;
+frontend pages/devices/{DeviceMarketFields.tsx,deviceMarket.ts,DeviceCards.tsx}, DevicesPage, catalog/MissingDevicesTab.
+Next: deploy runs migrate; admin reclassifies carrier devices; set buyer types (Telco Cellular MVNO).
+
 TASK-098 (2026-12-15, uncommitted on main): backend tenant/{capability_catalog,services,views,serializers,models}.py,
 migrations/0017, tests/test_capability_access.py, apps/tenant/test_services.py, tests/test_device_bugs_qa_report.py,
 schema.yml; frontend pages/AccessPage.tsx, StubPages (Settings modal), CompanyUsersPage, App.tsx, Sidebar, AppLayout,

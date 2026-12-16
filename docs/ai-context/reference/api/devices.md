@@ -296,3 +296,15 @@ service calls and conditional response redaction must be read in source.
 
 Frontend consumers (resource-path text matches; confirm action callers): [frontend/src/pages/DevicesPage.tsx](../../../../frontend/src/pages/DevicesPage.tsx).
 
+
+
+## Market scope (TASK-099, BR-DEV-010)
+
+| Method | Endpoint | Notes |
+|---|---|---|
+| GET/POST/PATCH | `/api/v1/devices/market-owners/` | Brands; buyers read active ones, CIXCI admins create/update (audited `devices.market_owner.*`) |
+| POST/PUT/PATCH | `/api/v1/devices/devices/` | CIXCI admin: `market_scope`, `market_owner` (required for CARRIER_BUYER_SPECIFIC), `purpose_policies` `{PURPOSE: {rule, reason, reference}}` (rule `default` returns to the default) |
+| GET | `/api/v1/devices/devices/` | Buyers get only devices allowed for accessory support; `search` matches the brand; filters `market_scope`, `market_owner`; rows carry `market_owner_name` |
+| POST | `/api/v1/devices/portfolio/add/` | `portfolio_use` (default ACCESSORY_SUPPORT); DEVICE_SALES and BYOD refused with a reason |
+| GET | `/api/v1/devices/portfolio/my_devices/` | rows add `market_scope`, `market_owner_name`, `portfolio_use`, `accessory_support {allowed, reason}` |
+| POST | `/api/v1/catalog/missing-devices/add_device/` | also `market_scope`, `market_owner_id` |

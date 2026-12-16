@@ -3,7 +3,7 @@ Device Catalog — Serializers
 """
 from rest_framework import serializers
 from .models import (
-    Device, DeviceType, Manufacturer,
+    Device, DeviceType, Manufacturer, MarketOwner,
     FeatureGroup, FeatureValue, DeviceFeatureAssignment, DeviceCapabilityEvidence,
     CompatibilityMarker, DataQualityException, SuggestedNormalization,
     BuyerDevicePortfolioReference, BuyerDevicePortfolioSnapshot, BuyerDevicePortfolioChangeRecord,
@@ -78,7 +78,56 @@ class ManufacturerSerializer(serializers.ModelSerializer):
         read_only_fields = ["id", "created_at"]
 
 
-class DeviceListSerializer(serializers.ModelSerializer):
+class MarketOwnerSerializer(serializers.ModelSerializer):
+    """A device brand (carrier, MVNO, retailer or private label); never a buyer company (BR-DEV-010)."""
+    linked_company_name = serializers.CharField(source="linked_company.name", read_only=True, default=None)
+    device_count = serializers.SerializerMethodField()
+
+    class Meta:
+        model = MarketOwner
+        fields = ["id", "name", "kind", "external_reference", "linked_company", "linked_company_name", "is_active", "device_count", "created_at"]
+        read_only_fields = ["id", "created_at"]
+
+    def get_device_count(self, obj):
+        return obj.devices.count()
+
+    def validate_name(self, value):
+        value = " ".join(str(value or "").split())
+        if not value:
+            raise serializers.ValidationError("Enter the brand name.")
+        others = MarketOwner.objects.filter(name__iexact=value)
+        if self.instance:
+            others = others.exclude(pk=self.instance.pk)
+        if others.exists():
+            raise serializers.ValidationError("This brand already exists.")
+        return value
+
+    def validate_linked_company(self, value):
+        if value is not None and value.company_type != "buyer":
+            raise serializers.ValidationError("Link a buyer company.")
+        return value
+
+
+class MarketFieldsMixin(serializers.Serializer):
+    """Market scope fields on device reads (BR-DEV-010)."""
+    market_owner_name = serializers.CharField(source="market_owner.name", read_only=True, default=None)
+    market_owner_kind = serializers.CharField(source="market_owner.kind", read_only=True, default=None)
+
+
+def validate_market(attrs, instance):
+    """Carrier/MVNO-specific needs a brand; Global keeps none. Unknown scopes are refused by the field."""
+    scope = attrs.get("market_scope", instance.market_scope if instance else "GLOBAL")
+    owner = attrs.get("market_owner", instance.market_owner if instance else None)
+    if scope == "CARRIER_BUYER_SPECIFIC" and owner is None:
+        raise serializers.ValidationError({"market_owner": "Choose the carrier, MVNO or brand of a carrier/MVNO-specific device."})
+    if scope == "GLOBAL" and owner is not None:
+        attrs["market_owner"] = None
+    if owner is not None and not owner.is_active and attrs.get("market_owner") is not None:
+        raise serializers.ValidationError({"market_owner": "This brand is turned off."})
+    return attrs
+
+
+class DeviceListSerializer(MarketFieldsMixin, serializers.ModelSerializer):
     """Compact serializer for list views."""
     manufacturer_name = serializers.CharField(source="manufacturer.name", read_only=True)
     device_type_name = serializers.CharField(source="device_type.name", read_only=True)
@@ -102,9 +151,18 @@ class DeviceListSerializer(serializers.ModelSerializer):
         return ret
 
 
-class DeviceDetailSerializer(serializers.ModelSerializer):
+class DeviceDetailSerializer(MarketFieldsMixin, serializers.ModelSerializer):
     manufacturer_name = serializers.CharField(source="manufacturer.name", read_only=True)
     device_type_name = serializers.CharField(source="device_type.name", read_only=True)
+    purpose_policies = serializers.SerializerMethodField()
+
+    def get_purpose_policies(self, obj):
+        """Each use's rule, for CIXCI admins only (BR-DEV-010)."""
+        request = self.context.get("request")
+        if not (request and getattr(request.user, "is_cixci_admin", False)):
+            return None
+        from .market_scope import policy_summary
+        return policy_summary(obj)
     launch_date = serializers.CharField(required=False, allow_null=True, allow_blank=True)
 
     class Meta:
@@ -200,7 +258,7 @@ class DeviceDetailSerializer(serializers.ModelSerializer):
         except CompatibilityValidationError as error:
             raise serializers.ValidationError(error.message_dict) from error
 
-        return attrs
+        return validate_market(attrs, self.instance)
 
     def create(self, validated_data):
         actor_id = validated_data.pop("actor_id", None)
@@ -303,6 +361,17 @@ class BuyerPortfolioReferenceSerializer(serializers.ModelSerializer):
     device_status = serializers.CharField(source="device.lifecycle_status", read_only=True)
     device_launch_date = serializers.DateField(source="device.launch_date", read_only=True)
     has_accessories = serializers.SerializerMethodField()
+    market_scope = serializers.CharField(source="device.market_scope", read_only=True)
+    market_owner_name = serializers.CharField(source="device.market_owner.name", read_only=True, default=None)
+    accessory_support = serializers.SerializerMethodField()
+
+    def get_accessory_support(self, obj):
+        """Whether this buyer may still use the device for accessory support, and why not (BR-DEV-010)."""
+        request = self.context.get("request")
+        company = getattr(getattr(getattr(request, "user", None), "entity", None), "company", None)
+        from .market_scope import decide
+        allowed, reason = decide(company, obj.device, obj.portfolio_use)
+        return {"allowed": allowed, "reason": reason}
 
     def get_has_accessories(self, obj):
         from apps.catalog.models import ProductCompatibilityAssertion
@@ -318,7 +387,7 @@ class BuyerPortfolioReferenceSerializer(serializers.ModelSerializer):
             "id", "device", "device_name", "device_manufacturer",
             "device_manufacturer_id", "device_type", "device_type_id",
             "device_sku", "device_model_number", "device_status", "device_launch_date",
-            "has_accessories",
+            "has_accessories", "market_scope", "market_owner_name", "accessory_support", "portfolio_use",
             "active_flag", "change_source", "last_change_timestamp",
             "current_portfolio_snapshot_reference", "created_at",
         ]

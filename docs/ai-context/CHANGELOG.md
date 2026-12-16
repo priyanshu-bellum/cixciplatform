@@ -4,6 +4,12 @@ Historical implementation changes belong in Git history and existing release gui
 they are not reconstructed as newly verified facts here. Add meaningful entries
 chronologically with task, reason, files/features/contracts, verification and risk.
 
+## 2026-12-16 — TASK-099 — Device market scope
+
+- Carrier/MVNO-specific devices with brand labels, purpose policies and per-use My Devices (BR-DEV-010); retailer
+  accessory support without affiliation; other carriers excluded by default. Migrations devices 0007-0008.
+- Verification: 12 acceptance tests, full suite, frontend checks, clone migration and probe.
+
 ## 2026-12-15 — TASK-098 — Access & Permissions
 
 - Capability catalog with readable names and audiences; buyer/vendor base access moved from code into company

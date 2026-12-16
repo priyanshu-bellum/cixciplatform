@@ -84,6 +84,42 @@ class ChangeSource(models.TextChoices):
 
 # ─── Device Taxonomy ──────────────────────────────────────────────────────────
 
+class MarketScope(models.TextChoices):
+    """Whom a device is marketed for (BR-DEV-010). GLOBAL is the default and the rollout baseline."""
+    GLOBAL = "GLOBAL", "Global"
+    CARRIER_BUYER_SPECIFIC = "CARRIER_BUYER_SPECIFIC", "Carrier/MVNO-specific"
+
+
+class PortfolioUse(models.TextChoices):
+    """Why a buyer has a device in My Devices; each use is granted separately (BR-DEV-010)."""
+    ACCESSORY_SUPPORT = "ACCESSORY_SUPPORT", "Accessory support"
+    DEVICE_SALES = "DEVICE_SALES", "Device sales"
+    BYOD_SUPPORT = "BYOD_SUPPORT", "BYOD support"
+
+
+class MarketOwner(models.Model):
+    """A carrier, MVNO, retailer or private-label brand a device is associated with (e.g. Cricket,
+    Boost Mobile). A label, not a tenant: it may optionally point at the buyer company of that brand
+    once it is onboarded, which then counts as the device's own company."""
+    KINDS = [("carrier", "Carrier"), ("mvno", "MVNO"), ("retailer", "Retailer"), ("private_label", "Private label")]
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    name = models.CharField(max_length=120, unique=True)
+    kind = models.CharField(max_length=20, choices=KINDS, default="carrier")
+    external_reference = models.CharField(max_length=200, blank=True)
+    linked_company = models.ForeignKey("tenant.Company", null=True, blank=True, on_delete=models.SET_NULL, related_name="market_brands")
+    is_active = models.BooleanField(default=True)
+    created_by = models.UUIDField(null=True, blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "device_market_owner"
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+
 class DeviceType(models.Model):
     """Top-level device taxonomy (e.g. Smartphone, Tablet, Wearable)."""
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -159,6 +195,10 @@ class Device(models.Model):
     storage_expansion_compatibility = models.CharField(max_length=50, default="Not Compatible", blank=True)
     maximum_supported_storage = models.CharField(max_length=50, default="Not Compatible", blank=True)
     compatible_watch_case_size = models.CharField(max_length=50, default="Not Compatible", blank=True)
+
+    # Market scope (BR-DEV-010): set only by a CIXCI admin; imports that omit it keep the stored value.
+    market_scope = models.CharField(max_length=30, choices=MarketScope.choices, default=MarketScope.GLOBAL, db_index=True)
+    market_owner = models.ForeignKey(MarketOwner, null=True, blank=True, on_delete=models.PROTECT, related_name="devices")
 
     class Meta:
         db_table = "device_device"
@@ -490,6 +530,33 @@ class SuggestedNormalization(models.Model):
 
 # ─── My Devices (Buyer Device Portfolio) ─────────────────────────────────────
 
+class DevicePurposePolicy(models.Model):
+    """A CIXCI admin's rule for one use of one device (BR-DEV-010). Only exceptions are stored: no
+    active row means the default for the device's scope. A change closes the current row
+    (superseded_at) and opens a new one, so history is kept."""
+    RULES = [
+        ("allow_all", "Every eligible buyer"),
+        ("owner_and_retailers", "Retailers and the brand's own company"),
+        ("owner_only", "Only the brand's own company"),
+        ("deny", "Nobody"),
+    ]
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    device = models.ForeignKey(Device, on_delete=models.CASCADE, related_name="purpose_policies")
+    purpose = models.CharField(max_length=20, choices=PortfolioUse.choices)
+    rule = models.CharField(max_length=30, choices=RULES)
+    reason = models.TextField(blank=True)
+    reference = models.CharField(max_length=300, blank=True, help_text="Contract or approval reference")
+    actor_reference = models.UUIDField(null=True, blank=True)
+    effective_from = models.DateTimeField(default=timezone.now)
+    superseded_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "device_purpose_policy"
+        indexes = [models.Index(fields=["device", "purpose", "superseded_at"])]
+        constraints = [models.UniqueConstraint(fields=["device", "purpose"], condition=models.Q(superseded_at__isnull=True),
+                                               name="one_active_purpose_policy")]
+
+
 class BuyerDevicePortfolioReference(models.Model):
     """
     Each device a buyer has in their My Devices portfolio.
@@ -510,12 +577,14 @@ class BuyerDevicePortfolioReference(models.Model):
     change_source = models.CharField(max_length=30, choices=ChangeSource.choices)
     last_change_timestamp = models.DateTimeField(default=timezone.now)
     current_portfolio_snapshot_reference = models.UUIDField(null=True, blank=True)
+    # Each use is its own row; existing rows are accessory support (BR-DEV-010).
+    portfolio_use = models.CharField(max_length=20, choices=PortfolioUse.choices, default=PortfolioUse.ACCESSORY_SUPPORT, db_index=True)
 
     created_at = models.DateTimeField(default=timezone.now)
 
     class Meta:
         db_table = "device_buyer_portfolio_reference"
-        unique_together = [("device", "buyer_reference", "company_scope_reference", "buyer_entity_reference")]
+        unique_together = [("device", "buyer_reference", "company_scope_reference", "buyer_entity_reference", "portfolio_use")]
         indexes = [
             models.Index(fields=["buyer_reference", "company_scope_reference", "active_flag"]),
         ]

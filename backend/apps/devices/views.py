@@ -35,6 +35,7 @@ from .serializers import (
 from .services import add_device_to_portfolio, remove_device_from_portfolio
 
 import logging
+import uuid
 
 logger = logging.getLogger(__name__)
 
@@ -167,6 +168,81 @@ class ManufacturerViewSet(CheckAccessMixin, viewsets.ModelViewSet):
             )
 
 
+def _record_market_change(user, device, before, policies):
+    """Audit a market scope/owner change, apply purpose policies sent with the save, and have
+    affected buyers rebuild their accessory catalog (BR-DEV-010). A scope change never touches
+    compatibility mappings, My Devices rows, orders or exports."""
+    import json
+    from apps.audit.models import AuditRecord
+    from .market_scope import mark_buyers_stale, set_policy
+    from .models import PortfolioUse
+    changed = False
+    after = (device.market_scope, device.market_owner_id)
+    if before is None or before != after:
+        changed = before is not None
+        AuditRecord.objects.create(event_code="devices.device.market_scope_set", status="success", actor_reference=user.id,
+            company_scope_reference=uuid.UUID(int=0), source_module="devices", source_record_type="Device", source_record_id=device.id,
+            event_description=json.dumps({"before": {"scope": before[0], "owner": str(before[1]) if before and before[1] else None} if before else None,
+                                          "after": {"scope": after[0], "owner": str(after[1]) if after[1] else None,
+                                                    "owner_name": device.market_owner.name if device.market_owner else None}}))
+    if isinstance(policies, dict):
+        for purpose, value in policies.items():
+            if purpose not in PortfolioUse.values or not isinstance(value, dict):
+                continue
+            if set_policy(device, purpose, value.get("rule"), user.id, value.get("reason", ""), value.get("reference", "")):
+                changed = True
+                AuditRecord.objects.create(event_code="devices.device.purpose_policy_set", status="success", actor_reference=user.id,
+                    company_scope_reference=uuid.UUID(int=0), source_module="devices", source_record_type="Device", source_record_id=device.id,
+                    event_description=json.dumps({"purpose": purpose, "rule": value.get("rule") or "default",
+                                                  "reason": value.get("reason", ""), "reference": value.get("reference", "")}))
+    if changed:
+        mark_buyers_stale([device.id])
+
+
+class MarketOwnerViewSet(viewsets.ModelViewSet):
+    """Carrier / MVNO / retailer / private-label brands devices are associated with (BR-DEV-010).
+    CIXCI admins manage them; a brand is a label and never creates a buyer company."""
+    permission_classes = [IsAuthenticated]
+    pagination_class = None
+    http_method_names = ["get", "post", "patch", "head", "options"]
+
+    def get_serializer_class(self):
+        from .serializers import MarketOwnerSerializer
+        return MarketOwnerSerializer
+
+    def get_queryset(self):
+        from .models import MarketOwner
+        query = MarketOwner.objects.select_related("linked_company").order_by("name")
+        if not self.request.user.is_cixci_admin:
+            return query.filter(is_active=True)
+        search = self.request.query_params.get("search")
+        return query.filter(name__icontains=search) if search else query
+
+    def _admin_only(self):
+        if not self.request.user.is_cixci_admin:
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied("Only CIXCI admins manage device brands.")
+
+    def perform_create(self, serializer):
+        self._admin_only()
+        owner = serializer.save(created_by=self.request.user.id)
+        self._audit(owner, "created")
+
+    def perform_update(self, serializer):
+        self._admin_only()
+        owner = serializer.save()
+        self._audit(owner, "updated")
+        from .market_scope import mark_buyers_stale
+        mark_buyers_stale(owner.devices.values_list("id", flat=True), reason="device_market_owner")
+
+    def _audit(self, owner, change):
+        import json
+        from apps.audit.models import AuditRecord
+        AuditRecord.objects.create(event_code=f"devices.market_owner.{change}", status="success", actor_reference=self.request.user.id,
+            company_scope_reference=uuid.UUID(int=0), source_module="devices", source_record_type="MarketOwner", source_record_id=owner.id,
+            event_description=json.dumps({"name": owner.name, "kind": owner.kind, "linked_company": str(owner.linked_company_id) if owner.linked_company_id else None}))
+
+
 class DeviceViewSet(CheckAccessMixin, viewsets.ModelViewSet):
     queryset = Device.objects.select_related("manufacturer", "device_type")
 
@@ -192,6 +268,9 @@ class DeviceViewSet(CheckAccessMixin, viewsets.ModelViewSet):
             is_buyer = True
             
         if is_buyer:
+            # Carrier/MVNO-specific devices only for buyers allowed accessory support (BR-DEV-010).
+            from .market_scope import eligible
+            qs = eligible(qs.select_related("market_owner"), user.entity.company)
             if status_param == "available":
                 qs = qs.filter(lifecycle_status="available")
             elif status_param == "launching":
@@ -232,6 +311,7 @@ class DeviceViewSet(CheckAccessMixin, viewsets.ModelViewSet):
             from rest_framework.exceptions import PermissionDenied
             raise PermissionDenied("Only CIXCI Admins can create device records.")
         device = serializer.save(actor_id=user.id)
+        _record_market_change(user, device, None, self.request.data.get("purpose_policies"))
         resolve_missing_vendor_names(user, [device])
 
     def perform_update(self, serializer):
@@ -240,7 +320,9 @@ class DeviceViewSet(CheckAccessMixin, viewsets.ModelViewSet):
             from rest_framework.exceptions import PermissionDenied
             raise PermissionDenied("Only CIXCI Admins can edit device records.")
         old_name = (serializer.instance.name, serializer.instance.manufacturer_id)
+        before = (serializer.instance.market_scope, serializer.instance.market_owner_id)
         device = serializer.save(actor_id=user.id)
+        _record_market_change(user, device, before, self.request.data.get("purpose_policies"))
         if (device.name, device.manufacturer_id) != old_name:
             resolve_missing_vendor_names(user, [device])
 
@@ -265,8 +347,8 @@ class DeviceViewSet(CheckAccessMixin, viewsets.ModelViewSet):
         "recalculate_bulk_compatibility": "devices.device.manage",
     }
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
-    filterset_fields = ["device_type", "manufacturer"]
-    search_fields = ["name", "sku", "model_number", "manufacturer__name", "device_type__name", "lifecycle_status"]
+    filterset_fields = ["device_type", "manufacturer", "market_scope", "market_owner"]
+    search_fields = ["name", "sku", "model_number", "manufacturer__name", "device_type__name", "lifecycle_status", "market_owner__name"]
     ordering_fields = ["name", "release_date", "created_at"]
     ordering = ["-created_at"]
 
@@ -891,7 +973,7 @@ class BuyerPortfolioViewSet(BuyerScopedQuerysetMixin, viewsets.GenericViewSet):
     @action(detail=False, methods=["get"])
     def my_devices(self, request):
         """List all active devices in the buyer's (company-scoped) portfolio."""
-        qs = self.get_queryset().filter(active_flag=True).order_by("created_at", "id")
+        qs = self.get_queryset().filter(active_flag=True, portfolio_use="ACCESSORY_SUPPORT").order_by("created_at", "id")
         seen = set()
         unique_refs = []
         for ref in qs:
@@ -899,16 +981,16 @@ class BuyerPortfolioViewSet(BuyerScopedQuerysetMixin, viewsets.GenericViewSet):
                 continue
             seen.add(ref.device_id)
             unique_refs.append(ref)
-        return Response(BuyerPortfolioReferenceSerializer(unique_refs, many=True).data)
+        return Response(BuyerPortfolioReferenceSerializer(unique_refs, many=True, context={"request": request}).data)
 
     @action(detail=False, methods=["post"])
     def add(self, request):
-        """Add a device to My Devices portfolio."""
+        """Add a device to My Devices portfolio for a use (accessory support by default)."""
         device_id = request.data.get("device_id")
         if not device_id:
             return Response({"error": "device_id required"}, status=status.HTTP_400_BAD_REQUEST)
         try:
-            result = add_device_to_portfolio(request.user, device_id)
+            result = add_device_to_portfolio(request.user, device_id, purpose=request.data.get("portfolio_use") or "ACCESSORY_SUPPORT")
             return Response(result, status=status.HTTP_201_CREATED)
         except Exception as e:
             return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)

@@ -71,6 +71,17 @@ interface DeviceCardProps {
   showPortfolioAction?: boolean
   inPortfolio?: boolean
   onAddToPortfolio?: () => void
+  /** Carrier/MVNO brand of a carrier-specific device (BR-DEV-010). */
+  brandLabel?: string | null
+}
+
+/** Carrier/MVNO brand of a carrier-specific device (BR-DEV-010). */
+function BrandPill({ label }: { label: string }) {
+  return (
+    <span className="dc-pill" title="Carrier/MVNO-branded device" style={{ borderColor: 'rgba(124, 58, 237, .45)', color: '#7c3aed' }}>
+      {label}
+    </span>
+  )
 }
 
 export function DeviceCard({
@@ -83,6 +94,7 @@ export function DeviceCard({
   showPortfolioAction = false,
   inPortfolio = false,
   onAddToPortfolio,
+  brandLabel,
 }: DeviceCardProps) {
   return (
     <article
@@ -116,6 +128,7 @@ export function DeviceCard({
         <span className="dc-pill">{typeName || '—'}</span>
         <span className={`dc-status ${STATUS_TONE[status] ?? 'is-neutral'}`}>{statusLabel(status)}</span>
         {launchDate && <span className="dc-date">Launch {launchDate}</span>}
+        {brandLabel && <BrandPill label={brandLabel} />}
       </div>
 
       {showPortfolioAction && (
@@ -157,6 +170,10 @@ interface PortfolioDeviceCardProps {
   onViewProducts: () => void
   onRemove: () => void
   onAddBack: () => void
+  /** Carrier/MVNO brand of a carrier-specific device (BR-DEV-010). */
+  brandLabel?: string | null
+  /** Why the device no longer drives accessories, when it does not. */
+  notice?: string | null
 }
 
 export function PortfolioDeviceCard({
@@ -171,6 +188,8 @@ export function PortfolioDeviceCard({
   onViewProducts,
   onRemove,
   onAddBack,
+  brandLabel,
+  notice,
 }: PortfolioDeviceCardProps) {
   return (
     <article className={`dc-card${active ? '' : ' is-muted'}`}>
@@ -190,7 +209,9 @@ export function PortfolioDeviceCard({
         <span className="dc-pill">{typeName || '—'}</span>
         <span className={`dc-status ${STATUS_TONE[status] ?? 'is-neutral'}`}>{statusLabel(status)}</span>
         <span className="dc-date">Added {addedDate}</span>
+        {brandLabel && <BrandPill label={brandLabel} />}
       </div>
+      {notice && <div style={{ fontSize: 12, color: 'var(--mui-palette-warning-main, #b45309)', lineHeight: 1.4, padding: '0 2px' }}>{notice}</div>}
 
       <div className="dc-actions">
         {canViewProducts && (

@@ -26,6 +26,16 @@ feature groups/values/assignments, capability profiles/evidence, normalization/
 quality records, compatibility markers, portfolio references/snapshots/changes.
 Dependencies: tenant authority, audit, catalog canonical value contract and projections.
 
+## Market scope and buyer eligibility (TASK-099, BR-DEV-010)
+
+`market_scope.py` is the only place deciding whether a buyer company may use a device for ACCESSORY_SUPPORT,
+DEVICE_SALES or BYOD_SUPPORT: `eligible(queryset, company, purpose)` (one SQL query with an EXISTS-style subquery on
+the active DevicePurposePolicy) for lists, `decide(company, device, purpose)` with a reason for single checks. It is
+used by the buyer device list, add_device_to_portfolio and catalog `entity_portfolio_device_ids` (so catalog,
+projection and exports follow it). Policies store exceptions only, versioned by `superseded_at`. Scope, brand and
+policy changes mark only buyers holding the device stale. MarketOwner is a brand label; `linked_company` makes an
+onboarded buyer the brand's own company. Tests: [market scope](../../../backend/tests/test_device_market_scope.py).
+
 ## Rules, security, tests and precautions
 
 BR-DEV-001, BR-SRC-001, BR-CMP-001. Portfolios share company/entity data; do not

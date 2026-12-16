@@ -849,6 +849,19 @@ class MissingDeviceViewSet(viewsets.ViewSet):
             device_type = DeviceType.objects.get(code=device_type_code, is_active=True, status="active")
         except DeviceType.DoesNotExist:
             return Response({"error": f"Device type '{device_type_code}' is not an active Device Type."}, status=status.HTTP_400_BAD_REQUEST)
+        # Market scope of the new device (BR-DEV-010): Global unless the admin picks a carrier/MVNO brand.
+        from apps.devices.models import MarketOwner
+        market_scope = request.data.get("market_scope") or "GLOBAL"
+        market_owner = None
+        if market_scope not in ("GLOBAL", "CARRIER_BUYER_SPECIFIC"):
+            return Response({"error": "Market scope must be Global or Carrier/MVNO-specific."}, status=status.HTTP_400_BAD_REQUEST)
+        if market_scope == "CARRIER_BUYER_SPECIFIC":
+            try:
+                market_owner = MarketOwner.objects.filter(pk=request.data.get("market_owner_id"), is_active=True).first()
+            except (ValueError, DjangoValidationErrorForIds):
+                market_owner = None
+            if market_owner is None:
+                return Response({"error": "Choose the carrier, MVNO or brand of a carrier/MVNO-specific device."}, status=status.HTTP_400_BAD_REQUEST)
         launch_date = None
         raw_launch = str(request.data.get("launch_date") or "").strip()
         if raw_launch:
@@ -882,7 +895,8 @@ class MissingDeviceViewSet(viewsets.ViewSet):
                 created = device is None
                 if created:
                     device = Device(manufacturer=manufacturer, device_type=device_type, name=device_name,
-                        lifecycle_status="available", imported_by=request.user.id, launch_date=launch_date)
+                        lifecycle_status="available", imported_by=request.user.id, launch_date=launch_date,
+                        market_scope=market_scope, market_owner=market_owner)
                     from apps.catalog.compatibility_contract import normalized_rules as norm_rules, COMPATIBILITY_FIELDS
                     # Only the fields the Device Type's admin-configured rules use are taken from the request.
                     rules = norm_rules(device_type.compatibility_rules or {})
@@ -894,6 +908,8 @@ class MissingDeviceViewSet(viewsets.ViewSet):
                         if value:
                             setattr(device, model_attr, value)
                     device.save(actor_id=request.user.id)
+                    from apps.devices.views import _record_market_change
+                    _record_market_change(request.user, device, None, None)
                 response = self._resolve(request, mapping, device, created)
         except DjangoValidationError as error:
             detail = getattr(error, "message_dict", None)

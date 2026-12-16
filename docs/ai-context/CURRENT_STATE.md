@@ -2,6 +2,9 @@
 
 Active task: TASK-019 — in_progress.
 
+TASK-099 (2026-12-16, pushed to main 2026-12-17): device market scope and buyer eligibility per use (BR-DEV-010).
+Migrations devices 0007 (schema) and 0008 (GLOBAL baseline).
+
 TASK-098 (2026-12-15, in progress, uncommitted): Access & Permissions page, capability catalog and company defaults
 (BR-TEN-006); check_access no longer has a code fallback. Migration tenant 0017 (data).
 

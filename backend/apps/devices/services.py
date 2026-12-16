@@ -26,9 +26,11 @@ def get_company_portfolio_device_ids(company_scope_reference, buyer_entity_refer
     """
     from .models import BuyerDevicePortfolioReference
 
+    # Accessory support drives My Devices accessory visibility (BR-DEV-010).
     filters = {
         "company_scope_reference": company_scope_reference,
         "active_flag": True,
+        "portfolio_use": "ACCESSORY_SUPPORT",
     }
     if buyer_entity_reference is not None:
         filters["buyer_entity_reference"] = buyer_entity_reference
@@ -48,7 +50,7 @@ def get_company_portfolio_device_ids(company_scope_reference, buyer_entity_refer
     return device_ids
 
 
-def add_device_to_portfolio(user, device_id: UUID, admin_on_behalf: bool = False) -> dict:
+def add_device_to_portfolio(user, device_id: UUID, admin_on_behalf: bool = False, purpose: str = "ACCESSORY_SUPPORT") -> dict:
     """
     Add a device to a buyer's My Devices portfolio.
 
@@ -85,6 +87,23 @@ def add_device_to_portfolio(user, device_id: UUID, admin_on_behalf: bool = False
         if device.launch_date and device.launch_date > timezone.localdate():
             raise ValueError("Device is not yet launched and cannot be added to portfolio.")
 
+    # Each use is granted on its own; only accessory support can be chosen until Device Sales and
+    # BYOD exist, and a carrier-specific device follows its eligibility rule (BR-DEV-010).
+    from .market_scope import decide
+    from .models import PortfolioUse
+    if purpose not in PortfolioUse.values:
+        raise ValueError("Unknown portfolio use.")
+    if purpose == PortfolioUse.BYOD_SUPPORT:
+        raise ValueError("BYOD support is not available on CIXCI yet.")
+    allowed, reason = decide(user.entity.company, device, purpose)
+    if not allowed:
+        from apps.audit.models import AuditRecord
+        import json as _json
+        AuditRecord.objects.create(event_code="devices.portfolio.add_denied", status="failure", actor_reference=user.id,
+            company_scope_reference=user.entity.company_id, source_module="devices", source_record_type="Device",
+            source_record_id=device.id, event_description=_json.dumps({"purpose": purpose, "reason": reason}))
+        raise ValueError(reason)
+
     company_id = user.entity.company_id
     entity_id = user.entity_id
     change_source = ChangeSource.ADMIN_ON_BEHALF if admin_on_behalf else ChangeSource.BUYER_ACTION
@@ -97,6 +116,7 @@ def add_device_to_portfolio(user, device_id: UUID, admin_on_behalf: bool = False
             device=device,
             company_scope_reference=company_id,
             buyer_entity_reference=entity_id,
+            portfolio_use=purpose,
         ).order_by("created_at", "id")
 
         active_ref = existing_refs.filter(active_flag=True).first()
@@ -112,6 +132,7 @@ def add_device_to_portfolio(user, device_id: UUID, admin_on_behalf: bool = False
                 buyer_entity_reference=entity_id,
                 active_flag=True,
                 change_source=change_source,
+                portfolio_use=purpose,
             )
             created = True
         else:
@@ -191,6 +212,7 @@ def remove_device_from_portfolio(user, device_id: UUID, admin_on_behalf: bool = 
             device=device,
             company_scope_reference=company_id,
             buyer_entity_reference=entity_id,
+            portfolio_use="ACCESSORY_SUPPORT",
         ).order_by("created_at", "id")
 
         ref = refs.first()

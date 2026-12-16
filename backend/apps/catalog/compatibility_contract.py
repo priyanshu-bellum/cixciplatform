@@ -253,7 +253,12 @@ def entity_portfolio_device_ids(company_id, entity_id):
     if not company_id or not entity_id or not CompanyEntity.objects.filter(id=entity_id, company_id=company_id, status="active").exists():
         return set()
     ids = get_company_portfolio_device_ids(company_id, entity_id)
-    return set(eligible_devices().filter(id__in=ids).values_list("id", flat=True))
+    # A device the buyer may no longer use for accessory support (e.g. reclassified as another
+    # brand's device) stays in My Devices but stops driving accessories (BR-DEV-010).
+    from apps.devices.market_scope import eligible
+    from apps.tenant.models import Company
+    company = Company.objects.filter(pk=company_id).first()
+    return set(eligible(eligible_devices().filter(id__in=ids), company).values_list("id", flat=True))
 
 
 def buyer_portfolio_device_ids(user):

@@ -165,8 +165,8 @@ class Company(models.Model):
         self.full_clean()
         is_new = self._state.adding
         from apps.tenant.capability_catalog import CARRIER_BUYER_TYPES, CARRIER_DEFAULTS, buyer_type_of
-        was_carrier = (not is_new and buyer_type_of(type(self).objects.filter(pk=self.pk).only("external_id").first()
-                                                    or self) in CARRIER_BUYER_TYPES)
+        previous_buyer_type = None if is_new else buyer_type_of(type(self).objects.filter(pk=self.pk).only("external_id").first() or self)
+        was_carrier = previous_buyer_type in CARRIER_BUYER_TYPES
         super().save(*args, **kwargs)
         if is_new:
             CompanyEntity.objects.create(
@@ -183,6 +183,11 @@ class Company(models.Model):
             assign_default_capabilities_for_company(self)
         elif not was_carrier and buyer_type_of(self) in CARRIER_BUYER_TYPES:
             assign_default_capabilities_for_company(self, codes=CARRIER_DEFAULTS)
+        if not is_new and previous_buyer_type != buyer_type_of(self):
+            # The buyer type decides which carrier-specific devices the buyer may use (BR-DEV-010).
+            from apps.catalog.models import BuyerScopedCompatibilityProjection
+            BuyerScopedCompatibilityProjection.objects.filter(company_scope_reference=self.pk).update(
+                status="review_required", review_required_reason="buyer_type_changed")
 
     def __str__(self):
         return f"{self.name} ({self.company_type})"
