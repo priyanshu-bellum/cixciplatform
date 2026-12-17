@@ -2,6 +2,11 @@
 
 Active task: TASK-019 — in_progress.
 
+TASK-101 (2026-12-17, pushed to main): backend catalog/api.py (product_devices added_at, list_jobs search),
+migration catalog 0055, tests/test_buyer_export_followups.py; frontend catalog/{buyerDevices.ts,BuyerDevicePicker,
+ExportJobsTab,hooks/useBuyerAddProduct,dialogs/ExportDialog,dialogs/ExportJobDetailDialog}. Next:
+deploy runs migrate; read audit catalog.export.pre_rule_added_devices; client rechecks the SKUs on the 17 Pro Max.
+
 TASK-100 (2026-12-17, pushed to main): backend apps/shared_api.py (_read_stored_file, BuyerProductImagesViewSet
 downloads), tests/test_buyer_product_images.py, tests/test_device_market_scope.py; frontend BuyerProductImagesPage,
 pages/devices/{DeviceMarketFields.tsx,deviceMarket.ts}. Next: deploy; admin retries a download.

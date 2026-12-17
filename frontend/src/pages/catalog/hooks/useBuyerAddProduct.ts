@@ -36,6 +36,7 @@ export function useBuyerAddProduct(enabled: boolean, deviceId: string | null = n
   const [added, setAdded] = useState<Set<string>>(() => new Set())
   const [picking, setPicking] = useState<string | null>(null)
   const [error, setError] = useState('')
+  const [checking, setChecking] = useState<string | null>(null)
   const mutation = useMutation({
     mutationFn: ({ productId, deviceIds }: { productId: string; deviceIds: string[] }) =>
       api.post('/catalog/export-jobs/create_job/', { product_ids: [productId], device_ids: deviceIds, include_incompatible: false }),
@@ -58,10 +59,27 @@ export function useBuyerAddProduct(enabled: boolean, deviceId: string | null = n
     },
   })
   const addFor = (productId: string, deviceIds: string[]) => mutation.mutate({ productId, deviceIds })
+  // No device in view: a product that fits one of the buyer's devices is added for it at once;
+  // the picker opens only when there is a choice to make.
+  const pickOrAdd = async (productId: string) => {
+    setChecking(productId)
+    try {
+      const { devices } = await queryClient.fetchQuery<{ devices: { device_id: string; added: boolean }[] }>({
+        queryKey: ['buyer-product-devices', productId],
+        queryFn: () => api.get('/catalog/export-jobs/product_devices/', { params: { product_id: productId } }).then(r => r.data),
+      })
+      if (devices.length === 1 && !devices[0].added) addFor(productId, [devices[0].device_id])
+      else setPicking(productId)
+    } catch {
+      setPicking(productId)
+    } finally {
+      setChecking(null)
+    }
+  }
   return {
-    add: productId => (deviceId ? addFor(productId, [deviceId]) : setPicking(productId)),
+    add: productId => (deviceId ? addFor(productId, [deviceId]) : void pickOrAdd(productId)),
     addFor,
-    addingId: mutation.isPending ? mutation.variables?.productId ?? null : null,
+    addingId: mutation.isPending ? mutation.variables?.productId ?? null : checking,
     // `exported_date` on a product read without a device means "added for some device".
     isAdded: product => added.has(String(product.id)) || serverAdded.has(String(product.id)) || (!deviceId && !!product.exported_date),
     deviceId,

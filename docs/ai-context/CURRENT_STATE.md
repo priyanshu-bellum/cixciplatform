@@ -2,6 +2,8 @@
 
 Active task: TASK-019 — in_progress.
 
+TASK-101 (2026-12-17, pushed to main): buyer add follow-ups (BR-EXP-002); migration catalog 0055 (data, additive).
+
 TASK-100 (2026-12-17, pushed to main): Product Images downloads read the configured storage; brand dialog links a buyer
 company. No migration.
 

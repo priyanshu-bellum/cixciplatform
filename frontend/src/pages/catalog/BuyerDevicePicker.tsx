@@ -13,9 +13,8 @@ import Alert from '@mui/material/Alert'
 import Skeleton from '@mui/material/Skeleton'
 import Box from '@mui/material/Box'
 import api from '../../lib/apiClient'
+import { type ProductDevice, addedLabel } from './buyerDevices'
 import type { BuyerAdder } from './hooks/useBuyerAddProduct'
-
-interface ProductDevice { device_id: string; name: string; added: boolean }
 
 /**
  * Which of the buyer's devices a product is added for, when no device is in view (BR-EXP-002):
@@ -58,7 +57,7 @@ export default function BuyerDevicePicker({ adder }: { adder: BuyerAdder }) {
                   control={<Checkbox size="small" checked={device.added || chosen.includes(device.device_id)}
                     disabled={device.added || adding} onChange={() => toggle(device.device_id)} />}
                 />
-                {device.added && <Chip label="Added" size="small" color="success" variant="outlined" />}
+                {device.added && <Chip label={addedLabel(device)} size="small" color="success" variant="outlined" />}
               </Box>
             ))}
             {!open.length && <Alert severity="success" sx={{ mt: 1 }}>Already added for every device it fits.</Alert>}

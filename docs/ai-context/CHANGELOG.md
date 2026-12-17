@@ -4,6 +4,12 @@ Historical implementation changes belong in Git history and existing release gui
 they are not reconstructed as newly verified facts here. Add meaningful entries
 chronologically with task, reason, files/features/contracts, verification and risk.
 
+## 2026-12-17 — TASK-101 — Buyer add follow-ups
+
+- One-device add without picker, added dates, SKU search in Added Products and Job Details, devices per product;
+  migration catalog 0055 records pre-rule adds for every device they fit (client SKUs not marked for 17 Pro Max).
+- Verification: new follow-up tests, scoped-add suite, clone migration.
+
 ## 2026-12-17 — TASK-100 — Product Images downloads
 
 - Downloads read the configured storage instead of MediaAsset.storage_provider (404 and empty ZIP on GCS); errors shown

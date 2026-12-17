@@ -21,6 +21,7 @@ import CloseIcon from '@mui/icons-material/Close'
 import FileDownloadIcon from '@mui/icons-material/FileDownload'
 import api from '../../../lib/apiClient'
 import { errorText } from '../../../lib/apiErrors'
+import { type ProductDevice, addedLabel } from '../buyerDevices'
 
 // ---------------------------------------------------------------------------
 // Types
@@ -61,14 +62,17 @@ export default function ExportDialog({
   // compatibility (BR-EXP-002). One product: only the devices it fits, marked when already added.
   // The parent remounts this dialog on open (key), so the ticks start from the device filter.
   const single = isBuyer && open && selectedProductIds.length === 1 ? selectedProductIds[0] : null
-  const productDevices = useQuery<{ devices: { device_id: string; name: string; added: boolean }[] }>({
+  const productDevices = useQuery<{ devices: ProductDevice[] }>({
     queryKey: ['buyer-product-devices', single],
     queryFn: () => api.get('/catalog/export-jobs/product_devices/', { params: { product_id: single } }).then(r => r.data),
     enabled: !!single,
   })
   const choices = single ? productDevices.data?.devices || [] : (devices || []).map(device => ({ ...device, added: false }))
   const [chosen, setChosen] = useState<string[]>(deviceIds || [])
-  const ticked = chosen.filter(id => choices.some(device => device.device_id === id && !device.added))
+  // One device to choose from: nothing to choose, the products are added for it (client, 2026-12-17).
+  const onlyDevice = choices.length === 1 ? choices[0] : null
+  const ticked = onlyDevice ? (onlyDevice.added ? [] : [onlyDevice.device_id])
+    : chosen.filter(id => choices.some(device => device.device_id === id && !device.added))
   const toggle = (id: string) => setChosen(prev => (prev.includes(id) ? prev.filter(value => value !== id) : [...prev, id]))
   const [format, setFormat] = useState('csv')
   const [includeIncompatible, setIncludeIncompatible] = useState(false)
@@ -143,7 +147,12 @@ export default function ExportDialog({
                 : `All products in the "${tab}" tab will be exported.`}
           </Typography>
           {/* Only these devices go out as the products' compatibility (BR-EXP-002). */}
-          {isBuyer && (
+          {isBuyer && onlyDevice && (
+            onlyDevice.added
+              ? <Alert severity="success">Already added for {onlyDevice.name} ({addedLabel(onlyDevice).toLowerCase()}).</Alert>
+              : <Typography variant="body2">For <strong>{onlyDevice.name}</strong>.</Typography>
+          )}
+          {isBuyer && !onlyDevice && (
             <Box>
               <Typography variant="subtitle2" sx={{ fontWeight: 650 }}>Add for which device?</Typography>
               <Typography variant="caption" color="text.secondary">
@@ -160,7 +169,7 @@ export default function ExportDialog({
                       <FormControlLabel label={device.name} control={
                         <Checkbox size="small" checked={device.added || chosen.includes(device.device_id)}
                           disabled={device.added || exporting || !!success} onChange={() => toggle(device.device_id)} />} />
-                      {device.added && <Chip label="Added" size="small" color="success" variant="outlined" />}
+                      {device.added && <Chip label={addedLabel(device)} size="small" color="success" variant="outlined" />}
                     </Box>
                   ))}
                 </Box>

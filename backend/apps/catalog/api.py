@@ -4040,7 +4040,23 @@ class BuyerExportJobViewSet(BuyerScopedQuerysetMixin, viewsets.GenericViewSet):
 
     @action(detail=False, methods=["get"])
     def list_jobs(self, request):
-        return Response(BuyerExportJobSerializer(self.get_queryset()[:20], many=True, context={"request": request}).data)
+        """The latest 20 jobs; with ``search`` every job holding a product whose SKU matches, each with
+        the matching SKUs, so a buyer finds which job added a SKU."""
+        search = (request.query_params.get("search") or "").strip()
+        if not search:
+            return Response(BuyerExportJobSerializer(self.get_queryset()[:20], many=True, context={"request": request}).data)
+        from .models import BuyerProductExportSelectionSnapshot
+        jobs = self.get_queryset()
+        skus = {str(pk): sku for pk, sku in Product.objects.filter(sku__icontains=search).values_list("id", "sku")[:500]}
+        matched = {}
+        for job_id, product_ids in BuyerProductExportSelectionSnapshot.objects.filter(export_job__in=jobs).values_list(
+                "export_job_id", "product_ids"):
+            hits = sorted({skus[str(value)] for value in product_ids or [] if str(value) in skus})
+            if hits:
+                matched[str(job_id)] = hits
+        found = jobs.filter(id__in=list(matched))[:100]
+        rows = BuyerExportJobSerializer(found, many=True, context={"request": request}).data
+        return Response([{**row, "matched_skus": matched.get(str(row["id"]), [])} for row in rows])
 
     @action(detail=False, methods=["post"])
     def create_job(self, request):
@@ -4298,9 +4314,16 @@ class BuyerExportJobViewSet(BuyerScopedQuerysetMixin, viewsets.GenericViewSet):
         fits = compatible_pairs([product_id], portfolio).get(product_id, set())
         added = added_devices(request.user.entity.company_id, request.user.entity_id, [product_id],
                               portfolio=portfolio).get(product_id, set())
+        # When it was added for each device, so the buyer sees why a device cannot be picked again.
+        from django.db.models import Min
+        from .models import BuyerProductExportDate
+        added_at = {str(row["device_reference"]): row["first"] for row in BuyerProductExportDate.objects.filter(
+            company_scope_reference=request.user.entity.company_id, buyer_entity_reference=request.user.entity_id,
+            product_id=product_id, device_reference__isnull=False).values("device_reference").annotate(first=Min("exported_at"))}
         devices = Device.objects.filter(id__in=fits).select_related("manufacturer").order_by("manufacturer__name", "name")
         return Response({"devices": [{"device_id": str(device.pk), "name": f"{device.manufacturer.name} {device.name}",
-                                      "added": str(device.pk) in added} for device in devices]})
+                                      "added": str(device.pk) in added, "added_at": added_at.get(str(device.pk))}
+                                     for device in devices]})
 
 
 class DynamicDropdownConfigViewSet(viewsets.ModelViewSet):
