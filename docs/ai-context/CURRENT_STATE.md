@@ -2,6 +2,9 @@
 
 Active task: TASK-019 — in_progress.
 
+TASK-102 (2026-12-18, pushed to main): Vendor Audit sync progress; scheduled vendor sync every 4 h with stock fast path
+(BR-INT-011). Migration integration 0018.
+
 TASK-101 (2026-12-17, pushed to main): buyer add follow-ups (BR-EXP-002); migration catalog 0055 (data, additive).
 
 TASK-100 (2026-12-17, pushed to main): Product Images downloads read the configured storage; brand dialog links a buyer

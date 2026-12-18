@@ -4,6 +4,12 @@ Historical implementation changes belong in Git history and existing release gui
 they are not reconstructed as newly verified facts here. Add meaningful entries
 chronologically with task, reason, files/features/contracts, verification and risk.
 
+## 2026-12-18 — TASK-102 — Vendor sync progress and stock freshness
+
+- Vendor Audit sync progress and disabled 100% Sync while a sync runs; scheduled syncs every 4 h (per connection),
+  stock-only fast path, delta runs never unlist rows, projection rebuild only on changes. Migration integration 0018.
+- Verification: vendor catalog sync suite, clone migration, full suite and frontend checks.
+
 ## 2026-12-17 — TASK-101 — Buyer add follow-ups
 
 - One-device add without picker, added dates, SKU search in Added Products and Job Details, devices per product;

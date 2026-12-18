@@ -135,7 +135,7 @@ Serializer fields: `["id","vendor_company","label","endpoint_url","auth_type","a
 | GET | `/api/v1/integration/vendor-catalog-connections/` | `list` |
 | POST | `/api/v1/integration/vendor-catalog-connections/` | `create` |
 | GET | `/api/v1/integration/vendor-catalog-connections/template/` | `template` |
-| GET | `/api/v1/integration/vendor-catalog-connections/{pk}/` | `retrieve` |
+| GET | `/api/v1/integration/vendor-catalog-connections/{pk}/` | `retrieve`; connections carry `sync_interval_hours` (1-168, default 4, writable; TASK-102) and runs `stock_updated_count` |
 | PUT | `/api/v1/integration/vendor-catalog-connections/{pk}/` | `update` |
 | PATCH | `/api/v1/integration/vendor-catalog-connections/{pk}/` | `partial_update` |
 | DELETE | `/api/v1/integration/vendor-catalog-connections/{pk}/` | `destroy` |

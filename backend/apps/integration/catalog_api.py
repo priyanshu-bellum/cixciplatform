@@ -1,5 +1,6 @@
 """Governed Vendor catalog configuration. Credentials are write-only."""
 from copy import deepcopy
+from datetime import timedelta
 import re
 import uuid
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -30,7 +31,7 @@ def connection_snapshot(connection):
     # reconstructable through the existing append-only AuditRecord spine.
     return deepcopy({field: getattr(connection, field) for field in (
         'label', 'vendor_company_id', 'endpoint_url', 'auth_type', 'auth_header',
-        'config', 'config_version', 'schedule_enabled', 'is_retired')})
+        'config', 'config_version', 'schedule_enabled', 'sync_interval_hours', 'is_retired')})
 
 
 class ConnectionSerializer(serializers.ModelSerializer):
@@ -42,8 +43,13 @@ class ConnectionSerializer(serializers.ModelSerializer):
     class Meta:
         model = VendorCatalogConnection
         fields = ['id', 'vendor_company', 'label', 'endpoint_url', 'auth_type', 'auth_header', 'credential', 'has_credentials', 'config', 'config_version', 'schedule_enabled',
-                  'is_retired', 'last_synced_at', 'next_sync_at', 'last_error_code', 'created_at', 'updated_at', 'last_run', 'saved_integration_mode']
+                  'sync_interval_hours', 'is_retired', 'last_synced_at', 'next_sync_at', 'last_error_code', 'created_at', 'updated_at', 'last_run', 'saved_integration_mode']
         read_only_fields = ['id', 'config_version', 'last_synced_at', 'next_sync_at', 'last_error_code', 'created_at', 'updated_at']
+
+    def validate_sync_interval_hours(self, value):
+        if not 1 <= value <= 168:
+            raise serializers.ValidationError('Choose between 1 hour and 168 hours (a week).')
+        return value
 
     def get_has_credentials(self, obj):
         return bool(obj.encrypted_credentials) or obj.auth_type == 'none'
@@ -106,7 +112,12 @@ class ConnectionSerializer(serializers.ModelSerializer):
         validated_data['updated_by'] = self.context['request'].user
         enabled = validated_data.get('schedule_enabled', instance.schedule_enabled)
         retired = validated_data.get('is_retired', instance.is_retired)
-        validated_data['next_sync_at'] = (instance.next_sync_at or timezone.now()) if enabled and not retired else None
+        next_at = instance.next_sync_at or timezone.now()
+        hours = validated_data.get('sync_interval_hours', instance.sync_interval_hours)
+        if hours != instance.sync_interval_hours:
+            # A new interval counts from the last sync, never later than the one already planned.
+            next_at = max(min(next_at, (instance.last_synced_at or timezone.now()) + timedelta(hours=hours)), timezone.now())
+        validated_data['next_sync_at'] = next_at if enabled and not retired else None
         return super().update(instance, validated_data)
 
 

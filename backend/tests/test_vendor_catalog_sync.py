@@ -665,3 +665,82 @@ def test_retired_supplier_brand_blocks_future_source_reads_and_restore_preserves
     response = admin_client.patch(url, {'is_active': True}, format='json')
     assert response.status_code == 200, response.data
     assert eligible_vendor_sources(Product.objects.all()).filter(pk=original).exists()
+
+
+def test_vendor_audit_sync_status_shows_the_running_sync_until_it_finishes(feed, monkeypatch, admin_client, buyer_client):
+    """Vendor Audit keeps 100% Sync disabled and shows progress while a sync of this vendor runs."""
+    url = "/api/v1/catalog/products/vendor-sync-status/"
+    vendor = {"vendor": str(feed.vendor_company_id)}
+    assert admin_client.get(url, vendor).data == {"active": None}
+    VendorCatalogSyncRun.objects.create(connection=feed, requested_by=feed.created_by, trigger="manual", status="completed",
+        rows_seen=480, config_version=feed.config_version, completed_at=timezone.now())
+    run = request_sync(feed, feed.created_by, trigger="manual", force_full=True)
+    active = admin_client.get(url, vendor).data["active"]
+    assert active["run_id"] == str(run.pk) and active["rows_seen"] == 0 and active["expected_rows"] == 480
+    assert admin_client.post("/api/v1/catalog/products/vendor-force-sync/", vendor, format="json").data["run_id"] == str(run.pk)
+    remote(monkeypatch, [page([row()])])
+    process_sync_page(run.id)
+    assert admin_client.get(url, vendor).data == {"active": None}
+    assert buyer_client.get(url, vendor).status_code == 403
+
+
+def approved_live_offer(feed, monkeypatch, pages):
+    """One synced offer of an approved brand, made live as an admin would; the next pages follow."""
+    from apps.catalog.models import Brand, VendorBrandRelationship
+    brand = Brand.objects.create(name='Source Brand')
+    VendorBrandRelationship.objects.create(vendor_company=feed.vendor_company, brand=brand, relationship_type='owned', approved_by=feed.created_by)
+    calls = remote(monkeypatch, [page([row()]), *pages])
+    run = request_sync(feed, feed.created_by); process_sync_page(run.id)
+    source = VendorCatalogItem.objects.get()
+    Product.objects.filter(pk=source.product_id).update(status='active')
+    VendorCatalogItem.objects.filter(pk=source.pk).update(review_required=False)
+    return source, calls
+
+
+def test_a_stock_only_change_is_saved_on_its_own(feed, monkeypatch):
+    """Balaji sends a new quantity (and its own timestamp) on most rows every day: only the stock is saved."""
+    source, _ = approved_live_offer(feed, monkeypatch, [page([row(quantity_available=5, updated_at="2026-12-18")]), page([row(quantity_available=5)])])
+    run = request_sync(feed, feed.created_by); process_sync_page(run.id); run.refresh_from_db()
+    product = Product.objects.get(pk=source.product_id)
+    assert product.inventory_level == 5 and (run.stock_updated_count, run.updated_count) == (1, 0)
+    source.refresh_from_db()
+    assert source.payload["quantity_available"] == 5
+    again = request_sync(feed, feed.created_by); process_sync_page(again.id); again.refresh_from_db()
+    assert (again.stock_updated_count, again.updated_count, again.unchanged_count) == (0, 0, 1)
+
+
+def test_stock_follows_the_vendor_while_the_offer_is_held_for_review(feed, monkeypatch):
+    source, _ = approved_live_offer(feed, monkeypatch, [page([row(unit_price_cents=-100, name='Invalid update', quantity_available=0)])])
+    run = request_sync(feed, feed.created_by); process_sync_page(run.id)
+    source.refresh_from_db()
+    product = Product.objects.get(pk=source.product_id)
+    assert source.review_required and product.name == 'Supplier accessory' and product.vendor_wholesale_price_amount == Decimal('7.31')
+    assert product.inventory_level == 0 and product.status == 'out_of_stock'
+
+
+def test_scheduled_runs_read_the_whole_catalog_and_a_delta_run_never_hides_rows(feed, monkeypatch):
+    calls = remote(monkeypatch, [page([row(), row("REMOTE-2", upc="123456789029")]), page([row()]), page([row()])])
+    run = request_sync(feed, feed.created_by); process_sync_page(run.id)
+    feed.refresh_from_db()
+    assert feed.last_watermark
+    feed.config = {**feed.config, "delta_sync": True}; feed.save()
+    run = request_sync(feed, trigger="scheduled"); process_sync_page(run.id)
+    assert calls[1].get("updated_since") == "2026-11-12T00:00:00Z"
+    assert VendorCatalogItem.objects.filter(is_listed=True).count() == 2          # REMOTE-2 unchanged, not gone
+    feed.config = {key: value for key, value in feed.config.items() if key != "delta_sync"}; feed.save()
+    run = request_sync(feed, trigger="scheduled"); process_sync_page(run.id)
+    assert "updated_since" not in calls[2]
+    assert VendorCatalogItem.objects.get(external_id__contains="REMOTE-2").is_listed is False
+
+
+def test_the_next_scheduled_sync_follows_the_connection_interval(feed, monkeypatch, admin_client):
+    VendorCatalogConnection.objects.filter(pk=feed.pk).update(schedule_enabled=True)
+    feed.refresh_from_db()
+    remote(monkeypatch, [page([row()])])
+    run = request_sync(feed, trigger="scheduled"); process_sync_page(run.id)
+    feed.refresh_from_db(); run.refresh_from_db()
+    assert feed.next_sync_at == run.completed_at + timedelta(hours=4)
+    url = f"/api/v1/integration/vendor-catalog-connections/{feed.pk}/"
+    assert admin_client.patch(url, {"sync_interval_hours": 0}, format="json").status_code == 400
+    response = admin_client.patch(url, {"sync_interval_hours": 24}, format="json")
+    assert response.status_code == 200 and response.data["sync_interval_hours"] == 24

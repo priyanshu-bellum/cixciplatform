@@ -94,8 +94,14 @@ def path_value(data, path, default=None):
 
 
 def validate_config(value):
-    if not isinstance(value, dict) or set(value) - set(BALAJI_CONFIG) - {"page_param", "offset_param", "has_more_path", "updated_since_param", "compatibility", "search_param", "series_category_map"}:
+    if not isinstance(value, dict) or set(value) - set(BALAJI_CONFIG) - {"page_param", "offset_param", "has_more_path", "updated_since_param", "compatibility", "search_param", "series_category_map",
+                                                                     "delta_sync", "volatile_fields"}:
         raise ValidationError("Use the supported catalog configuration fields.")
+    if "delta_sync" in value and not isinstance(value["delta_sync"], bool):
+        raise ValidationError("delta_sync must be true or false.")
+    if "volatile_fields" in value and not (isinstance(value["volatile_fields"], list)
+                                           and all(isinstance(item, str) and item for item in value["volatile_fields"])):
+        raise ValidationError("volatile_fields must be a list of feed field names.")
     config = deepcopy(value)
     if config.get("version") != 1 or config.get("pagination") not in ("cursor", "page", "offset", "none"):
         raise ValidationError("Select version 1 and a supported pagination method.")

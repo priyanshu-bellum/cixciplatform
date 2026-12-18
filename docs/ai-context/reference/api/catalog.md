@@ -158,6 +158,7 @@ Serializer: `none` at framework/dynamic (inspect handler).
 | GET | `/api/v1/catalog/products/vendor-audit-stats/` | `vendor_audit_stats` |
 | GET | `/api/v1/catalog/products/vendor-audit-unimported/` | `vendor_audit_unimported` |
 | POST | `/api/v1/catalog/products/vendor-force-sync/` | `vendor_force_sync` |
+| GET | `/api/v1/catalog/products/vendor-sync-status/` | `vendor_sync_status`: CIXCI admin, `?vendor=`; `active` run with counts and `expected_rows`, or null (TASK-102) |
 | GET | `/api/v1/catalog/products/vendor-live-search/` | `vendor_live_search` |
 | POST | `/api/v1/catalog/products/vendor-sync-product/` | `vendor_sync_product` |
 | GET | `/api/v1/catalog/products/{pk}/` | `retrieve` |

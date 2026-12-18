@@ -242,6 +242,8 @@ class VendorCatalogConnection(models.Model):
     config = models.JSONField(default=default_catalog_config)
     config_version = models.UUIDField(default=uuid.uuid4, editable=False)
     schedule_enabled = models.BooleanField(default=False)
+    # Hours between scheduled syncs (full reads; stock changes daily). Was a fixed week.
+    sync_interval_hours = models.PositiveSmallIntegerField(default=4)
     is_retired = models.BooleanField(default=False)
     last_synced_at = models.DateTimeField(null=True, blank=True)
     next_sync_at = models.DateTimeField(null=True, blank=True, db_index=True)
@@ -271,6 +273,8 @@ class VendorCatalogSyncRun(models.Model):
     created_count = models.PositiveIntegerField(default=0)
     updated_count = models.PositiveIntegerField(default=0)
     unchanged_count = models.PositiveIntegerField(default=0)
+    # Rows whose only change was stock, saved without the full product update.
+    stock_updated_count = models.PositiveIntegerField(default=0)
     review_count = models.PositiveIntegerField(default=0)
     error_count = models.PositiveIntegerField(default=0)
     error_code = models.CharField(max_length=80, blank=True)

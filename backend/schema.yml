@@ -1528,7 +1528,9 @@ paths:
   /api/v1/catalog/export-jobs/list_jobs/:
     get:
       operationId: v1_catalog_export_jobs_list_jobs_retrieve
-      description: Buyer product export jobs.
+      description: |-
+        The latest 20 jobs; with ``search`` every job holding a product whose SKU matches, each with
+        the matching SKUs, so a buyer finds which job added a SKU.
       tags:
       - v1
       security:
@@ -3117,6 +3119,25 @@ paths:
             schema:
               $ref: '#/components/schemas/ProductListRequest'
         required: true
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductList'
+          description: ''
+  /api/v1/catalog/products/vendor-sync-status/:
+    get:
+      operationId: v1_catalog_products_vendor_sync_status_retrieve
+      description: |-
+        The vendor's catalog sync still running, if any, with its progress so far. The provider sends no
+        total, so ``expected_rows`` is what the last completed full sync read (or the rows listed now).
+      tags:
+      - v1
       security:
       - ApiKeyAuth: []
       - jwtAuth: []
@@ -21926,6 +21947,11 @@ components:
           readOnly: true
         schedule_enabled:
           type: boolean
+        sync_interval_hours:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
         is_retired:
           type: boolean
         last_synced_at:
@@ -21995,6 +22021,11 @@ components:
         config: {}
         schedule_enabled:
           type: boolean
+        sync_interval_hours:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
         is_retired:
           type: boolean
       required:
@@ -27336,6 +27367,11 @@ components:
         config: {}
         schedule_enabled:
           type: boolean
+        sync_interval_hours:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
         is_retired:
           type: boolean
     PatchedDataQualityExceptionRequest:

@@ -67,6 +67,10 @@ no unsafe credentials/redirects, durable idempotency, after-commit publication,
 replay handling and supplier/entity scope. Do not log credentials or decrypt
 provider data into documentation. Dedicated queues require actual worker consumers.
 
+Scheduled catalog syncs (TASK-102, BR-INT-011): every `sync_interval_hours` (default 4), full reads unless
+`delta_sync`; stock-only rows go through `catalog_import.apply_stock` instead of the full product update; Vendor
+Audit polls `/catalog/products/vendor-sync-status/` for the running run.
+
 Tests: [catalog sync](../../../backend/tests/test_vendor_catalog_sync.py),
 [media](../../../backend/tests/test_vendor_catalog_media.py),
 [admin commerce](../../../backend/tests/test_cixci_admin_commerce.py),

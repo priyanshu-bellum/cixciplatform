@@ -16,7 +16,7 @@ export interface AuditVendor { id: string; name: string; display_name?: string }
 export interface CatalogDevice { id: string; name: string; display_name?: string; manufacturer_name?: string; manufacturer?: string | { name: string }; device_type?: string }
 export interface LastSyncInfo {
   completed_at: string | null; created_count: number; updated_count: number
-  review_count: number; rows_seen: number
+  review_count: number; rows_seen: number; stock_updated_count?: number
 }
 export interface AuditStats {
   total: number; active: number; mapped: number; unmapped: number; review_products: number

@@ -9,7 +9,6 @@ import { Alert, Avatar, Box, Button, Checkbox, Chip, CircularProgress,
   TextField, Tooltip, Typography } from '@mui/material'
 import StorefrontIcon from '@mui/icons-material/StorefrontOutlined'
 import RefreshIcon from '@mui/icons-material/Refresh'
-import SyncIcon from '@mui/icons-material/Sync'
 import FileDownloadIcon from '@mui/icons-material/FileDownloadOutlined'
 import CheckCircleIcon from '@mui/icons-material/CheckCircle'
 import ErrorIcon from '@mui/icons-material/Error'
@@ -32,6 +31,7 @@ import StatusChip from '../../components/data-display/StatusChip'
 import DevicePicker from './VendorAuditDevicePicker'
 import VendorAuditCategoryDrawer from './VendorAuditCategoryDrawer'
 import VendorAuditUnimported from './VendorAuditUnimported'
+import { VendorSyncButton, VendorSyncProgress } from './VendorSyncControls'
 import DropdownManagerDialog from './dialogs/DropdownManagerDialog'
 import { auditColors, auditLabels, comparable, describeIssue, deviceId, explicitDevices, filterColors, filterLabels,
   productImages, responseRows } from './vendorAuditData'
@@ -206,10 +206,11 @@ function VendorWorkspace({ vendor, user, dropdownConfigs, selector }: VendorAudi
         onChange={event => { setSearch(event.target.value); resetFilters() }} />
       <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
         <Button startIcon={<RefreshIcon sx={{ fontSize: 16 }} />} disabled={busy || products.isFetching} onClick={() => { void products.refetch(); void stats.refetch() }}>Refresh</Button>
-        <ForceSyncButton vendor={vendor} busy={busy} />
+        <VendorSyncButton vendor={vendor} busy={busy} />
         <ExportCsvButton rows={rows} disabled={busy} />
       </Stack>
     </Paper>
+    <VendorSyncProgress vendor={vendor} />
 
     {/* Vendor summary */}
     {stats.data && <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0,1fr)', lg: hasCategories ? 'minmax(0,1.35fr) minmax(0,1fr)' : 'minmax(0,1fr)' }, gap: 2, mb: 2 }}>
@@ -664,6 +665,7 @@ function LastSyncSummary({ lastSync }: { lastSync: LastSyncInfo }) {
     <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>Last Sync:</Typography>
     <Chip size="small" label={`${lastSync.created_count} new`} color={lastSync.created_count > 0 ? 'info' : 'default'} variant="outlined" />
     <Chip size="small" label={`${lastSync.updated_count} updated`} variant="outlined" />
+    {!!lastSync.stock_updated_count && <Chip size="small" label={`${lastSync.stock_updated_count} stock`} variant="outlined" />}
     <Chip size="small" label={`${lastSync.review_count} review`} color={lastSync.review_count > 0 ? 'warning' : 'default'} variant="outlined" />
     <Chip size="small" label={`${lastSync.rows_seen} rows`} variant="outlined" />
     <Typography variant="caption" color="text.secondary">{timeAgo(lastSync.completed_at)}</Typography>
@@ -684,24 +686,6 @@ function ExportCsvButton({ rows, disabled }: { rows: AuditProduct[]; disabled: b
     URL.revokeObjectURL(a.href)
   }
   return <Button variant="outlined" startIcon={<FileDownloadIcon sx={{ fontSize: 16 }} />} disabled={disabled || !rows.length} onClick={exportCsv}>Export CSV</Button>
-}
-
-function ForceSyncButton({ vendor, busy }: { vendor: string; busy: boolean }) {
-  const queryClient = useQueryClient()
-  const { showSnackbar } = useSnackbar()
-  const sync = useMutation({
-    mutationFn: () => api.post(base + 'vendor-force-sync/', { vendor }),
-    onSuccess: (response) => {
-      showSnackbar(`Full sync started (run ${response.data.run_status}). Products will appear after sync completes.`, 'success')
-      void queryClient.invalidateQueries({ queryKey: ['vendor-audit'] })
-      void queryClient.invalidateQueries({ queryKey: ['vendor-audit-stats'] }); void queryClient.invalidateQueries({ queryKey: ['catalog-work-counts'] })
-    },
-    onError: error => showSnackbar(apiError(error), 'error'),
-  })
-  return <Button variant="outlined" color="warning" startIcon={<SyncIcon sx={{ fontSize: 16 }} />} disabled={busy || sync.isPending}
-    onClick={() => sync.mutate()}>
-    {sync.isPending ? 'Syncing…' : '100% Sync'}
-  </Button>
 }
 
 function LiveApiSearch({ vendor }: { vendor: string }) {

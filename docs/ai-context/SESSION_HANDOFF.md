@@ -2,6 +2,11 @@
 
 Active task: TASK-019 — in_progress.
 
+TASK-102 (2026-12-18, pushed to main): backend catalog/api.py (vendor_sync_status, last sync), integration/{models,
+catalog_sync,catalog_import,catalog_api,catalog_config}.py, migration integration 0018, tests/test_vendor_catalog_sync.py;
+frontend catalog/{VendorSyncControls.tsx,VendorAuditTab.tsx,vendorAuditData.ts}, components/VendorCatalogConsole.tsx.
+Next: test env interval 24 h; after deploy check run time and stock_updated_count on live.
+
 TASK-101 (2026-12-17, pushed to main): backend catalog/api.py (product_devices added_at, list_jobs search),
 migration catalog 0055, tests/test_buyer_export_followups.py; frontend catalog/{buyerDevices.ts,BuyerDevicePicker,
 ExportJobsTab,hooks/useBuyerAddProduct,dialogs/ExportDialog,dialogs/ExportJobDetailDialog}. Next:

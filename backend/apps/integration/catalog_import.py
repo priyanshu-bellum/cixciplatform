@@ -32,6 +32,50 @@ logger = logging.getLogger(__name__)
 
 
 # Identity problems an admin resolution never hides: they block the import itself.
+# Feed fields that change all the time (stock, arrival, the feed's own timestamp). They are left out of a
+# row's change hash, so a row whose only change is stock is not run through the full product update:
+# its stock is saved on its own (apply_stock). A connection may list its own as ``volatile_fields``.
+VOLATILE_FIELDS = ("quantity_available", "in_stock", "on_order", "next_arrival_date", "backorderable", "orderable",
+                   "updated_at", "inventory", "stock", "stock_on_hand")
+
+
+def row_digest(payload, config):
+    volatile = set(config.get("volatile_fields") or VOLATILE_FIELDS)
+    kept = {key: value for key, value in payload.items() if key not in volatile} if isinstance(payload, dict) else payload
+    return hashlib.sha256(json.dumps(kept, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def stock_value(fields):
+    """The feed's stock for this row as a whole number of units, or None when it sends none."""
+    value = fields.get("inventory_level")
+    if value is None or value == "" or isinstance(value, bool):
+        return None
+    try:
+        number = int(Decimal(str(value)))
+    except (InvalidOperation, ValueError):
+        return None
+    return number if number >= 0 else None
+
+
+def apply_stock(product, fields):
+    """Saves a new stock level alone. Returns "status" when it moved the product in or out of Out of Stock
+    (a full save, so the automatic transition and its history run), "stock" for a plain stock change, else None."""
+    from apps.catalog.models import ProductStatus
+    new = stock_value(fields)
+    if product is None or new is None or product.inventory_level == new:
+        return None
+    flips = product.status not in (ProductStatus.EOL, ProductStatus.DRAFT) and (
+        (new == 0 and product.status != ProductStatus.OUT_OF_STOCK) or (new > 0 and product.status == ProductStatus.OUT_OF_STOCK))
+    product.inventory_level = new
+    if flips:
+        old_status = product.status
+        product._update_source = "Vendor API Sync"
+        product.save()
+        return "status" if product.status != old_status else "stock"
+    Product.objects.filter(pk=product.pk).update(inventory_level=new, updated_at=timezone.now())
+    return "stock"
+
+
 IDENTITY_FATAL = {"OFFER_ALREADY_MANAGED", "REQUIRED_FIELD", "REMOTE_ID_REQUIRED", "CONFLICTING_DUPLICATE",
     "CONFLICTING_SKU_IDENTITY", "SKU_CHANGE_REQUIRES_REVIEW", "BRAND_CHANGE_REQUIRES_REVIEW", "CATEGORY_MAPPING_CONFLICT"}
 
@@ -106,7 +150,7 @@ def source_observation(connection, run, actor, source, before, after, old_hash, 
             'source_hash_before': old_hash, 'source_hash_after': source.source_hash,
             'applied_config_version': str(connection.config_version), 'configured_by': str(connection.updated_by_id)}, default=str),
         status='review_required' if source.review_required else 'success',
-        actor_reference=getattr(actor, 'id', None) if run.trigger != 'weekly' else None,
+        actor_reference=getattr(actor, 'id', None) if run.trigger not in ('weekly', 'scheduled') else None,
         service_trigger_reference='Vendor API Sync', correlation_id=run.pk,
         company_scope_reference=connection.vendor_company_id, source_module='integration',
         source_record_type='VendorCatalogItem', source_record_id=source.pk)
@@ -182,7 +226,7 @@ def ingest_rows(connection, run, items, actor, *, corrections=None, notify=True)
         if isinstance(fields.get('sku'), str):
             fields['sku'] = fields['sku'].strip()
         identifier = row_identity(payload, connection.config, fields)
-        digest = hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+        digest = row_digest(payload, connection.config)
         if identifier in prepared and prepared[identifier][1] != digest:
             duplicates.add(identifier)
         prepared[identifier] = (payload, digest, fields, errors)
@@ -233,7 +277,15 @@ def ingest_rows(connection, run, items, actor, *, corrections=None, notify=True)
         vendor_company_reference=connection.vendor_company_id)}
     unresolved_sizes = {}
 
-    counts = {"created_count": 0, "updated_count": 0, "unchanged_count": 0, "review_count": 0, "error_count": 0}
+    counts = {"created_count": 0, "updated_count": 0, "unchanged_count": 0, "stock_updated_count": 0, "review_count": 0, "error_count": 0}
+
+    def count_stock(outcome):
+        # A move in or out of Out of Stock changes what buyers see: counted as an update.
+        if outcome == "status":
+            counts["updated_count"] += 1
+        elif outcome == "stock":
+            counts["stock_updated_count"] += 1
+        return outcome
     from apps.devices.models import Device
     from apps.catalog.normalization import plus_spelling_patterns
     plus_patterns = plus_spelling_patterns(Device.objects.filter(name__contains="+").values_list("name", flat=True))
@@ -280,7 +332,12 @@ def ingest_rows(connection, run, items, actor, *, corrections=None, notify=True)
                 and safe_sku not in conflicting_skus and identifier not in duplicates
                 and cached_product and cached_product.brand_reference_id in approved_brands
                 and not category_errors and category in categories and category == cached_product.product_category):
-            unchanged.append(source.pk); counts["unchanged_count"] += 1
+            if count_stock(apply_stock(cached_product, fields)):
+                # Keep the stored feed row current, so Vendor Audit shows the stock just read.
+                VendorCatalogItem.objects.filter(pk=source.pk).update(payload=payload)
+            else:
+                counts["unchanged_count"] += 1
+            unchanged.append(source.pk)
             continue
         errors = [*field_errors, *category_errors]
         if source and source.last_seen_run_id == run.id and source.source_hash != digest:
@@ -557,7 +614,10 @@ def ingest_rows(connection, run, items, actor, *, corrections=None, notify=True)
                 # rejects a row; one bad source must not roll back the whole page.
                 canonical = Product.objects.get(pk=product.pk) if product else None
         elif product:
-            counts["unchanged_count"] += 1
+            # Held for review, the rest of the row waits, but stock still follows the vendor;
+            # not when the row may belong to another product (identity errors).
+            if fatal or not count_stock(apply_stock(product, fields)):
+                counts["unchanged_count"] += 1
         if canonical and not canonical.primary_image_reference:
             image_urls = fields.get("images")
             if image_urls and isinstance(image_urls, list):

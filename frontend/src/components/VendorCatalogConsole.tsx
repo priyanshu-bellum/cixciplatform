@@ -56,6 +56,7 @@ export default function VendorCatalogConsole({ company, initialTab = 'config', i
   const [template, setTemplate] = useState('generic')
   const [config, setConfig] = useState('{}')
   const [weekly, setWeekly] = useState(true)
+  const [intervalHours, setIntervalHours] = useState(4)
   const [retired, setRetired] = useState(false)
   const [showRetired, setShowRetired] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -107,14 +108,14 @@ export default function VendorCatalogConsole({ company, initialTab = 'config', i
   useEffect(() => {
     initialApplied.current = false
     setId(''); setLabel(''); setEndpoint(''); setAuthType('bearer'); setAuthHeader('X-API-Key')
-    setConfig('{}'); setWeekly(true); setRetired(false); setSecret(''); setUsername(''); setLoadedVersion('')
+    setConfig('{}'); setWeekly(true); setIntervalHours(4); setRetired(false); setSecret(''); setUsername(''); setLoadedVersion('')
     setError(''); setNotice(''); setItemCursor(null); setRunCursor(null); setBrandId(''); setBrandName(''); setInspected(null)
   }, [company.id])
   const populate = (row: any) => {
     setId(row?.id || ''); setLabel(row?.label || ''); setEndpoint(row?.endpoint_url || '')
     setAuthType(row?.auth_type || 'bearer'); setAuthHeader(row?.auth_header || 'X-API-Key')
     setLoadedVersion(row?.config_version || '')
-    setConfig(JSON.stringify(row?.config || metadata.data?.config || {}, null, 2)); setWeekly(row?.schedule_enabled ?? true)
+    setConfig(JSON.stringify(row?.config || metadata.data?.config || {}, null, 2)); setWeekly(row?.schedule_enabled ?? true); setIntervalHours(row?.sync_interval_hours ?? 4)
     setRetired(!!row?.is_retired); setSecret(''); setUsername(''); setItemCursor(null); setRunCursor(null); setNotice(''); setError(''); setProbe(null)
   }
   useEffect(() => {
@@ -176,7 +177,7 @@ export default function VendorCatalogConsole({ company, initialTab = 'config', i
           {' '}{probe.detail}
           {(probe.samples || []).map((sample: any, index: number) => <Typography key={index} variant="body2">{sample.sku} · {sample.name} · {sample.brand}</Typography>)}
         </Alert>}
-        {selected && <Typography variant="body2">Last sync: {selected.last_synced_at || 'Never'} · Next weekly sync: {selected.next_sync_at || 'Disabled'} · Latest run: {selected.last_run?.status || 'None'}{selected.last_run?.error_code ? ` — ${syncErrorText(selected.last_run.error_code)}` : ''}</Typography>}
+        {selected && <Typography variant="body2">Last sync: {selected.last_synced_at || 'Never'} · Next scheduled sync: {selected.next_sync_at || 'Disabled'} · Latest run: {selected.last_run?.status || 'None'}{selected.last_run?.error_code ? ` — ${syncErrorText(selected.last_run.error_code)}` : ''}</Typography>}
         {syncActive && <Alert severity="info" role="status" sx={{ mt: 1 }}>Synchronization {lastRun.status}. {lastRun.page_index} page(s) saved; progress and imported rows refresh automatically.{lastRun.next_retry_at ? ` Next retry: ${lastRun.next_retry_at}.` : ''}{lastRun.error_code ? ` ${syncErrorText(lastRun.error_code)}` : ''}</Alert>}
         {lastRun?.status === 'failed' && <Alert severity="error" sx={{ mt: 1 }}>Synchronization failed: {lastRun.error_code ? syncErrorText(lastRun.error_code) : 'see Run History.'} Previously saved data is retained. Review the connection before retrying.</Alert>}
         {selected?.last_run && <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, 1fr)' }, gap: 1.5, my: 2 }}>
@@ -206,11 +207,17 @@ export default function VendorCatalogConsole({ company, initialTab = 'config', i
           </Box>
           <Alert severity="info">Map source fields and approved category values explicitly. Bare Universal requires Device Types; missing launch date, category, MSRP, Brand relationship or approved media stays in review. Do not guess these values from a title.</Alert>
           <VendorCatalogConfigEditor value={config} onChange={setConfig} disabled={busy} supportedFields={metadata.data?.supported_fields || []}/>
-          <FormControlLabel control={<Checkbox checked={weekly} onChange={event => setWeekly(event.target.checked)}/>} label="Weekly full resync"/>
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5, alignItems: 'center' }}>
+            <FormControlLabel control={<Checkbox checked={weekly} onChange={event => setWeekly(event.target.checked)}/>} label="Scheduled full sync"/>
+            <TextField select size="small" label="Every" value={intervalHours} disabled={!weekly} onChange={event => setIntervalHours(Number(event.target.value))}
+              sx={{ minWidth: 150 }} helperText="Stock and prices refresh this often.">
+              {[2, 4, 6, 12, 24, 168].map(hours => <MenuItem key={hours} value={hours}>{hours === 168 ? 'Week' : `${hours} hours`}</MenuItem>)}
+            </TextField>
+          </Box>
           {id && <FormControlLabel control={<Checkbox checked={retired} onChange={event => setRetired(event.target.checked)}/>} label="Retire connection (retain imported history)"/>}
           <Button variant="contained" disabled={busy || !label.trim() || !endpoint.trim()} onClick={() => perform(async () => {
             let parsed; try { parsed = JSON.parse(config) } catch { throw new Error('Mapping must be valid JSON.') }
-            const payload: any = { label, endpoint_url: endpoint, auth_type: authType, auth_header: authHeader, config: parsed, schedule_enabled: weekly, is_retired: retired }
+            const payload: any = { label, endpoint_url: endpoint, auth_type: authType, auth_header: authHeader, config: parsed, schedule_enabled: weekly, sync_interval_hours: intervalHours, is_retired: retired }
             if (!id) payload.vendor_company = company.id
             if (authType === 'none') payload.credential = {}
             else if (secret) payload.credential = authType === 'basic' ? { username, password: secret } : { token: secret }

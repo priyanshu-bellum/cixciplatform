@@ -1401,6 +1401,7 @@ class ProductViewSet(CheckAccessMixin, viewsets.ModelViewSet):
         "vendor_live_search": "catalog.product.list",
         "vendor_sync_product": "catalog.product.update",
         "vendor_force_sync": "catalog.product.update",
+        "vendor_sync_status": "catalog.product.list",
         "vendor_audit_unimported": "catalog.product.list",
         "vendor_audit_retry_import": "catalog.product.update",
         "vendor_audit_import_check": "catalog.product.list",
@@ -1435,7 +1436,7 @@ class ProductViewSet(CheckAccessMixin, viewsets.ModelViewSet):
         super().check_permissions(request)
         if self.action in {'vendor_audit','vendor_audit_stats','map_devices',
                 'bulk_map_devices','resolve_review','bulk_resolve_review','bulk_set_compatibility',
-                'vendor_live_search','vendor_sync_product','vendor_force_sync','vendor_audit_unimported',
+                'vendor_live_search','vendor_sync_product','vendor_force_sync','vendor_sync_status','vendor_audit_unimported',
                 'vendor_audit_retry_import','bulk_activate','audit_set_name','audit_set_colors',
                 'vendor_audit_import_check','audit_clear_overrides','audit_set_watch_sizes','admin_work_counts'} and not request.user.is_cixci_admin:
             from rest_framework.exceptions import PermissionDenied
@@ -1911,9 +1912,11 @@ class ProductViewSet(CheckAccessMixin, viewsets.ModelViewSet):
             count=Count('id')).order_by('-count')
         stats['category_counts'] = [{'name': row['product_category'], 'count': row['count']} for row in cat_qs]
         stats['categories'] = [row['name'] for row in stats['category_counts']]
+        # The last catalog read; single-product lookups and imports from Vendor Audit are not syncs.
         last_run = VendorCatalogSyncRun.objects.filter(
             connection__vendor_company_id=vendor.pk, status='completed'
-        ).order_by('-completed_at').values('completed_at','created_count','updated_count','review_count','rows_seen').first()
+        ).exclude(trigger__in=['live_search', 'audit_import']).order_by('-completed_at').values(
+            'completed_at','created_count','updated_count','review_count','rows_seen','stock_updated_count').first()
         stats['last_sync'] = last_run
         return Response(stats)
 
@@ -2069,6 +2072,30 @@ class ProductViewSet(CheckAccessMixin, viewsets.ModelViewSet):
         except (ValueError, Exception) as error:
             return Response({'error': str(error)}, status=400)
         return Response({'status': 'ok', 'run_id': str(run.pk), 'run_status': run.status})
+
+    @action(detail=False, methods=['get'], url_path='vendor-sync-status')
+    def vendor_sync_status(self, request):
+        """The vendor's catalog sync still running, if any, with its progress so far. The provider sends no
+        total, so ``expected_rows`` is what the last completed full sync read (or the rows listed now)."""
+        from apps.integration.models import VendorCatalogConnection, VendorCatalogSyncRun
+        connection = VendorCatalogConnection.objects.filter(vendor_company_id=request.query_params.get('vendor'),
+            is_retired=False).order_by('-updated_at').first()
+        if not connection:
+            return Response({'active': None})
+        run = VendorCatalogSyncRun.objects.filter(connection=connection, status__in=['queued', 'running', 'retrying']).exclude(
+            trigger='live_search').order_by('-created_at').first()
+        if not run:
+            return Response({'active': None})
+        previous = VendorCatalogSyncRun.objects.filter(connection=connection, status='completed', trigger='manual').exclude(
+            rows_seen__lte=1).order_by('-completed_at').values_list('rows_seen', flat=True).first()
+        expected = previous or connection.source_items.filter(is_listed=True).count() or None
+        return Response({'active': {
+            'run_id': str(run.pk), 'status': run.status, 'trigger': run.trigger, 'started_at': run.started_at or run.created_at,
+            'page_index': run.page_index, 'rows_seen': run.rows_seen, 'expected_rows': expected,
+            'created_count': run.created_count, 'updated_count': run.updated_count, 'review_count': run.review_count,
+            'stock_updated_count': run.stock_updated_count,
+            'error_count': run.error_count, 'error_code': run.error_code,
+        }})
 
     @action(detail=False, methods=['get'], url_path='vendor-audit-unimported')
     def vendor_audit_unimported(self, request):

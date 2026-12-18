@@ -307,6 +307,12 @@ def test_catalog_connection(connection, actor):
         raise
 
 
+def delta_run(connection, run):
+    """A run that asks only for rows changed since the last one: scheduled runs of a connection that opts
+    in with ``delta_sync``. Every other run reads the whole catalog (Balaji sends it whole anyway)."""
+    return bool(connection.config.get("delta_sync")) and run.trigger not in ("manual", "review")
+
+
 def _page(connection, run):
     if run.trigger == "review":
         query = connection.source_items.filter(review_required=True).order_by("pk")
@@ -317,7 +323,7 @@ def _page(connection, run):
         return [row.payload for row in rows[:connection.config["page_size"]]], next_cursor, None
     cfg = connection.config
     params = catalog_request_params(cfg, run.page_cursor)
-    if run.trigger != "manual" and run.page_index == 0 and connection.last_watermark:
+    if delta_run(connection, run) and run.page_index == 0 and connection.last_watermark:
         params[cfg.get("updated_since_param", "updated_since")] = connection.last_watermark
     mode = cfg["pagination"]
     budget_id = _reserve_request(connection)
@@ -418,6 +424,7 @@ def process_sync_page(run_id):
                 counts, deferred_images = ingest_rows(current, run, items, actor)
             for name, value in counts.items():
                 setattr(run, name, getattr(run, name) + value)
+            changed_for_buyers = bool(counts.get("created_count") or counts.get("updated_count"))
             run.rows_seen += len(items); run.page_index += 1
             run.page_cursor = next_cursor
             run.attempt_count, run.next_retry_at, run.error_code = 0, None, ""
@@ -429,12 +436,14 @@ def process_sync_page(run_id):
             else:
                 run.status, run.completed_at = "completed", timezone.now()
                 if run.trigger != "review":
-                    if not run.error_count:
-                        current.source_items.exclude(last_seen_run=run).update(is_listed=False)
+                    # Rows a delta run did not send are unchanged, not gone: only a full read marks absence.
+                    if not run.error_count and not delta_run(current, run):
+                        if current.source_items.exclude(last_seen_run=run).filter(is_listed=True).update(is_listed=False):
+                            changed_for_buyers = True
                     current.last_synced_at = run.completed_at
                     if not run.error_count:
                         current.last_watermark = watermark or current.last_watermark
-                    current.next_sync_at = run.completed_at + timedelta(days=7) if current.schedule_enabled else None
+                    current.next_sync_at = run.completed_at + timedelta(hours=current.sync_interval_hours) if current.schedule_enabled else None
                     current.last_error_code = ""
                     current.save(update_fields=["last_synced_at", "last_watermark", "next_sync_at", "last_error_code", "updated_at"])
                 audit("completed", current, actor, run_id=run.id, rows=run.rows_seen, created=run.created_count, updated=run.updated_count, review=run.review_count)
@@ -442,8 +451,10 @@ def process_sync_page(run_id):
             # One bulk invalidation per page; source Product and completed history are untouched.
             from .catalog_notifications import notify_catalog_review
             notify_catalog_review(current,run,counts.get('review_count',0))
-            from apps.catalog.models import BuyerScopedCompatibilityProjection
-            BuyerScopedCompatibilityProjection.objects.exclude(status="review_required").update(status="review_required", review_required_reason="vendor_catalog_sync")
+            # Buyer catalogs are rebuilt only when a product changed; stock-only pages leave them.
+            if changed_for_buyers:
+                from apps.catalog.models import BuyerScopedCompatibilityProjection
+                BuyerScopedCompatibilityProjection.objects.exclude(status="review_required").update(status="review_required", review_required_reason="vendor_catalog_sync")
         if deferred_images:
             _process_deferred_images(deferred_images)
     except CatalogTransportError as error:
@@ -462,7 +473,7 @@ def dispatch_due_syncs():
         if saved_integration_mode(connection.vendor_company) != "api" or connection.sync_runs.filter(status__in=ACTIVE).exists():
             continue
         try:
-            request_sync(connection, trigger="weekly"); queued += 1
+            request_sync(connection, trigger="scheduled"); queued += 1
         except (ValidationError, ValueError):
             continue
     from django.db.models import Q
