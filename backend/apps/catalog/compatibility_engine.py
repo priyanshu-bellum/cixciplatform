@@ -70,8 +70,9 @@ def _field_matches(field, product, device, catalog, cache=None):
     return left == right
 
 
-def check_compatibility(product, device, *, config=None, catalog=None, evidence=None, cache=None):
-    """Feature matching only: entry requirements do not imply comparisons."""
+def check_compatibility(product, device, *, config=None, catalog=None, evidence=None, cache=None, universal=False):
+    """Feature matching only: entry requirements do not imply comparisons. ``universal`` checks a Universal
+    product's declared connector/features (declares_features) instead of refusing it."""
     config = config or DynamicDropdownConfig.objects.filter(field_name="product_category", value=product.product_category).first()
     if not config or config.status != "active" or not device.device_type_id:
         return False
@@ -82,7 +83,7 @@ def check_compatibility(product, device, *, config=None, catalog=None, evidence=
         return False
     if category_mode(config.compatibility_mode) not in ("feature_based", "hybrid"):
         return False
-    if product.compatibility_mode != "direct_device":
+    if product.compatibility_mode != "direct_device" and not universal:
         return False
     catalog = catalog or value_catalog()
     try:
@@ -180,6 +181,27 @@ def _existing_evidence(assertion):
     return evidence
 
 
+NO_VALUE = {"", "no", "not compatible", "none", "n/a"}
+
+
+def declares_features(product, config):
+    """A Universal product in a feature category that states a connector or feature for the category's
+    comparisons (e.g. a Lightning headphone jack): such a product fits only devices that match it, Universal
+    or not (CIXCI admin, 2026-12-22). One that states none keeps its whole Universal type scope."""
+    if not config or category_mode(config.compatibility_mode) not in ("feature_based", "hybrid"):
+        return False
+    rules = normalized_rules(config.compatibility_rules or {})
+    for field in dict.fromkeys(canonical_field(field) for field in config.accessory_fields or []):
+        rule = rules.get(field)
+        if isinstance(rule, dict) and (rule.get("mode") == "hidden" or rule.get("comparison") == "informational"):
+            continue
+        value = getattr(product, field, "")
+        values = value if isinstance(value, list) else [value]
+        if any(str(item or "").strip().casefold() not in NO_VALUE for item in values):
+            return True
+    return False
+
+
 def _permitted_sources(product, config):
     if not config or config.status != "active":
         return set()
@@ -219,6 +241,8 @@ def reconcile_product_compatibility(product, actor_id=None, change_source="Auto-
     allowed = _permitted_sources(product, config)
     category_types = configured_type_ids(config) if config else set()
     scope_types = {str(record.id) for record in product_universal_types(product)} if "universal" in allowed else set()
+    # A Universal product that states its connector/features fits only the devices matching them.
+    narrowed = "universal" in allowed and declares_features(product, config)
     rows = ProductCompatibilityAssertion.objects.select_for_update().filter(product=product)
     if device_ids is not None:
         rows = rows.filter(device_reference__in=device_ids)
@@ -250,10 +274,12 @@ def reconcile_product_compatibility(product, actor_id=None, change_source="Auto-
         candidate = valid_type and (reference in current_ids or (future and device.lifecycle_status in ("inactive", "launching", "announced", "available")))
         feature_details = {}
         feature = bool(candidate and "feature" in allowed and check_compatibility(product, device, config=config, catalog=catalog, evidence=feature_details, cache=cache))
-        universal = bool(candidate and "universal" in allowed and str(device.device_type_id) in scope_types and device.device_type.auto_mapping_eligible)
+        universal = bool(candidate and "universal" in allowed and str(device.device_type_id) in scope_types and device.device_type.auto_mapping_eligible
+                         and (not narrowed or check_compatibility(product, device, config=config, catalog=catalog, cache=cache, universal=True)))
         for source, active, basis, reason in (
             ("feature", feature, "feature_evidence", "Matched configured comparisons: " + ", ".join(feature_details.get("comparisons", [])) if feature else "No current configured feature comparison result supports this mapping."),
-            ("universal", universal, "universal_device_type", "Device Type is included in the product's canonical Universal scope." if universal else "Current type scope, category or device eligibility no longer supports this Universal source."),
+            ("universal", universal, "universal_device_type", ("Device Type is in the product's Universal scope and matches its stated connector/features." if narrowed else "Device Type is included in the product's canonical Universal scope.") if universal else
+             ("The device does not match the product's stated connector/features." if narrowed and str(getattr(device, "device_type_id", "")) in scope_types else "Current type scope, category or device eligibility no longer supports this Universal source.")),
         ):
             if active or source in evidence:
                 evidence[source] = {"active": active, "basis": basis, "reason": reason}

@@ -2,6 +2,9 @@
 
 Active task: TASK-019 — in_progress.
 
+TASK-105 (2026-12-22, pushed to main): backend catalog/compatibility_engine.py, migration 0057,
+tests/test_universal_connector_rule.py. Next: after deploy read audit catalog.compatibility.universal_connector_rule.
+
 TASK-104 (2026-12-22, pushed to main): backend catalog/{models,buyer_selection_api,api}.py, migration 0056,
 tests/test_buyer_shared_selection.py; frontend catalog/selection/{BuyerSelectionProvider.tsx,buyerSelection.ts,
 BuyerSelectionDrawer.tsx}. Next: deploy runs migrate; check the list on two devices on testnew.

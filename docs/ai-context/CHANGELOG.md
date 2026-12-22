@@ -4,6 +4,11 @@ Historical implementation changes belong in Git history and existing release gui
 they are not reconstructed as newly verified facts here. Add meaningful entries
 chronologically with task, reason, files/features/contracts, verification and risk.
 
+## 2026-12-22 — TASK-105 — Universal products follow their stated connector
+
+- BR-CAT-008: a Universal product stating a connector/feature fits only matching devices (wired Lightning headphones
+  no longer listed for Type-C phones); migration catalog 0057 re-matches existing products.
+
 ## 2026-12-22 — TASK-104 — Shared buyer selection
 
 - The drawer's selection is kept on the server, one list per buyer company entity shared by its users on every
