@@ -2,6 +2,10 @@
 
 Active task: TASK-019 — in_progress.
 
+TASK-104 (2026-12-22, pushed to main): backend catalog/{models,buyer_selection_api,api}.py, migration 0056,
+tests/test_buyer_shared_selection.py; frontend catalog/selection/{BuyerSelectionProvider.tsx,buyerSelection.ts,
+BuyerSelectionDrawer.tsx}. Next: deploy runs migrate; check the list on two devices on testnew.
+
 TASK-103 (2026-12-22, pushed to main): backend catalog/api.py selection_devices, devices/{views,models,services}.py,
 tests test_device_launch_for_buyers + test_buyer_export_followups; frontend catalog/selection/*, CatalogRoute, catalogMemory,
 CatalogPage, CompatibilityTab, RelatedProducts, BuyerAddButton, hooks/useBuyerAddProduct, index.ts, DevicesPage;

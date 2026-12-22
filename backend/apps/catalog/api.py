@@ -4487,6 +4487,8 @@ router = DefaultRouter()
 router.register("products", ProductViewSet, basename="product")
 router.register("my-projection", BuyerCompatibilityProjectionViewSet, basename="buyer-projection")
 router.register("export-jobs", BuyerExportJobViewSet, basename="export-job")
+from .buyer_selection_api import BuyerSelectionViewSet  # noqa: E402
+router.register("buyer-selection", BuyerSelectionViewSet, basename="buyer-selection")
 router.register("dropdown-configs", DynamicDropdownConfigViewSet, basename="dropdown-config")
 router.register("vendor-category-mappings", VendorCategoryMappingViewSet, basename="vendor-category-mapping")
 router.register("vendor-color-mappings", VendorColorMappingViewSet, basename="vendor-color-mapping")

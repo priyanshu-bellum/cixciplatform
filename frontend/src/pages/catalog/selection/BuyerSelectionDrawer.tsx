@@ -139,14 +139,14 @@ export default function BuyerSelectionDrawer() {
               <Box>
                 <Typography sx={{ fontWeight: 700, fontSize: 16 }}>Your selection</Typography>
                 <Typography sx={{ fontSize: 12.5, color: 'text.secondary' }}>
-                  Each product is added only for the devices shown with it.
+                  Shared with your team on every device. Each product is added only for the devices shown with it.
                 </Typography>
               </Box>
               <Button size="small" color="inherit" disabled={adding} onClick={selection.clear} sx={{ textTransform: 'none' }}>Clear all</Button>
             </Box>
             <Box sx={{ maxHeight: { xs: '55vh', md: '60vh' }, overflowY: 'auto', px: { xs: 1, md: 1.5 }, pb: 1 }}>
               {planned.map(entry => (
-                <SelectionRow key={entry.item.id} row={entry.row} state={entry.state} devices={entry.devices} disabled={adding}
+                <SelectionRow key={entry.item.id} row={entry.row} addedBy={entry.item.addedBy} state={entry.state} devices={entry.devices} disabled={adding}
                   onChoose={next => selection.setChosen(entry.item.id, next)} onRemove={() => selection.remove([entry.item.id])} />
               ))}
             </Box>
@@ -197,8 +197,8 @@ export default function BuyerSelectionDrawer() {
   )
 }
 
-function SelectionRow({ row, state, devices, disabled, onChoose, onRemove }: {
-  row?: SelectionProduct; state: SelectionState; devices: string[]; disabled: boolean
+function SelectionRow({ row, addedBy, state, devices, disabled, onChoose, onRemove }: {
+  row?: SelectionProduct; addedBy?: string; state: SelectionState; devices: string[]; disabled: boolean
   onChoose: (deviceIds: string[]) => void; onRemove: () => void
 }) {
   const fits = row?.devices || []
@@ -217,7 +217,11 @@ function SelectionRow({ row, state, devices, disabled, onChoose, onRemove }: {
         {state === 'loading' ? <Skeleton width="55%" /> : (
           <Typography sx={{ fontSize: 14.5, fontWeight: 600, lineHeight: 1.35 }}>{row?.name || 'Product'}</Typography>
         )}
-        {row?.sku && <Typography sx={{ fontSize: 12, color: 'text.secondary', fontFamily: 'monospace', mt: 0.25 }}>{row.sku}</Typography>}
+        {row?.sku && (
+          <Typography sx={{ fontSize: 12, color: 'text.secondary', mt: 0.25 }}>
+            <Box component="span" sx={{ fontFamily: 'monospace' }}>{row.sku}</Box>{addedBy ? ` · chosen by ${addedBy}` : ''}
+          </Typography>
+        )}
         {note && <Typography sx={{ fontSize: 12.5, color: note.color, mt: 0.75, fontWeight: state === 'choose' ? 600 : 400 }}>{note.text}</Typography>}
         {state === 'loading' && <Skeleton variant="rounded" width={180} height={26} sx={{ mt: 0.75, borderRadius: '999px' }} />}
         {fits.length > 0 && (

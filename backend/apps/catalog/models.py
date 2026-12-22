@@ -1175,6 +1175,29 @@ class BuyerProductExportDate(models.Model):
         return f"BuyerProductExportDate(buyer={self.buyer_reference}, product={self.product.sku}, device={self.device_reference}, date={self.exported_at})"
 
 
+class BuyerSelectionItem(models.Model):
+    """A product a buyer team has chosen to add, before adding it (user decision, 2026-12-22): one list per buyer
+    company entity, shared by its users on every device. Adding goes through the unchanged add job; this only
+    holds the choice."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    company_scope_reference = models.UUIDField(db_index=True)
+    buyer_entity_reference = models.UUIDField(db_index=True)
+    product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="buyer_selections")
+    # The device in view when it was chosen (used when the product fits it), and the devices ticked for it;
+    # null until someone ticks devices.
+    device_reference = models.UUIDField(null=True, blank=True)
+    chosen_devices = models.JSONField(null=True, blank=True)
+    added_by = models.UUIDField()
+    updated_by = models.UUIDField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "catalog_buyer_selection_item"
+        ordering = ["created_at"]
+        constraints = [models.UniqueConstraint(fields=["buyer_entity_reference", "product"], name="unique_buyer_selection_product")]
+
+
 class DynamicDropdownConfig(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     field_name = models.CharField(

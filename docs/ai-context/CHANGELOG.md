@@ -4,6 +4,11 @@ Historical implementation changes belong in Git history and existing release gui
 they are not reconstructed as newly verified facts here. Add meaningful entries
 chronologically with task, reason, files/features/contracts, verification and risk.
 
+## 2026-12-22 — TASK-104 — Shared buyer selection
+
+- The drawer's selection is kept on the server, one list per buyer company entity shared by its users on every
+  device (migration catalog 0056).
+
 ## 2026-12-22 — TASK-103 — Buyer selection drawer, device launch visibility
 
 - Selection drawer with per-product devices (export core unchanged; read-only selection_devices endpoint), catalog

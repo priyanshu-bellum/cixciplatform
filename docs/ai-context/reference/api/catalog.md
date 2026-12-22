@@ -60,6 +60,7 @@ Serializer fields: `["id","status","format","include_incompatible","portfolio_sn
 | POST | `/api/v1/catalog/export-jobs/create_job/` | `create_job` |
 | GET | `/api/v1/catalog/export-jobs/list_jobs/` | `list_jobs`; `search` (SKU contains) returns every matching job with `matched_skus` (TASK-101) |
 | GET | `/api/v1/catalog/export-jobs/product_devices/` | `product_devices`; rows carry `added_at` (TASK-101) |
+| GET/POST | `/api/v1/catalog/buyer-selection/` (+ `add/`, `remove/`, `clear/`, `choose/`) | Buyer team's shared selection, one list per buyer company entity (TASK-104) |
 | POST | `/api/v1/catalog/export-jobs/selection_devices/` | `selection_devices`: buyers, read only, up to 500 `product_ids`; name, SKU, image and fitting devices with `added`/`added_at` (TASK-103) |
 | GET | `/api/v1/catalog/export-jobs/{pk}/` | `retrieve` |
 | GET | `/api/v1/catalog/export-jobs/{pk}/download/` | `download` |

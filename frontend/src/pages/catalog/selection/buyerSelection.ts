@@ -1,7 +1,8 @@
 import { createContext, useContext } from 'react'
 
 /**
- * The products a buyer has chosen to add, before adding them (client, 2026-12-22). Each one keeps the
+ * The products a buyer team has chosen to add, before adding them (client, 2026-12-22), one list shared by the
+ * buyer company on every device. Each one keeps the
  * device it was chosen from (the list's single device filter), and the devices the buyer ticked for it,
  * so every product is added only for its own devices.
  */
@@ -11,6 +12,8 @@ export interface SelectionItem {
   deviceId: string | null
   /** Devices the buyer ticked; null until the buyer changes them (then the drawer decides). */
   chosen: string[] | null
+  /** The teammate who chose it (the list is shared by the buyer company). */
+  addedBy?: string
 }
 
 export interface BuyerSelection {

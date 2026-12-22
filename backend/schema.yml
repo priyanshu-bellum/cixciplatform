@@ -1254,6 +1254,68 @@ paths:
       responses:
         '200':
           description: No response body
+  /api/v1/catalog/buyer-selection/:
+    get:
+      operationId: v1_catalog_buyer_selection_retrieve
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/v1/catalog/buyer-selection/add/:
+    post:
+      operationId: v1_catalog_buyer_selection_add_create
+      description: Adds products to the list (already listed ones stay as they are).
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/v1/catalog/buyer-selection/choose/:
+    post:
+      operationId: v1_catalog_buyer_selection_choose_create
+      description: Sets the devices a listed product is added for.
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/v1/catalog/buyer-selection/clear/:
+    post:
+      operationId: v1_catalog_buyer_selection_clear_create
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/v1/catalog/buyer-selection/remove/:
+    post:
+      operationId: v1_catalog_buyer_selection_remove_create
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
   /api/v1/catalog/dropdown-configs/:
     get:
       operationId: v1_catalog_dropdown_configs_list

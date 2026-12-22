@@ -1,42 +1,86 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import api from '../../../lib/apiClient'
 import { BuyerSelectionContext, type BuyerSelection, type SelectionItem } from './buyerSelection'
 
-const storageKey = (userId: string) => `cixci.buyer.selection.${userId}`
+const KEY = ['buyer-selection']
+interface ServerRow { product_id: string; device_id: string | null; chosen: string[] | null; added_by: string }
+type Data = { items: ServerRow[] }
 
-function load(userId: string): SelectionItem[] {
-  try {
-    const rows = JSON.parse(localStorage.getItem(storageKey(userId)) || '[]')
-    return Array.isArray(rows) ? rows.filter(row => row && typeof row.id === 'string') : []
-  } catch { return [] }
-}
+const toItem = (row: ServerRow): SelectionItem => ({ id: row.product_id, deviceId: row.device_id, chosen: row.chosen, addedBy: row.added_by })
+const legacyKey = (userId: string) => `cixci.buyer.selection.${userId}`
 
-/** Holds the buyer's selection for the catalog and its product pages; kept in this browser per user. */
+/**
+ * The buyer team's selection, kept on the server: one list for the buyer company (entity), the same for every
+ * user and on every device (user decision, 2026-12-22). Changes show at once and are saved behind; the list
+ * refreshes when the tab gets focus and every 30 seconds, so a teammate's changes arrive.
+ */
 export default function BuyerSelectionProvider({ userId, enabled, children }: { userId: string; enabled: boolean; children: ReactNode }) {
-  const [items, setItems] = useState<SelectionItem[]>(() => (enabled && userId ? load(userId) : []))
+  const queryClient = useQueryClient()
   const [expanded, setExpanded] = useState(false)
-  const save = useCallback((update: (rows: SelectionItem[]) => SelectionItem[]) => setItems(rows => {
-    const next = update(rows)
-    try { localStorage.setItem(storageKey(userId), JSON.stringify(next)) } catch { /* storage unavailable */ }
-    return next
-  }), [userId])
-
-  const value = useMemo<BuyerSelection>(() => ({
+  const { data } = useQuery<Data>({
+    queryKey: KEY,
+    queryFn: () => api.get('/catalog/buyer-selection/').then(r => r.data),
     enabled,
-    items,
-    expanded,
-    setExpanded,
-    has: id => items.some(item => item.id === id),
-    toggle: (id, deviceId = null) => save(rows => rows.some(item => item.id === id)
-      ? rows.filter(item => item.id !== id) : [...rows, { id, deviceId, chosen: null }]),
-    addMany: (ids, deviceId = null) => save(rows => {
-      const known = new Set(rows.map(item => item.id))
-      return [...rows, ...ids.filter(id => !known.has(id)).map(id => ({ id, deviceId, chosen: null }))]
-    }),
-    remove: ids => save(rows => rows.filter(item => !ids.includes(item.id))),
-    clear: () => save(() => []),
-    setChosen: (id, deviceIds) => save(rows => rows.map(item => (item.id === id ? { ...item, chosen: deviceIds } : item))),
-  }), [enabled, items, expanded, save])
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: true,
+  })
+  const rows = useMemo(() => data?.items ?? [], [data])
+
+  // Shows the change at once, then stores it; the server's list replaces the guess when it answers.
+  const change = (path: string, body: object, guess: (current: ServerRow[]) => ServerRow[]) => {
+    void queryClient.cancelQueries({ queryKey: KEY })
+    queryClient.setQueryData<Data>(KEY, current => ({ items: guess(current?.items ?? []) }))
+    api.post(`/catalog/buyer-selection/${path}/`, body)
+      .then(response => queryClient.setQueryData<Data>(KEY, response.data))
+      .catch(() => queryClient.invalidateQueries({ queryKey: KEY }))
+  }
+
+  // A selection kept in this browser before it moved to the server joins the team's list once.
+  const moved = useRef(false)
+  useEffect(() => {
+    if (!enabled || !data || moved.current) return
+    moved.current = true
+    let local: SelectionItem[] = []
+    try { local = JSON.parse(localStorage.getItem(legacyKey(userId)) || '[]') } catch { /* nothing kept */ }
+    try { localStorage.removeItem(legacyKey(userId)) } catch { /* storage unavailable */ }
+    if (!Array.isArray(local) || !local.length) return
+    const groups = new Map<string, string[]>()
+    local.forEach(item => groups.set(item.deviceId || '', [...(groups.get(item.deviceId || '') || []), item.id]))
+    void (async () => {
+      for (const [deviceId, ids] of groups) {
+        await api.post('/catalog/buyer-selection/add/', { product_ids: ids, device_id: deviceId || undefined }).catch(() => null)
+      }
+      for (const item of local.filter(entry => entry.chosen)) {
+        await api.post('/catalog/buyer-selection/choose/', { product_id: item.id, device_ids: item.chosen }).catch(() => null)
+      }
+      await queryClient.invalidateQueries({ queryKey: KEY })
+    })()
+  }, [enabled, data, userId, queryClient])
+
+  const value = useMemo<BuyerSelection>(() => {
+    const has = (id: string) => rows.some(row => row.product_id === id)
+    const add = (ids: string[], deviceId: string | null) => change('add', { product_ids: ids, device_id: deviceId || undefined },
+      current => [...current, ...ids.filter(id => !current.some(row => row.product_id === id))
+        .map(id => ({ product_id: id, device_id: deviceId, chosen: null, added_by: '' }))])
+    const remove = (ids: string[]) => change('remove', { product_ids: ids }, current => current.filter(row => !ids.includes(row.product_id)))
+    return {
+      enabled,
+      items: rows.map(toItem),
+      expanded,
+      setExpanded,
+      has,
+      toggle: (id, deviceId = null) => (has(id) ? remove([id]) : add([id], deviceId)),
+      addMany: (ids, deviceId = null) => add(ids, deviceId),
+      remove,
+      clear: () => change('clear', {}, () => []),
+      setChosen: (id, deviceIds) => change('choose', { product_id: id, device_ids: deviceIds },
+        current => current.map(row => (row.product_id === id ? { ...row, chosen: deviceIds } : row))),
+    }
+    // `change` only uses the stable query client.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enabled, rows, expanded])
 
   return <BuyerSelectionContext.Provider value={value}>{children}</BuyerSelectionContext.Provider>
 }

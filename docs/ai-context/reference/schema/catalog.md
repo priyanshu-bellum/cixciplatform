@@ -523,3 +523,10 @@ Unique together: `[["vendor_company_reference","size_text"]]`. Ordering: `[]`.
 - [backend/apps/catalog/migrations/0049_product_field_overrides.py](../../../../backend/apps/catalog/migrations/0049_product_field_overrides.py)
 - [backend/apps/catalog/migrations/0050_activate_added_system_colors.py](../../../../backend/apps/catalog/migrations/0050_activate_added_system_colors.py)
 - [backend/apps/catalog/migrations/0051_vendor_size_mapping.py](../../../../backend/apps/catalog/migrations/0051_vendor_size_mapping.py)
+
+
+## catalog.BuyerSelectionItem
+
+Buyer team's shared selection (TASK-104). Table `catalog_buyer_selection_item`: `id`, `company_scope_reference`,
+`buyer_entity_reference`, `product` FK, `device_reference` (device in view, null), `chosen_devices` (JSON list, null),
+`added_by`, `updated_by`, `created_at`, `updated_at`; unique (`buyer_entity_reference`, `product`).
