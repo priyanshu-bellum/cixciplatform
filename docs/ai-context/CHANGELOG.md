@@ -4,6 +4,11 @@ Historical implementation changes belong in Git history and existing release gui
 they are not reconstructed as newly verified facts here. Add meaningful entries
 chronologically with task, reason, files/features/contracts, verification and risk.
 
+## 2026-12-22 — TASK-106 — Selection drawer improvements
+
+- Device view with gaps, stock/price warnings, add progress, apply to all Universal, Undo, team activity, fly-in,
+  device icons, phone swipe, first-time tip (migration catalog 0058).
+
 ## 2026-12-22 — TASK-105 — Universal products follow their stated connector
 
 - BR-CAT-008: a Universal product stating a connector/feature fits only matching devices (wired Lightning headphones

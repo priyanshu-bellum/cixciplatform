@@ -27,6 +27,7 @@ def test_one_list_for_the_buyer_team_on_every_device(two_devices, buyer_user, bu
     assert [(row["product_id"], row["device_id"], row["chosen"]) for row in listed] == [(str(product.pk), str(iphone18.pk), None)]
     seen = items(phone.get(URL))                                             # the teammate, on another device
     assert [row["product_id"] for row in seen] == [str(product.pk)] and seen[0]["added_by"]
+    assert seen[0]["added_by_id"] == str(buyer_user.pk) and seen[0]["created_at"] and seen[0]["price_at_add"] is not None
 
     items(phone.post(f"{URL}choose/", {"product_id": str(product.pk), "device_ids": [str(iphone16.pk)]}, format="json"))
     assert items(buyer_client.get(URL))[0]["chosen"] == [str(iphone16.pk)]

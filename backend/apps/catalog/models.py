@@ -1187,6 +1187,8 @@ class BuyerSelectionItem(models.Model):
     # null until someone ticks devices.
     device_reference = models.UUIDField(null=True, blank=True)
     chosen_devices = models.JSONField(null=True, blank=True)
+    # The buyer's price when it was chosen, so the drawer can say the price changed since.
+    price_at_add = models.DecimalField(max_digits=12, decimal_places=4, null=True, blank=True)
     added_by = models.UUIDField()
     updated_by = models.UUIDField()
     created_at = models.DateTimeField(auto_now_add=True)

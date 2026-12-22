@@ -351,7 +351,7 @@ export default function CatalogPage() {
   return (
     <Box>
       {productId ? (
-        <Box>
+        <Box data-product-page>
           <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1.5, mb: 2, flexWrap: 'wrap' }}>
             <Button startIcon={<ArrowBackIcon />} onClick={goBack}
               sx={{ borderRadius: '999px', textTransform: 'none', fontWeight: 600, px: 1.5, maxWidth: '100%', minWidth: 0 }}>

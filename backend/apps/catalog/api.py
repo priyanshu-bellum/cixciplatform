@@ -4386,19 +4386,38 @@ class BuyerExportJobViewSet(BuyerScopedQuerysetMixin, viewsets.GenericViewSet):
                 product_id__in=product_ids, device_reference__isnull=False).values("product_id", "device_reference").annotate(
                 first=Min("exported_at")):
             added_at[(str(row["product_id"]), str(row["device_reference"]))] = row["first"]
-        names = {str(device.pk): f"{device.manufacturer.name} {device.name}" for device in
-                 Device.objects.filter(id__in={device for devices in fits.values() for device in devices}).select_related("manufacturer")}
-        # Only products the buyer can see in its catalog are described; never the vendor.
-        visible = {str(p.pk): p for p in eligible_vendor_sources(Product.objects.filter(id__in=product_ids, status="active"))}
+        known = {str(device.pk): device for device in
+                 Device.objects.filter(id__in={device for devices in fits.values() for device in devices}).select_related("manufacturer", "device_type")}
+        names = {key: f"{device.manufacturer.name} {device.name}" for key, device in known.items()}
+        # Only products the buyer can see in its catalog are described (out of stock ones too, to say so); never the vendor.
+        visible = {str(p.pk): p for p in eligible_vendor_sources(Product.objects.filter(id__in=product_ids, status__in=["active", "out_of_stock"]))}
+        company = request.user.entity.company
+
+        def stock(product):
+            level = product.inventory_level
+            if product.status == "out_of_stock" or level == 0:
+                return "out"
+            if level is not None and level <= max(product.inventory_threshold or 0, 5):
+                return "low"
+            return "ok" if level is not None else "unknown"
+
         rows = []
         for product_id in product_ids:
             product = visible.get(product_id)
             devices = sorted(fits.get(product_id, set()) if product else set(), key=lambda device: names.get(device, ""))
+            price = product.price_for_buyer(company) if product else None
             rows.append({"product_id": product_id, "available": bool(product),
                          "name": product.name if product else "", "sku": product.sku if product else "",
+                         "category": product.product_category if product else "",
+                         "stock": stock(product) if product else "unknown",
+                         "inventory_level": product.inventory_level if product else None,
+                         "price": str(price) if price is not None else None,
                          "image_url": media_short_url(product.primary_image_reference) if product and product.primary_image_reference else None,
                          "devices": [{"device_id": device, "name": names.get(device, ""), "added": device in added.get(product_id, set()),
-                                      "added_at": added_at.get((product_id, device))} for device in devices]})
+                                      "added_at": added_at.get((product_id, device)),
+                                      "launch_date": known[device].launch_date if device in known else None,
+                                      "device_type": known[device].device_type.code if device in known and known[device].device_type_id else ""}
+                                     for device in devices]})
         return Response({"products": rows})
 
 

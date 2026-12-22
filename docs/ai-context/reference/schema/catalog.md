@@ -529,4 +529,5 @@ Unique together: `[["vendor_company_reference","size_text"]]`. Ordering: `[]`.
 
 Buyer team's shared selection (TASK-104). Table `catalog_buyer_selection_item`: `id`, `company_scope_reference`,
 `buyer_entity_reference`, `product` FK, `device_reference` (device in view, null), `chosen_devices` (JSON list, null),
-`added_by`, `updated_by`, `created_at`, `updated_at`; unique (`buyer_entity_reference`, `product`).
+`price_at_add` (buyer price when chosen, TASK-106), `added_by`, `updated_by`, `created_at`, `updated_at`; unique
+(`buyer_entity_reference`, `product`).

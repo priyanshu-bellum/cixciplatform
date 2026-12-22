@@ -2,6 +2,8 @@
 
 Active task: TASK-019 — in_progress.
 
+TASK-106 (2026-12-22, pushed to main): selection drawer improvements; migration catalog 0058.
+
 TASK-105 (2026-12-22, pushed to main): Universal products follow their stated connector (BR-CAT-008); migration catalog 0057.
 
 TASK-104 (2026-12-22, pushed to main): buyer selection shared by the buyer company; migration catalog 0056.

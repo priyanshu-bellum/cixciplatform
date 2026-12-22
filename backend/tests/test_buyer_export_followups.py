@@ -72,6 +72,8 @@ def test_the_selection_drawer_reads_each_products_devices_without_adding(two_dev
     url = "/api/v1/catalog/export-jobs/selection_devices/"
     rows = buyer_client.post(url, {"product_ids": [str(product.pk)]}, format="json").data["products"]
     assert rows[0]["available"] and rows[0]["sku"] == product.sku and "vendor" not in str(rows[0]).lower()
+    assert rows[0]["price"] is not None and rows[0]["stock"] in ("ok", "low", "unknown") and "category" in rows[0]
+    assert all("launch_date" in device and device["device_type"] == "phone" for device in rows[0]["devices"])
     devices = {row["device_id"]: row for row in rows[0]["devices"]}
     assert devices[str(iphone18.pk)]["added"] and devices[str(iphone18.pk)]["added_at"]
     assert not devices[str(iphone16.pk)]["added"]

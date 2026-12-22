@@ -3,12 +3,19 @@ import type { ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import api from '../../../lib/apiClient'
 import { BuyerSelectionContext, type BuyerSelection, type SelectionItem } from './buyerSelection'
+import { flyToSelection } from './fly'
 
 const KEY = ['buyer-selection']
-interface ServerRow { product_id: string; device_id: string | null; chosen: string[] | null; added_by: string }
+interface ServerRow {
+  product_id: string; device_id: string | null; chosen: string[] | null; added_by: string
+  added_by_id?: string; created_at?: string; price_at_add?: string | null
+}
 type Data = { items: ServerRow[] }
 
-const toItem = (row: ServerRow): SelectionItem => ({ id: row.product_id, deviceId: row.device_id, chosen: row.chosen, addedBy: row.added_by })
+const toItem = (row: ServerRow): SelectionItem => ({
+  id: row.product_id, deviceId: row.device_id, chosen: row.chosen, addedBy: row.added_by,
+  addedById: row.added_by_id, createdAt: row.created_at, priceAtAdd: row.price_at_add,
+})
 const legacyKey = (userId: string) => `cixci.buyer.selection.${userId}`
 
 /**
@@ -61,9 +68,13 @@ export default function BuyerSelectionProvider({ userId, enabled, children }: { 
 
   const value = useMemo<BuyerSelection>(() => {
     const has = (id: string) => rows.some(row => row.product_id === id)
-    const add = (ids: string[], deviceId: string | null) => change('add', { product_ids: ids, device_id: deviceId || undefined },
-      current => [...current, ...ids.filter(id => !current.some(row => row.product_id === id))
-        .map(id => ({ product_id: id, device_id: deviceId, chosen: null, added_by: '' }))])
+    const add = (ids: string[], deviceId: string | null) => {
+      // What was clicked flies into the card (a single add from a card or the product page).
+      if (ids.length === 1) flyToSelection(document.activeElement)
+      change('add', { product_ids: ids, device_id: deviceId || undefined },
+        current => [...current, ...ids.filter(id => !current.some(row => row.product_id === id))
+          .map(id => ({ product_id: id, device_id: deviceId, chosen: null, added_by: '', added_by_id: userId, created_at: new Date().toISOString() }))])
+    }
     const remove = (ids: string[]) => change('remove', { product_ids: ids }, current => current.filter(row => !ids.includes(row.product_id)))
     return {
       enabled,
@@ -77,10 +88,27 @@ export default function BuyerSelectionProvider({ userId, enabled, children }: { 
       clear: () => change('clear', {}, () => []),
       setChosen: (id, deviceIds) => change('choose', { product_id: id, device_ids: deviceIds },
         current => current.map(row => (row.product_id === id ? { ...row, chosen: deviceIds } : row))),
+      restore: back => {
+        const groups = new Map<string, string[]>()
+        back.forEach(item => groups.set(item.deviceId || '', [...(groups.get(item.deviceId || '') || []), item.id]))
+        queryClient.setQueryData<Data>(KEY, current => ({ items: [...(current?.items ?? []), ...back
+          .filter(item => !(current?.items ?? []).some(row => row.product_id === item.id))
+          .map(item => ({ product_id: item.id, device_id: item.deviceId, chosen: item.chosen, added_by: item.addedBy || '',
+            added_by_id: item.addedById, created_at: item.createdAt, price_at_add: item.priceAtAdd }))] }))
+        void (async () => {
+          for (const [deviceId, ids] of groups) {
+            await api.post('/catalog/buyer-selection/add/', { product_ids: ids, device_id: deviceId || undefined }).catch(() => null)
+          }
+          for (const item of back.filter(entry => entry.chosen)) {
+            await api.post('/catalog/buyer-selection/choose/', { product_id: item.id, device_ids: item.chosen }).catch(() => null)
+          }
+          await queryClient.invalidateQueries({ queryKey: KEY })
+        })()
+      },
     }
     // `change` only uses the stable query client.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, rows, expanded])
+  }, [enabled, rows, expanded, userId])
 
   return <BuyerSelectionContext.Provider value={value}>{children}</BuyerSelectionContext.Provider>
 }

@@ -277,7 +277,8 @@ export default function AllProductsTab({
                 {isBuyer && <TableCell align="right" title="Estimated at MSRP">Est. Profit / Unit</TableCell>}
                 {isBuyer && <TableCell align="right" title="Estimated at MSRP">Est. Margin</TableCell>}
                 <TableCell>Status</TableCell>
-                <TableCell align="center">Actions</TableCell>
+                {/* Buyers cannot edit products; a row opens the product page. */}
+                {!isBuyer && <TableCell align="center">Actions</TableCell>}
               </TableRow>
             </TableHead>
             <TableBody>
@@ -324,15 +325,17 @@ export default function AllProductsTab({
                   <TableCell>
                     <StatusChip status={p.status ?? 'unknown'} size="small" />
                   </TableCell>
-                  <TableCell align="center">
-                    <Button
-                      size="small"
-                      variant="text"
-                      onClick={(e) => { e.stopPropagation(); onEditProduct(p) }}
-                    >
-                      Edit
-                    </Button>
-                  </TableCell>
+                  {!isBuyer && (
+                    <TableCell align="center">
+                      <Button
+                        size="small"
+                        variant="text"
+                        onClick={(e) => { e.stopPropagation(); onEditProduct(p) }}
+                      >
+                        Edit
+                      </Button>
+                    </TableCell>
+                  )}
                 </TableRow>
               ))}
             </TableBody>

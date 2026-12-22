@@ -46,7 +46,9 @@ class BuyerSelectionViewSet(viewsets.ViewSet):
                  for user in User.objects.filter(pk__in={row.added_by for row in rows})}
         return Response({"items": [{
             "product_id": str(row.product_id), "device_id": str(row.device_reference) if row.device_reference else None,
-            "chosen": row.chosen_devices, "added_by": names.get(row.added_by, ""), "updated_at": row.updated_at,
+            "chosen": row.chosen_devices, "added_by": names.get(row.added_by, ""), "added_by_id": str(row.added_by),
+            "created_at": row.created_at, "updated_at": row.updated_at,
+            "price_at_add": str(row.price_at_add) if row.price_at_add is not None else None,
         } for row in rows]})
 
     def list(self, request):
@@ -67,12 +69,13 @@ class BuyerSelectionViewSet(viewsets.ViewSet):
         new = [value for value in ids if value not in listed]
         if len(listed) + len(new) > LIMIT:
             raise ValidationError({"product_ids": f"A selection holds up to {LIMIT} products. Add or clear some first."})
-        known = {str(value) for value in Product.objects.filter(pk__in=new).values_list("pk", flat=True)}
         entity = request.user.entity
+        products = {str(product.pk): product for product in Product.objects.filter(pk__in=new)}
         BuyerSelectionItem.objects.bulk_create([
             BuyerSelectionItem(company_scope_reference=entity.company_id, buyer_entity_reference=entity.id, product_id=value,
-                               device_reference=device, added_by=request.user.id, updated_by=request.user.id)
-            for value in new if value in known], ignore_conflicts=True)
+                               device_reference=device, added_by=request.user.id, updated_by=request.user.id,
+                               price_at_add=products[value].price_for_buyer(entity.company))
+            for value in new if value in products], ignore_conflicts=True)
         return self._payload(items)
 
     @action(detail=False, methods=["post"])
