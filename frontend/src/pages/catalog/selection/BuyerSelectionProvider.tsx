@@ -75,7 +75,11 @@ export default function BuyerSelectionProvider({ userId, enabled, children }: { 
         current => [...current, ...ids.filter(id => !current.some(row => row.product_id === id))
           .map(id => ({ product_id: id, device_id: deviceId, chosen: null, added_by: '', added_by_id: userId, created_at: new Date().toISOString() }))])
     }
-    const remove = (ids: string[]) => change('remove', { product_ids: ids }, current => current.filter(row => !ids.includes(row.product_id)))
+    // An emptied selection closes the card, so the next product starts with it closed.
+    const remove = (ids: string[]) => {
+      if (rows.every(row => ids.includes(row.product_id))) setExpanded(false)
+      change('remove', { product_ids: ids }, current => current.filter(row => !ids.includes(row.product_id)))
+    }
     return {
       enabled,
       items: rows.map(toItem),
@@ -85,7 +89,7 @@ export default function BuyerSelectionProvider({ userId, enabled, children }: { 
       toggle: (id, deviceId = null) => (has(id) ? remove([id]) : add([id], deviceId)),
       addMany: (ids, deviceId = null) => add(ids, deviceId),
       remove,
-      clear: () => change('clear', {}, () => []),
+      clear: () => { setExpanded(false); change('clear', {}, () => []) },
       setChosen: (id, deviceIds) => change('choose', { product_id: id, device_ids: deviceIds },
         current => current.map(row => (row.product_id === id ? { ...row, chosen: deviceIds } : row))),
       restore: back => {

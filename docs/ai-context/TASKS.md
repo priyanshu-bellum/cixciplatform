@@ -20,6 +20,9 @@ TASK-002–008 record earlier discoveries. IDs are permanent.
   3 s, Added Products link), fly.ts (product image flies into the card; respects reduced motion), count bump, Undo
   for remove/clear (7 s, restore re-adds with chosen devices), teammate activity line, swipe up/down and handle on
   phones, first-time tip (localStorage per user).
+- Follow-up (user, 2026-12-22, pushed 2026-12-23): the card starts and stays closed (no auto-open for products that need
+  devices; an emptied selection closes it, so the next product does not open it); the closed bar has Clear (with
+  Undo). tsc 0, eslint clean on selection/.
 - Also (user, 2026-12-22): buyers no longer get the Actions / Edit column in the All Products list view (they
   cannot edit products; product page and quick view already hid Edit Product).
 - Checks: test_buyer_shared_selection and test_buyer_export_followups extended (7 passed); makemigrations --check

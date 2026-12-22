@@ -66,20 +66,8 @@ export default function BuyerSelectionDrawer() {
   const stuck = planned.filter(entry => ['unavailable', 'out_of_stock', 'fits_none', 'all_added'].includes(entry.state))
   const universal = planned.filter(entry => (entry.row?.devices || []).filter(device => !device.added).length > 1)
 
-  // A product just chosen that needs its devices picked opens the card, so the buyer sees why; products already
-  // waiting when the page opens do not open it again on every page.
-  const seen = useRef<Set<string> | null>(null)
-  const waiting = choose.map(entry => entry.item.id).join(',')
-  const loaded = !!details.data
-  const { setExpanded } = selection
-  useEffect(() => {
-    if (!loaded) return
-    const list = waiting.split(',').filter(Boolean)
-    if (!seen.current) { seen.current = new Set(list); return }
-    const fresh = list.filter(id => !seen.current?.has(id))
-    list.forEach(id => seen.current?.add(id))
-    if (fresh.length) setExpanded(true)
-  }, [waiting, loaded, setExpanded])
+  // The card stays closed until the buyer opens it (user, 2026-12-22); a product that needs devices
+  // shows as such on the closed bar ("Choose devices").
 
   // Undo stays offered for a few seconds.
   useEffect(() => {
@@ -286,6 +274,10 @@ export default function BuyerSelectionDrawer() {
                   {details.isLoading ? 'Checking devices…' : status}
                 </Typography>
               </Box>
+              {!open && (
+                <Button color="inherit" disabled={adding} onClick={() => remove(selection.items, `Cleared ${ids.length} product${ids.length === 1 ? '' : 's'}`)}
+                  sx={{ textTransform: 'none', color: 'text.secondary' }}>Clear</Button>
+              )}
               <Button variant="outlined" onClick={() => selection.setExpanded(!open)}
                 endIcon={open ? <ExpandMoreIcon /> : <ExpandLessIcon />}
                 sx={{ borderRadius: '999px', textTransform: 'none', fontWeight: 600 }}>
