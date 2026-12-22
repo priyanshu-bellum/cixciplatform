@@ -271,18 +271,15 @@ class DeviceViewSet(CheckAccessMixin, viewsets.ModelViewSet):
             # Carrier/MVNO-specific devices only for buyers allowed accessory support (BR-DEV-010).
             from .market_scope import eligible
             qs = eligible(qs.select_related("market_owner"), user.entity.company)
+            # A buyer sees a device from its launch date on, never before; buyers are told when it
+            # launches (client, 2026-12-22; devices.services.notify_buyers_device_launched).
+            qs = qs.filter(Q(launch_date__isnull=True) | Q(launch_date__lte=today))
             if status_param == "available":
                 qs = qs.filter(lifecycle_status="available")
-            elif status_param == "launching":
-                qs = qs.filter(Q(lifecycle_status="launching") | (Q(lifecycle_status="inactive") & Q(launch_date__gt=today)))
             elif status_param:
                 qs = qs.none()
             else:
-                qs = qs.filter(
-                    Q(lifecycle_status="available") |
-                    Q(lifecycle_status="launching") |
-                    (Q(lifecycle_status="inactive") & Q(launch_date__isnull=False) & Q(launch_date__gt=today))
-                )
+                qs = qs.filter(lifecycle_status__in=["available", "launching"])
         else:
             if not (user and user.is_authenticated and user.is_cixci_admin):
                 qs = qs.filter(

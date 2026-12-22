@@ -37,8 +37,10 @@ export function useCatalogFilters(prefix: Prefix) {
   const [filterSellingStatus, setFilterSellingStatus] = useState('')
   const [sort, setSort] = useState('')
 
+  // Built from the address bar, not the render's searchParams: React Router 7 applies navigations in a
+  // transition, so another writer (the page reset) could otherwise drop a filter just chosen.
   const syncParam = useCallback((key: string, val: string | string[]) => {
-    const newParams = new URLSearchParams(searchParams)
+    const newParams = new URLSearchParams(window.location.search)
     const strVal = Array.isArray(val) ? val.join(',') : val
     if (strVal) {
       newParams.set(key, strVal)
@@ -46,7 +48,7 @@ export function useCatalogFilters(prefix: Prefix) {
       newParams.delete(key)
     }
     setSearchParams(newParams)
-  }, [searchParams, setSearchParams])
+  }, [setSearchParams])
 
   const setSearch = useCallback((v: string) => { setSearchState(v); syncParam(keys.search, v) }, [syncParam, keys.search])
   const setFilterDeviceId = useCallback((v: string) => { setFilterDeviceIdState(v); syncParam(keys.deviceId, v) }, [syncParam, keys.deviceId])
@@ -73,10 +75,10 @@ export function useCatalogFilters(prefix: Prefix) {
     setFilterStatus('')
     setFilterSellingStatus('')
     setSort('')
-    const newParams = new URLSearchParams(searchParams)
+    const newParams = new URLSearchParams(window.location.search)
     Object.values(keys).forEach(k => newParams.delete(k))
     setSearchParams(newParams)
-  }, [searchParams, setSearchParams, keys])
+  }, [setSearchParams, keys])
 
   const hasActiveFilters = Boolean(
     search || filterDeviceId || filterCategories.length > 0 ||

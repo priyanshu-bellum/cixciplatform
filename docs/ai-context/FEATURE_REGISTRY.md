@@ -224,7 +224,7 @@ feature_id: EXP-001
 feature_name: Frozen buyer catalog export and export history
 status: implemented
 description: Scoped export jobs, frozen selection/history, JSON/CSV outputs and download tracking.
-frontend_files: ["frontend/src/pages/catalog/ExportJobsTab.tsx", "frontend/src/pages/catalog/dialogs/ExportDialog.tsx"]
+frontend_files: ["frontend/src/pages/catalog/ExportJobsTab.tsx", "frontend/src/pages/catalog/selection/BuyerSelectionDrawer.tsx"]
 backend_files: ["backend/apps/catalog/api.py", "backend/apps/catalog/tasks.py"]
 database_entities: ["catalog.BuyerProductExportJob", "catalog.BuyerProductExportSelectionSnapshot", "catalog.BuyerProductExportDate"]
 api_endpoints: ["POST /api/v1/catalog/export-jobs/create_job/", "GET /api/v1/catalog/export-jobs/list_jobs/", "GET /api/v1/catalog/export-jobs/{pk}/download/"]
@@ -239,7 +239,7 @@ feature_id: EXP-002
 feature_name: Storefront supplier selection mapping
 status: implemented
 description: Versioned frozen buyer offer selections, external listing binding and supplier-resolution evidence.
-frontend_files: ["frontend/src/pages/catalog/dialogs/ExportDialog.tsx", "frontend/src/pages/IntegrationPage.tsx"]
+frontend_files: ["frontend/src/pages/catalog/selection/BuyerSelectionDrawer.tsx", "frontend/src/pages/IntegrationPage.tsx"]
 backend_files: ["backend/apps/catalog/offer_models.py", "backend/apps/catalog/offer_services.py", "backend/apps/catalog/offer_api.py", "backend/apps/integration/storefront_api.py"]
 database_entities: ["catalog.BuyerExportMapping", "integration.BuyerStorefront"]
 api_endpoints: ["GET /api/v1/integration/buyer-export-mappings/", "POST /api/v1/integration/buyer-export-mappings/{pk}/bind_listing/", "GET /api/v1/integration/buyer-storefronts/"]

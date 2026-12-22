@@ -2,6 +2,11 @@
 
 Active task: TASK-019 — in_progress.
 
+TASK-103 (2026-12-22, pushed to main): backend catalog/api.py selection_devices, devices/{views,models,services}.py,
+tests test_device_launch_for_buyers + test_buyer_export_followups; frontend catalog/selection/*, CatalogRoute, catalogMemory,
+CatalogPage, CompatibilityTab, RelatedProducts, BuyerAddButton, hooks/useBuyerAddProduct, index.ts, DevicesPage;
+BuyerDevicePicker and dialogs/ExportDialog removed. Next: headphones (live config + SKU).
+
 TASK-102 (2026-12-18, pushed to main): backend catalog/api.py (vendor_sync_status, last sync), integration/{models,
 catalog_sync,catalog_import,catalog_api,catalog_config}.py, migration integration 0018, tests/test_vendor_catalog_sync.py;
 frontend catalog/{VendorSyncControls.tsx,VendorAuditTab.tsx,vendorAuditData.ts}, components/VendorCatalogConsole.tsx.

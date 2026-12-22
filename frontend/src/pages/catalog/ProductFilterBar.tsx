@@ -108,12 +108,9 @@ export default function ProductFilterBar({
     return [...allowedCategories, ...extra]
   }, [allowedCategories, filters.filterCategories])
 
+  // One category at a time: a click shows that category, a second click on it shows all again.
   const toggleCategory = (category: string) => {
-    filters.setFilterCategories(
-      filters.filterCategories.includes(category)
-        ? filters.filterCategories.filter(c => c !== category)
-        : [...filters.filterCategories, category],
-    )
+    filters.setFilterCategories(filters.filterCategories.length === 1 && filters.filterCategories[0] === category ? [] : [category])
   }
 
   const categoryChipSx = (active: boolean) => ({

@@ -310,6 +310,15 @@ class Device(models.Model):
             logger = logging.getLogger("apps.devices")
             logger.error(f"Failed to log device audit record: {e}")
 
+        if not is_new and old_status in ("inactive", "launching") and self.lifecycle_status == "available":
+            # Reached its launch date: buyers may now see it and are told so.
+            try:
+                from apps.devices.services import notify_buyers_device_launched
+                notify_buyers_device_launched(self)
+            except Exception:
+                import logging
+                logging.getLogger("apps.devices").exception("Launch notification failed for device %s", self.pk)
+
         trigger_remap = is_new
         if not is_new:
             if old_status != self.lifecycle_status or old_launch != self.launch_date or old_type != self.device_type:

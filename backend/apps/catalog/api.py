@@ -4352,6 +4352,55 @@ class BuyerExportJobViewSet(BuyerScopedQuerysetMixin, viewsets.GenericViewSet):
                                       "added": str(device.pk) in added, "added_at": added_at.get(str(device.pk))}
                                      for device in devices]})
 
+    @action(detail=False, methods=["post"])
+    def selection_devices(self, request):
+        """Read only, for the buyer's selection drawer: for each chosen product its name, SKU and image and
+        the buyer's portfolio devices it fits, each marked when already added (with the date). Nothing
+        is added here; the drawer adds through create_job, unchanged."""
+        import uuid
+        from django.db.models import Min
+        from rest_framework.exceptions import ValidationError
+        from apps.devices.models import Device
+        from apps.media.utils import media_short_url
+        from .buyer_added import added_devices, compatible_pairs
+        from .compatibility_contract import buyer_portfolio_device_ids
+        from .models import BuyerProductExportDate
+        from .source_visibility import eligible_vendor_sources
+        entity = getattr(request.user, "entity", None)
+        if not entity or entity.company.company_type != "buyer":
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied("Only buyers add products.")
+        raw = request.data.get("product_ids") or []
+        if not isinstance(raw, list) or len(raw) > 500:
+            raise ValidationError({"product_ids": "Supply up to 500 product IDs."})
+        try:
+            product_ids = list(dict.fromkeys(str(uuid.UUID(str(value))) for value in raw))
+        except (ValueError, TypeError):
+            raise ValidationError({"product_ids": "Supply valid product IDs."}) from None
+        portfolio = buyer_portfolio_device_ids(request.user) or set()
+        fits = compatible_pairs(product_ids, portfolio) if portfolio else {}
+        company_id, entity_id = request.user.entity.company_id, request.user.entity_id
+        added = added_devices(company_id, entity_id, product_ids, portfolio=portfolio)
+        added_at = {}
+        for row in BuyerProductExportDate.objects.filter(company_scope_reference=company_id, buyer_entity_reference=entity_id,
+                product_id__in=product_ids, device_reference__isnull=False).values("product_id", "device_reference").annotate(
+                first=Min("exported_at")):
+            added_at[(str(row["product_id"]), str(row["device_reference"]))] = row["first"]
+        names = {str(device.pk): f"{device.manufacturer.name} {device.name}" for device in
+                 Device.objects.filter(id__in={device for devices in fits.values() for device in devices}).select_related("manufacturer")}
+        # Only products the buyer can see in its catalog are described; never the vendor.
+        visible = {str(p.pk): p for p in eligible_vendor_sources(Product.objects.filter(id__in=product_ids, status="active"))}
+        rows = []
+        for product_id in product_ids:
+            product = visible.get(product_id)
+            devices = sorted(fits.get(product_id, set()) if product else set(), key=lambda device: names.get(device, ""))
+            rows.append({"product_id": product_id, "available": bool(product),
+                         "name": product.name if product else "", "sku": product.sku if product else "",
+                         "image_url": media_short_url(product.primary_image_reference) if product and product.primary_image_reference else None,
+                         "devices": [{"device_id": device, "name": names.get(device, ""), "added": device in added.get(product_id, set()),
+                                      "added_at": added_at.get((product_id, device))} for device in devices]})
+        return Response({"products": rows})
+
 
 class DynamicDropdownConfigViewSet(viewsets.ModelViewSet):
     pagination_class = None

@@ -60,16 +60,14 @@ class TestDeviceLaunchDateVisibility:
             launch_date=past_date
         )
         
-        # Non-admin user list devices (buyer can see future-dated devices as "launching")
+        # A buyer sees a device only from its launch date (client, 2026-12-22; BR-DEV-011).
         resp = buyer_client.get("/api/v1/devices/devices/")
         assert resp.status_code == 200
         names = [d["name"] for d in resp.data["results"]]
         assert "Past Phone" in names
-        assert "Future Phone" in names
-        
-        # Non-admin get future device should return 200 for buyer
+        assert "Future Phone" not in names
         resp_get = buyer_client.get(f"/api/v1/devices/devices/{dev_future.id}/")
-        assert resp_get.status_code == 200
+        assert resp_get.status_code == 404
         
         # Admin user list devices should see both
         resp_admin = admin_client.get("/api/v1/devices/devices/")

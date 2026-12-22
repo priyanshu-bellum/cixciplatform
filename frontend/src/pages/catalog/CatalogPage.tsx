@@ -34,7 +34,8 @@ import ProductFormDialog from './dialogs/ProductFormDialog'
 import ManageProductDialog from './dialogs/ManageProductDialog'
 import RelatedProducts from './RelatedProducts'
 import BuyerAddButton from './BuyerAddButton'
-import BuyerDevicePicker from './BuyerDevicePicker'
+import BuyerSelectionDrawer from './selection/BuyerSelectionDrawer'
+import { lastCatalogList, rememberCatalogList } from './catalogMemory'
 import { useBuyerAddProduct } from './hooks/useBuyerAddProduct'
 import BulkUploadDialog from './dialogs/BulkUploadDialog'
 import DropdownManagerDialog from './dialogs/DropdownManagerDialog'
@@ -196,7 +197,9 @@ export default function CatalogPage() {
     const device = shopDevice ? list.find(item => String(item.id) === shopDevice) : null
     return device ? device.display_name || [device.manufacturer_name, device.name].filter(Boolean).join(' ') : null
   })()
-  const goBack = () => (pageState?.from ? navigate(-1) : navigate('/catalog'))
+  const goBack = () => (pageState?.from ? navigate(-1) : navigate(`/catalog${lastCatalogList()}`))
+  // The list being viewed is remembered, so the catalog reopens on it after a product page.
+  useEffect(() => { if (!productId) rememberCatalogList(location.search) }, [productId, location.search])
   const pageProduct = useQuery({
     queryKey: ['product', productId],
     queryFn: () => api.get(`/catalog/products/${productId}/`).then(r => r.data),
@@ -365,9 +368,6 @@ export default function CatalogPage() {
               </Box>
             )}
           </Box>
-          {isBuyer && buyerAdd.error && (
-            <Alert severity="error" onClose={buyerAdd.clearError} sx={{ mb: 2 }}>{buyerAdd.error}</Alert>
-          )}
           {pageProduct.isLoading ? (
             <Box sx={{ display: 'flex', flexDirection: { xs: 'column', md: 'row' }, gap: 2 }}>
               <Skeleton variant="rounded" height={420} sx={{ flex: '1 1 0', borderRadius: '24px' }} />
@@ -395,7 +395,6 @@ export default function CatalogPage() {
             <RelatedProducts productId={productId} user={user} onOpen={openRelated} onQuickView={handleQuickView}
               adder={isBuyer ? buyerAdd : undefined} />
           )}
-          {isBuyer && <BuyerDevicePicker key={buyerAdd.picking || ''} adder={buyerAdd} />}
         </Box>
       ) : (
         <>
@@ -472,7 +471,9 @@ export default function CatalogPage() {
           onChange={(_, v) => {
             setTab(v)
             // The tab is kept in the URL so "Back to catalog" from a product page returns to it.
-            setSearchParams(prev => { const next = new URLSearchParams(prev); if (v === 'products') next.delete('tab'); else next.set('tab', v); return next }, { replace: true })
+            // Always written, also for All Products, so the catalog URL is never bare inside the catalog
+            // (a bare /catalog reopens the last list; CatalogRoute).
+            setSearchParams(() => { const next = new URLSearchParams(window.location.search); next.set('tab', v); return next }, { replace: true })
           }}
           sx={{
             mb: 2.5,
@@ -624,6 +625,8 @@ export default function CatalogPage() {
         categories={allowedCategories}
       />
 
+      {/* The buyer's selection stays at the bottom of the screen while scrolling (client, 2026-12-22). */}
+      {isBuyer && <BuyerSelectionDrawer />}
       <ConfirmDialog {...dialogProps} />
     </Box>
   )

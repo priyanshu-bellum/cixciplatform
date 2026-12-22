@@ -1,2 +1,2 @@
-export { default } from './CatalogPage'
+export { default } from './CatalogRoute'
 export { default as VendorAuditTab } from './VendorAuditTab'

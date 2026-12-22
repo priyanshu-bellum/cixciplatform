@@ -184,7 +184,8 @@ export default function DevicesPage() {
   const [filterManufacturer, setFilterManufacturer] = useState('')
   const [filterType, setFilterType] = useState('')
   const [filterStatus, setFilterStatus] = useState('')
-  const [tab, setTab] = useState<'devices' | 'portfolio'>('devices')
+  // null: not chosen yet; a buyer with devices in My Portfolio starts there (client, 2026-12-22).
+  const [tabChoice, setTab] = useState<'devices' | 'portfolio' | null>(null)
   const [viewMode, setViewMode] = useState<'cards' | 'table'>('cards')
 
   // Modals state
@@ -440,6 +441,7 @@ export default function DevicesPage() {
     queryFn: () => api.get('/devices/portfolio/my_devices/').then(r => r.data),
     enabled: isBuyer,
   })
+  const tab = tabChoice ?? (isBuyer && (portfolio?.length ?? 0) > 0 ? 'portfolio' : 'devices')
 
   const { data: manufacturersData, refetch: refetchManufacturers } = useQuery({
     queryKey: ['manufacturers'],
@@ -478,7 +480,10 @@ export default function DevicesPage() {
     if (portfolioType) {
       list = list.filter((ref: any) => ref.device_type_id === portfolioType)
     }
-    return list
+    // In launch order, earliest first (client, 2026-12-22); devices without a launch date last.
+    type Row = { device_launch_date?: string | null; device_name?: string }
+    const launched = (ref: Row) => (ref.device_launch_date ? new Date(ref.device_launch_date).getTime() : Number.MAX_SAFE_INTEGER)
+    return [...list].sort((a: Row, b: Row) => launched(a) - launched(b) || String(a.device_name || '').localeCompare(String(b.device_name || '')))
   }, [portfolio, portfolioSearch, portfolioMfg, portfolioType])
 
   const {
@@ -1169,7 +1174,8 @@ export default function DevicesPage() {
                 >
                   <MenuItem value="">All Statuses</MenuItem>
                   <MenuItem value="available">Available</MenuItem>
-                  <MenuItem value="launching">Launching</MenuItem>
+                  {/* Buyers see a device only once it has launched. */}
+                  {!isBuyer && <MenuItem value="launching">Launching</MenuItem>}
                   {!isBuyer && [
                     <MenuItem key="inactive" value="inactive">Inactive</MenuItem>,
                     <MenuItem key="eol" value="eol">EOL</MenuItem>,

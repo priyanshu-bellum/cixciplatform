@@ -26,7 +26,7 @@ import { marginText, profitText } from './profitEstimate'
 import ProductFilterBar from './ProductFilterBar'
 import { Pagination } from '../../components/Pagination'
 import StatusChip from '../../components/data-display/StatusChip'
-import ExportDialog from './dialogs/ExportDialog'
+import { useBuyerSelection } from './selection/buyerSelection'
 import type { ProductsPageResponse } from './types'
 
 // Rounded surface shared by the table view
@@ -61,8 +61,9 @@ export default function CompatibilityTab({
   const debouncedSearch = useDebouncedValue(filters.search, 400)
 
   const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid')
-  const [selectedIds, setSelectedIds] = useState<string[]>([])
-  const [showExportModal, setShowExportModal] = useState(false)
+  // Chosen products go to the selection drawer shared with product pages (client, 2026-12-22).
+  const selection = useBuyerSelection()
+  const selectedIds = selection.items.map(item => item.id)
   const [refreshingProj, setRefreshingProj] = useState(false)
 
   const activeDeviceId = useMemo(() => {
@@ -73,18 +74,15 @@ export default function CompatibilityTab({
 
   // Added products (for the one filtered device, otherwise for any device), including those still
   // waiting in an add job, so a card never offers "Add Product" for them.
-  const { data: addedData, refetch: refetchAdded } = useQuery<{ product_ids: string[] }>({
+  const { data: addedData } = useQuery<{ product_ids: string[] }>({
     queryKey: ['buyer-added-products', activeDeviceId],
     queryFn: () => api.get('/catalog/export-jobs/added_products/', {
       params: { device_id: activeDeviceId || undefined },
     }).then(r => r.data),
   })
 
-  // Added just now: the add job finishes in the background, the products show as added at once.
-  const [justAdded, setJustAdded] = useState<Set<string>>(() => new Set())
-  const exportedProductIds = useMemo(
-    () => new Set<string>([...(addedData?.product_ids || []), ...justAdded]),
-    [addedData, justAdded])
+  // Products added from the drawer show as added as soon as their add job is queued (it refetches this).
+  const exportedProductIds = useMemo(() => new Set<string>(addedData?.product_ids || []), [addedData])
 
   // Page number lives in the URL; new filters or a recalculated projection go back to page 1.
   const [serverPage, setServerPage] = useUrlPage('compat_page', JSON.stringify([
@@ -169,15 +167,6 @@ export default function CompatibilityTab({
     setServerPage(page)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
-
-  const filterDeviceIds = useMemo(() => filters.filterDeviceId.split(',').filter(Boolean), [filters.filterDeviceId])
-  // Active portfolio devices, one each, for the Add Products device choice.
-  const portfolioDevices = useMemo(() => {
-    const rows = Array.isArray(portfolio) ? portfolio as { device: string; device_name?: string; active_flag?: boolean }[] : []
-    const seen = new Map<string, string>()
-    rows.forEach(ref => { if (ref.active_flag && ref.device && !seen.has(ref.device)) seen.set(ref.device, ref.device_name || 'Device') })
-    return [...seen].map(([device_id, name]) => ({ device_id, name })).sort((a, b) => a.name.localeCompare(b.name))
-  }, [portfolio])
 
   const filteredDeviceName = useMemo(() => {
     if (!filters.filterDeviceId || !Array.isArray(portfolio)) return null
@@ -267,17 +256,15 @@ export default function CompatibilityTab({
         allowedBrands={allowedBrands}
         allowedColors={allowedColors}
         brandsList={brandsList}
-        selectedCount={selectedIds.length}
+        // The selection bar lives in the drawer at the bottom of the screen (client, 2026-12-22).
+        selectedCount={0}
         onSelectAll={async (e) => {
           if (e.target.checked) {
-            const allIds = await fetchMatchingIds()
-            setSelectedIds(allIds)
+            selection.addMany(await fetchMatchingIds(), activeDeviceId)
           } else {
-            setSelectedIds([])
+            selection.clear()
           }
         }}
-        onClearSelection={() => setSelectedIds([])}
-        onExportSelection={() => setShowExportModal(true)}
         showSelectAll
         allChecked={allChecked}
         someChecked={someChecked}
@@ -309,11 +296,7 @@ export default function CompatibilityTab({
               onClick={() => onManageProduct(p)}
               onQuickView={onQuickView ? () => onQuickView(p) : undefined}
               isSelected={selectedIds.includes(p.id)}
-              onToggleSelect={() => {
-                setSelectedIds(prev =>
-                  prev.includes(p.id) ? prev.filter(x => x !== p.id) : [...prev, p.id]
-                )
-              }}
+              onToggleSelect={() => selection.toggle(String(p.id), activeDeviceId)}
               showCheckbox
               exportedProductIds={exportedProductIds}
             />
@@ -376,23 +359,6 @@ export default function CompatibilityTab({
         pageSize={SERVER_PAGE_SIZE}
         onPageChange={handlePageChange}
         itemName="products"
-      />
-
-      <ExportDialog
-        key={showExportModal ? `open-${filters.filterDeviceId}` : 'closed'}
-        open={showExportModal}
-        onClose={() => setShowExportModal(false)}
-        onExported={(addedIds) => {
-          setJustAdded(prev => new Set([...prev, ...addedIds]))
-          refetchAdded()
-          setSelectedIds([])
-          setShowExportModal(false)
-        }}
-        selectedProductIds={selectedIds}
-        tab="projection"
-        user={user}
-        deviceIds={filterDeviceIds}
-        devices={portfolioDevices}
       />
     </Box>
   )

@@ -4,6 +4,12 @@ Historical implementation changes belong in Git history and existing release gui
 they are not reconstructed as newly verified facts here. Add meaningful entries
 chronologically with task, reason, files/features/contracts, verification and risk.
 
+## 2026-12-22 — TASK-103 — Buyer selection drawer, device launch visibility
+
+- Selection drawer with per-product devices (export core unchanged; read-only selection_devices endpoint), catalog
+  remembers its list, My Portfolio default tab and launch order, future devices hidden from buyers with a launch
+  notification (BR-DEV-011).
+
 ## 2026-12-18 — TASK-102 — Vendor sync progress and stock freshness
 
 - Vendor Audit sync progress and disabled 100% Sync while a sync runs; scheduled syncs every 4 h (per connection),

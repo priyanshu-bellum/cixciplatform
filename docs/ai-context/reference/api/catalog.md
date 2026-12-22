@@ -60,6 +60,7 @@ Serializer fields: `["id","status","format","include_incompatible","portfolio_sn
 | POST | `/api/v1/catalog/export-jobs/create_job/` | `create_job` |
 | GET | `/api/v1/catalog/export-jobs/list_jobs/` | `list_jobs`; `search` (SKU contains) returns every matching job with `matched_skus` (TASK-101) |
 | GET | `/api/v1/catalog/export-jobs/product_devices/` | `product_devices`; rows carry `added_at` (TASK-101) |
+| POST | `/api/v1/catalog/export-jobs/selection_devices/` | `selection_devices`: buyers, read only, up to 500 `product_ids`; name, SKU, image and fitting devices with `added`/`added_at` (TASK-103) |
 | GET | `/api/v1/catalog/export-jobs/{pk}/` | `retrieve` |
 | GET | `/api/v1/catalog/export-jobs/{pk}/download/` | `download` |
 
@@ -73,7 +74,7 @@ Request/response key extraction is static and partial; inherited CRUD uses the
 serializer above. Action-specific serializers, nested schemas, validations,
 service calls and conditional response redaction must be read in source.
 
-Frontend consumers (resource-path text matches; confirm action callers): [frontend/src/pages/catalog/CompatibilityTab.tsx](../../../../frontend/src/pages/catalog/CompatibilityTab.tsx), [frontend/src/pages/catalog/dialogs/ExportDialog.tsx](../../../../frontend/src/pages/catalog/dialogs/ExportDialog.tsx), [frontend/src/pages/catalog/ExportJobsTab.tsx](../../../../frontend/src/pages/catalog/ExportJobsTab.tsx).
+Frontend consumers (resource-path text matches; confirm action callers): [frontend/src/pages/catalog/CompatibilityTab.tsx](../../../../frontend/src/pages/catalog/CompatibilityTab.tsx), [frontend/src/pages/catalog/selection/BuyerSelectionDrawer.tsx](../../../../frontend/src/pages/catalog/selection/BuyerSelectionDrawer.tsx), [frontend/src/pages/catalog/ExportJobsTab.tsx](../../../../frontend/src/pages/catalog/ExportJobsTab.tsx).
 
 ## apps.catalog.api.DynamicDropdownConfigViewSet
 

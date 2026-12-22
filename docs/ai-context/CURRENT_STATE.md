@@ -2,6 +2,8 @@
 
 Active task: TASK-019 — in_progress.
 
+TASK-103 (2026-12-22, pushed to main): buyer selection drawer; device launch visibility and notification (BR-DEV-011).
+
 TASK-102 (2026-12-18, pushed to main): Vendor Audit sync progress; scheduled vendor sync every 4 h with stock fast path
 (BR-INT-011). Migration integration 0018.
 

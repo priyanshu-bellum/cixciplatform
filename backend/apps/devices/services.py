@@ -351,3 +351,34 @@ def log_device_audit(event_code: str, description: str, device_id, actor_id, sta
         )
     except Exception as e:
         logger.error(f"Failed to log device audit record for {event_code}: {e}")
+
+
+LAUNCH_EVENT = "devices.device.launched"
+
+
+def notify_buyers_device_launched(device):
+    """Tells every buyer user a device just launched (client, 2026-12-22): a dashboard notification once
+    per device, only to buyers allowed to use it (a carrier-specific device follows BR-DEV-010)."""
+    from apps.notification.models import InAppNotification
+    from apps.tenant.models import Company, User
+    from .market_scope import decide
+    if InAppNotification.objects.filter(event_type=LAUNCH_EVENT, source_record_id=device.pk).exists():
+        return 0
+    companies = [company for company in Company.objects.filter(company_type="buyer", status="active")
+                 if decide(company, device, "ACCESSORY_SUPPORT")[0]]
+    if not companies:
+        return 0
+    name = f"{device.manufacturer.name} {device.name}"
+    messages = [InAppNotification(recipient_id=user_id, company_scope_reference=company_id, event_type=LAUNCH_EVENT,
+                                  title="New device available", body=f"{name} has launched and is now in the Device Catalog.",
+                                  source_module="devices", source_record_id=device.pk, link=f"/devices?device={device.pk}",
+                                  audit_reference={"device_id": str(device.pk), "launch_date": str(device.launch_date)})
+                for user_id, company_id in User.objects.filter(is_active=True, entity__company__in=companies)
+                .values_list("pk", "entity__company_id")]
+    created = InAppNotification.objects.bulk_create(messages)
+    from apps.notification.broadcast import broadcast_notification
+    for message in created:
+        payload = {"id": str(message.pk), "title": message.title, "body": message.body, "event_type": message.event_type,
+                   "link": message.link, "is_read": False, "created_at": message.created_at.isoformat()}
+        transaction.on_commit(lambda user=message.recipient_id, data=payload: broadcast_notification(user, data))
+    return len(created)

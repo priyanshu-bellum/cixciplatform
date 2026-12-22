@@ -63,3 +63,20 @@ def test_adds_after_the_rule_are_left_as_they_are(two_devices, buyer_user, buyer
     backfill = importlib.import_module("apps.catalog.migrations.0055_pre_rule_added_devices").backfill
     backfill(django_apps, EDITOR)
     assert added_for(buyer_user, product) == {str(iphone18.pk)}
+
+
+def test_the_selection_drawer_reads_each_products_devices_without_adding(two_devices, buyer_user, buyer_client, admin_client):
+    """Client 2026-12-22: the drawer shows, per chosen product, the devices it fits and those already added."""
+    product, iphone18, iphone16 = two_devices
+    add(buyer_client, product, iphone18)
+    url = "/api/v1/catalog/export-jobs/selection_devices/"
+    rows = buyer_client.post(url, {"product_ids": [str(product.pk)]}, format="json").data["products"]
+    assert rows[0]["available"] and rows[0]["sku"] == product.sku and "vendor" not in str(rows[0]).lower()
+    devices = {row["device_id"]: row for row in rows[0]["devices"]}
+    assert devices[str(iphone18.pk)]["added"] and devices[str(iphone18.pk)]["added_at"]
+    assert not devices[str(iphone16.pk)]["added"]
+    before = BuyerProductExportDate.objects.count()
+    buyer_client.post(url, {"product_ids": [str(product.pk)]}, format="json")
+    assert BuyerProductExportDate.objects.count() == before                 # read only
+    assert buyer_client.post(url, {"product_ids": ["nope"]}, format="json").status_code == 400
+    assert admin_client.post(url, {"product_ids": [str(product.pk)]}, format="json").status_code == 403

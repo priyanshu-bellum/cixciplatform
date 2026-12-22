@@ -1563,6 +1563,37 @@ paths:
               schema:
                 $ref: '#/components/schemas/BuyerExportJob'
           description: ''
+  /api/v1/catalog/export-jobs/selection_devices/:
+    post:
+      operationId: v1_catalog_export_jobs_selection_devices_create
+      description: |-
+        Read only, for the buyer's selection drawer: for each chosen product its name, SKU and image and
+        the buyer's portfolio devices it fits, each marked when already added (with the date). Nothing
+        is added here; the drawer adds through create_job, unchanged.
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BuyerExportJobRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/BuyerExportJobRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/BuyerExportJobRequest'
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BuyerExportJob'
+          description: ''
   /api/v1/catalog/import-alerts/:
     get:
       operationId: v1_catalog_import_alerts_retrieve

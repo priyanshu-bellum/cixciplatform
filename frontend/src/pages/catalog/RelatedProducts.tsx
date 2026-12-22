@@ -77,7 +77,7 @@ interface RelatedProductsProps {
   user: any
   onOpen: (product: any) => void
   onQuickView: (product: any) => void
-  /** Buyers: each card adds its product straight away. */
+  /** Buyers: each card puts its product in the selection drawer. */
   adder?: BuyerAdder
 }
 
@@ -114,8 +114,8 @@ export default function RelatedProducts({ productId, user, onOpen, onQuickView, 
               <ProductCard key={product.id} product={product} user={user}
                 onClick={() => onOpen(product)} onQuickView={() => onQuickView(product)}
                 showCheckbox={!!adder} exportedProductIds={addedIds}
-                onToggleSelect={adder ? () => adder.add(product.id) : undefined}
-                addPending={adder?.addingId === product.id} />
+                isSelected={!!adder?.isSelected(product.id)}
+                onToggleSelect={adder ? () => adder.add(product.id) : undefined} />
             ))}
           </ScrollRow>
         </Box>

@@ -10,11 +10,11 @@ export function useUrlPage(key: string, resetKey: string): [number, (page: numbe
   const [searchParams, setSearchParams] = useSearchParams()
   const page = Math.max(1, Number(searchParams.get(key)) || 1)
   const setPage = useCallback((next: number) => {
-    setSearchParams(prev => {
-      const params = new URLSearchParams(prev)
-      if (next > 1) params.set(key, String(next)); else params.delete(key)
-      return params
-    }, { replace: true })
+    // From the address bar: the render's params may predate a filter chosen in the same click (React Router 7
+    // transitions), and replacing with them dropped that filter (client: category lost after a product page).
+    const params = new URLSearchParams(window.location.search)
+    if (next > 1) params.set(key, String(next)); else params.delete(key)
+    setSearchParams(params, { replace: true })
   }, [key, setSearchParams])
 
   const lastKey = useRef(resetKey)
