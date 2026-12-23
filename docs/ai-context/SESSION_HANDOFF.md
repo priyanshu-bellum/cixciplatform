@@ -2,6 +2,10 @@
 
 Active task: TASK-019 — in_progress.
 
+TASK-108 (2026-12-23, pushed to main): frontend lib/notificationLinks.ts, components/notifications/MyNotifications.tsx,
+NotificationBell, NotificationsPage, catalog/{CatalogPage,VendorAuditTab}, StubPages (Settings ?tab); backend
+integration/catalog_notifications.py, tests/test_vendor_audit_api.py. Next: user decides where the buyer commission notice opens.
+
 TASK-107 (2026-12-23, pushed to main): frontend DevicesPage, devices/DeviceCards, catalog/selection/{SelectionRow,
 BuyerSelectionDrawer}. Next: Pixel 9 Pro XL case SKU still needed.
 

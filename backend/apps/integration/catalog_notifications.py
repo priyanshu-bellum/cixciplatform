@@ -16,7 +16,8 @@ def notify_catalog_review(connection, run, count):
             title='Vendor Import Review Required',
             body=f'{count} products from {connection.vendor_company.name} need review',
             source_module='integration', source_record_id=run.pk,
-            link=f'/catalog?tab=vendor-audit&vendor={connection.vendor_company_id}',
+            # Opens Vendor Audit on the products that need review.
+            link=f'/catalog?tab=vendor-audit&vendor={connection.vendor_company_id}&filter=review',
             audit_reference={'run_id':str(run.pk),'page':run.page_index,'review_count':count})
         payload = {'id':str(message.pk),'title':message.title,'body':message.body,
             'event_type':message.event_type,'link':message.link,'is_read':False,

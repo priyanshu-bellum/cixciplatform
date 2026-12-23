@@ -4,6 +4,11 @@ Historical implementation changes belong in Git history and existing release gui
 they are not reconstructed as newly verified facts here. Add meaningful entries
 chronologically with task, reason, files/features/contracts, verification and risk.
 
+## 2026-12-23 — TASK-108 — Notifications open what they are about
+
+- My notifications inbox on the notifications page for every user; vendor review notices open Vendor Audit on the
+  products in review; import alerts open their tab; Settings opens the tab a link asks for.
+
 ## 2026-12-23 — TASK-107 — Client videos: drawer Reset, portfolio arrow, newest first
 
 - Drawer Reset to the starting devices; buyers open (arrow) only My Portfolio devices on All Devices, to their

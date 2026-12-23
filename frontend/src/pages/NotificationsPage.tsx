@@ -9,6 +9,8 @@ import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined'
 import NotificationsOutlinedIcon from '@mui/icons-material/NotificationsOutlined'
 import SendOutlinedIcon from '@mui/icons-material/SendOutlined'
 import api from '../lib/apiClient'
+import { useAuthStore } from '../stores/authStore'
+import MyNotifications from '../components/notifications/MyNotifications'
 import PageHeader from '../components/layout/PageHeader'
 import DataTable, { type Column } from '../components/data-display/DataTable'
 import StatusChip from '../components/data-display/StatusChip'
@@ -49,29 +51,33 @@ const DELIVERY_COLOR: Record<string, 'success' | 'error' | 'warning' | 'info' | 
 }
 
 /* ── Tab index helper ── */
-const TAB_VALUES = ['templates', 'requests', 'delivery'] as const
+const TAB_VALUES = ['inbox', 'templates', 'requests', 'delivery'] as const
 type TabValue = typeof TAB_VALUES[number]
 
 export default function NotificationsPage() {
-  const [tab, setTab] = useState<TabValue>('templates')
+  // Everyone's own notifications come first; templates, requests and delivery logs are CIXCI admin tools.
+  const { user } = useAuthStore()
+  const isAdmin = !!user?.is_cixci_admin
+  const [tab, setTab] = useState<TabValue>('inbox')
 
   /* ── Queries (unchanged business logic) ── */
   const { data: tplData, isLoading: tLoading } = useQuery({
     queryKey: ['notif-templates'],
     queryFn: () => api.get('/notifications/templates/').then(r => r.data),
+    enabled: isAdmin && tab === 'templates',
   })
 
   const { data: reqData, isLoading: rLoading } = useQuery({
     queryKey: ['notif-requests'],
     queryFn: () => api.get('/notifications/requests/').then(r => r.data),
-    enabled: tab === 'requests',
+    enabled: isAdmin && tab === 'requests',
   })
 
   const { data: dlvData, isLoading: dLoading } = useQuery({
     queryKey: ['notif-delivery'],
     queryFn: () =>
       api.get('/notifications/delivery-attempts/').then(r => r.data),
-    enabled: tab === 'delivery',
+    enabled: isAdmin && tab === 'delivery',
   })
 
   const templates = tplData?.results ?? (Array.isArray(tplData) ? tplData : [])
@@ -225,7 +231,7 @@ export default function NotificationsPage() {
     <Box>
       <PageHeader
         title="Notifications"
-        subtitle="Templates, delivery requests, and 10-step preference resolution"
+        subtitle={isAdmin ? "Your notifications, plus templates, delivery requests and preference resolution" : "Your notifications; open one to go to what it is about"}
       />
 
       <Box sx={{ mb: 3 }}>
@@ -235,13 +241,16 @@ export default function NotificationsPage() {
           textColor="primary"
           indicatorColor="primary"
         >
-          <Tab label="Templates" value="templates" />
-          <Tab label="Requests" value="requests" />
-          <Tab label="Delivery Attempts" value="delivery" />
+          <Tab label="My notifications" value="inbox" />
+          {isAdmin && <Tab label="Templates" value="templates" />}
+          {isAdmin && <Tab label="Requests" value="requests" />}
+          {isAdmin && <Tab label="Delivery Attempts" value="delivery" />}
         </Tabs>
       </Box>
 
-      {tab === 'templates' && (
+      {tab === 'inbox' && <MyNotifications />}
+
+      {tab === 'templates' && isAdmin && (
         <DataTable
           columns={templateColumns}
           rows={templates}
@@ -252,7 +261,7 @@ export default function NotificationsPage() {
         />
       )}
 
-      {tab === 'requests' && (
+      {tab === 'requests' && isAdmin && (
         <DataTable
           columns={requestColumns}
           rows={requests}
@@ -263,7 +272,7 @@ export default function NotificationsPage() {
         />
       )}
 
-      {tab === 'delivery' && (
+      {tab === 'delivery' && isAdmin && (
         <DataTable
           columns={deliveryColumns}
           rows={attempts}

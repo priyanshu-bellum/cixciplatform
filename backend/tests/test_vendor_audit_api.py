@@ -298,7 +298,7 @@ class VendorAuditAPITests(TestCase):
         self.assertEqual(messages.count(),1)
         message = messages.get()
         self.assertEqual(message.recipient,self.admin)
-        self.assertEqual(message.link,f'/catalog?tab=vendor-audit&vendor={self.vendor.pk}')
+        self.assertEqual(message.link,f'/catalog?tab=vendor-audit&vendor={self.vendor.pk}&filter=review')   # opens the products in review
         process_sync_page(run.pk)
         self.assertEqual(messages.count(),1)
 

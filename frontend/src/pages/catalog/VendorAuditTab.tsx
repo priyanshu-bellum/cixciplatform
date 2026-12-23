@@ -92,7 +92,8 @@ function AuditWorkspace({ user, dropdownConfigs }: VendorAuditTabProps) {
   </TextField>
   return <Box data-testid="vendor-audit" sx={{ minWidth: 0 }}>
     {vendors.error && <Alert severity="error" sx={{ mb: 2 }}>{apiError(vendors.error)}</Alert>}
-    {vendor ? <VendorWorkspace key={vendor} vendor={vendor} user={user} dropdownConfigs={dropdownConfigs} selector={selector} />
+    {vendor ? <VendorWorkspace key={`${vendor}:${params.get('filter') || ''}`} vendor={vendor} user={user} dropdownConfigs={dropdownConfigs} selector={selector}
+      initialFilter={params.get('filter') || ''} />
       : <Paper variant="outlined" sx={{ ...panel, py: 6, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, textAlign: 'center' }}>
         <Avatar sx={{ width: 56, height: 56, bgcolor: mutedTileBg, color: 'text.secondary' }}><StorefrontIcon /></Avatar>
         <Box>
@@ -105,14 +106,21 @@ function AuditWorkspace({ user, dropdownConfigs }: VendorAuditTabProps) {
   </Box>
 }
 
-function VendorWorkspace({ vendor, user, dropdownConfigs, selector }: VendorAuditTabProps & { vendor: string; selector: ReactNode }) {
+const AUDIT_FILTERS = ['review', 'no_devices', 'no_image', 'ok', 'new', 'draft', 'not_imported']
+
+function VendorWorkspace({ vendor, user, dropdownConfigs, selector, initialFilter = '' }: VendorAuditTabProps & {
+  vendor: string; selector: ReactNode
+  /** From the URL (?filter=review): a notification opens the products it is about. */
+  initialFilter?: string
+}) {
   const queryClient = useQueryClient()
   const { showSnackbar } = useSnackbar()
   const [brand, setBrand] = useState('')
   const [category, setCategory] = useState('')
   const [search, setSearch] = useState('')
   const debouncedSearch = useDebouncedValue(search, 400)
-  const [auditFilter, setAuditFilter] = useState<AuditFilter | 'all'>('all')
+  const [auditFilter, setAuditFilter] = useState<AuditFilter | 'all'>(
+    AUDIT_FILTERS.includes(initialFilter) ? initialFilter as AuditFilter : 'all')
   const showUnimported = auditFilter === 'not_imported'
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(25)

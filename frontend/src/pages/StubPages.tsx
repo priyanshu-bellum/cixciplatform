@@ -128,15 +128,17 @@ export function SettingsPage() {
   const isAdmin = user?.is_cixci_admin ?? false
 
   const location = useLocation()
-  const requestedTab = (location.state as { tab?: string } | null)?.tab
+  // A tab asked for by a link (?tab=commission from a notification) or by navigation state (maintenance banner).
+  const requestedTab = (location.state as { tab?: string } | null)?.tab || new URLSearchParams(location.search).get('tab') || ''
+  const adminTab = isAdmin && (requestedTab === 'maintenance' || requestedTab === 'commission') ? requestedTab : null
   const [activeTab, setActiveTab] = useState<'profile' | 'companies' | 'entities' | 'users' | 'onboarding' | 'maintenance' | 'commission'>(
-    isAdmin && requestedTab === 'maintenance' ? 'maintenance' : isAdmin ? 'companies' : 'profile'
+    adminTab ?? (isAdmin ? 'companies' : 'profile')
   )
   // The maintenance banner links here while Settings may already be open.
   const [seenLocation, setSeenLocation] = useState(location.key)
   if (seenLocation !== location.key) {
     setSeenLocation(location.key)
-    if (isAdmin && requestedTab === 'maintenance') setActiveTab('maintenance')
+    if (adminTab) setActiveTab(adminTab)
   }
 
   // Modals / Dialog state

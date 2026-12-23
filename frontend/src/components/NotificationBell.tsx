@@ -20,6 +20,7 @@ import ErrorOutlinedIcon from '@mui/icons-material/ErrorOutlined'
 import WarningAmberIcon from '@mui/icons-material/WarningAmber'
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined'
 import api from '../lib/apiClient'
+import { importAlertTarget, notificationTarget } from '../lib/notificationLinks'
 import { useAuthStore } from '../stores/authStore'
 import { useNotificationSocket } from '../hooks/useNotificationSocket'
 
@@ -135,11 +136,13 @@ export default function NotificationBell() {
     onSettled: refreshCounts,
   })
 
+  // Opens what the notification is about; one without a page to open stays on the list, marked read.
   const handleNotificationClick = (n: InAppNotification) => {
     if (!n.is_read) markRead.mutate(n.id)
-    if (n.link) {
+    const target = notificationTarget(n)
+    if (target) {
       setAnchorEl(null)
-      navigate(n.link)
+      navigate(target)
     }
   }
 
@@ -195,7 +198,7 @@ export default function NotificationBell() {
                 {importAlerts.slice(0, 3).map((alert: any) => (
                   <ListItemButton
                     key={alert.id}
-                    onClick={() => { setAnchorEl(null); navigate('/catalog') }}
+                    onClick={() => { setAnchorEl(null); navigate(importAlertTarget(alert.event_type)) }}
                     sx={{ py: 1, px: 2 }}
                   >
                     <ListItemText

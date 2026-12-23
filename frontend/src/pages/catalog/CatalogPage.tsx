@@ -93,21 +93,23 @@ export default function CatalogPage() {
 
   // Tab state — read initial tab from URL (e.g. ?tab=projection from Device Catalog)
   const [searchParams, setSearchParams] = useSearchParams()
-  const initialTab = (() => {
-    const t = searchParams.get('tab')
+  const tabFor = (t: string | null) => {
     if (t === 'my-compatibility' || t === 'projection') return 'projection'
     if (t === 'api-imports' && isCixciAdmin) return 'api-imports'
     if (t === 'vendor-audit' && user?.is_cixci_admin) return 'vendor-audit'
     if (t === 'missing-devices' && isCixciAdmin) return 'missing-devices'
     if (t === 'export_jobs' && isBuyer) return 'export_jobs'
     return 'products'
-  })()
-  const [tab, setTab] = useState<string>(initialTab)
+  }
+  const [tab, setTab] = useState<string>(() => tabFor(searchParams.get('tab')))
   const activeTabMeta = TAB_META[tab] ?? TAB_META.products
+  // A link to another tab (a notification, the drawer's Added Products) switches it while the catalog is open.
   const tabParam = searchParams.get('tab')
-  useEffect(() => {
-    if (tabParam === 'vendor-audit' && user?.is_cixci_admin) setTab('vendor-audit')
-  }, [tabParam, user?.is_cixci_admin])
+  const [seenTabParam, setSeenTabParam] = useState(tabParam)
+  if (tabParam !== seenTabParam) {
+    setSeenTabParam(tabParam)
+    if (tabParam) setTab(tabFor(tabParam))
+  }
 
   // Modal orchestration
   const [showAddDialog, setShowAddDialog] = useState(false)
