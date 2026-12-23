@@ -2,6 +2,9 @@
 
 Active task: TASK-019 — in_progress.
 
+TASK-107 (2026-12-23, pushed to main): frontend DevicesPage, devices/DeviceCards, catalog/selection/{SelectionRow,
+BuyerSelectionDrawer}. Next: Pixel 9 Pro XL case SKU still needed.
+
 TASK-106 (2026-12-22, pushed to main): backend catalog/{models,buyer_selection_api,api}.py, migration 0058, tests;
 frontend catalog/selection/{BuyerSelectionDrawer,SelectionRow,SelectionByDevice}.tsx, {buyerSelection,fly,useAddJobs}.ts,
 BuyerSelectionProvider.tsx, CatalogPage (data-product-page), AllProductsTab (no Edit for buyers). Next: deploy runs migrate.

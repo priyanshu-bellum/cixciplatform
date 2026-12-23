@@ -215,7 +215,8 @@ export default function BuyerSelectionDrawer() {
             )}
             <Box sx={{ maxHeight: { xs: '55vh', md: '58vh' }, overflowY: 'auto', px: { xs: 1, md: 1.5 }, pb: 1 }}>
               {view === 'devices' ? <SelectionByDevice planned={planned} /> : planned.map(entry => (
-                <SelectionRow key={entry.item.id} item={entry.item} row={entry.row} state={entry.state} devices={entry.devices} disabled={adding}
+                <SelectionRow key={entry.item.id} item={entry.item} row={entry.row} state={entry.state} devices={entry.devices}
+                  defaultDevices={plan({ ...entry.item, chosen: null }, entry.row).devices} disabled={adding}
                   fresh={newFromTeammate(entry.item, userId)}
                   onChoose={next => selection.setChosen(entry.item.id, next)}
                   onRemove={() => remove([entry.item], `Removed ${entry.row?.name || 'a product'}`)}

@@ -480,10 +480,10 @@ export default function DevicesPage() {
     if (portfolioType) {
       list = list.filter((ref: any) => ref.device_type_id === portfolioType)
     }
-    // In launch order, earliest first (client, 2026-12-22); devices without a launch date last.
+    // Newest launch first, as All Devices: this year's phones, then last year's (client, 2026-12-23); no date last.
     type Row = { device_launch_date?: string | null; device_name?: string }
-    const launched = (ref: Row) => (ref.device_launch_date ? new Date(ref.device_launch_date).getTime() : Number.MAX_SAFE_INTEGER)
-    return [...list].sort((a: Row, b: Row) => launched(a) - launched(b) || String(a.device_name || '').localeCompare(String(b.device_name || '')))
+    const launched = (ref: Row) => (ref.device_launch_date ? new Date(ref.device_launch_date).getTime() : 0)
+    return [...list].sort((a: Row, b: Row) => launched(b) - launched(a) || String(a.device_name || '').localeCompare(String(b.device_name || '')))
   }, [portfolio, portfolioSearch, portfolioMfg, portfolioType])
 
   const {
@@ -653,6 +653,13 @@ export default function DevicesPage() {
     } catch (err: any) {
       setDropdownError(parseApiError(err, 'Failed to save configuration.'))
     }
+  }
+
+  // A buyer opens a device from All Devices only once it is in My Portfolio, and then sees its products;
+  // the device details are not for buyers (client, 2026-12-23). Others open the device details.
+  const openDevice = (d: { id: string }): (() => void) | undefined => {
+    if (!isBuyer) return () => handleRowClick(d)
+    return portfolioDeviceIds.has(d.id) ? () => navigate(`/catalog?tab=projection&compat_device_id=${d.id}`) : undefined
   }
 
   const handleRowClick = (d: any) => {
@@ -1257,9 +1264,9 @@ export default function DevicesPage() {
                         return (
                           <TableRow
                             key={d.id}
-                            hover
-                            sx={{ cursor: 'pointer' }}
-                            onClick={() => handleRowClick(d)}
+                            hover={!!openDevice(d)}
+                            sx={{ cursor: openDevice(d) ? 'pointer' : 'default' }}
+                            onClick={openDevice(d)}
                           >
                             <TableCell sx={{ fontWeight: 500, color: 'text.primary' }}>{d.name}</TableCell>
                             <TableCell>{d.manufacturer_name ?? d.manufacturer}</TableCell>
@@ -1320,7 +1327,8 @@ export default function DevicesPage() {
                   typeName={d.device_type_name ?? d.device_type}
                   status={getDisplayStatus(d.lifecycle_status, d.launch_date)}
                   launchDate={d.launch_date ? formatLaunchDate(d.launch_date) : null}
-                  onOpen={() => handleRowClick(d)}
+                  onOpen={openDevice(d)}
+                  openLabel={isBuyer ? 'View products' : 'View details'}
                   brandLabel={d.market_scope === 'CARRIER_BUYER_SPECIFIC' ? (isBuyer ? `${d.market_owner_name} · Accessory support` : `Carrier: ${d.market_owner_name}`) : null}
                   showPortfolioAction={isBuyer}
                   inPortfolio={portfolioDeviceIds.has(d.id)}

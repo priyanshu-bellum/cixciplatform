@@ -36,8 +36,11 @@ function DeviceIcon({ type }: { type: string }) {
 const deviceLabel = (device: SelectionDevice) => (device.launch_date ? `${device.name} · ${device.launch_date.slice(0, 4)}` : device.name)
 
 /** One chosen product in the selection card, with the devices it will be added for and anything to look at first. */
-export default function SelectionRow({ item, row, state, devices, disabled, fresh, onChoose, onRemove, onApplyToAll }: {
-  item: SelectionItem; row?: SelectionProduct; state: SelectionState; devices: string[]; disabled: boolean
+export default function SelectionRow({ item, row, state, devices, defaultDevices, disabled, fresh, onChoose, onRemove, onApplyToAll }: {
+  item: SelectionItem; row?: SelectionProduct; state: SelectionState; devices: string[]
+  /** The devices it starts with (the device it was chosen from, or its only fitting one); Reset returns to them. */
+  defaultDevices: string[]
+  disabled: boolean
   /** Chosen by a teammate in the last day. */
   fresh: boolean
   onChoose: (deviceIds: string[]) => void; onRemove: () => void
@@ -98,11 +101,14 @@ export default function SelectionRow({ item, row, state, devices, disabled, fres
                     color={picked ? 'primary' : 'default'} variant={picked ? 'filled' : 'outlined'}
                     icon={picked ? <CheckIcon /> : <DeviceIcon type={device.device_type} />} label={deviceLabel(device)} />
             })}
-            {open.length > 3 && (
+            {open.length > 3 && devices.length < open.length && (
               <Button size="small" disabled={disabled} sx={{ textTransform: 'none', minWidth: 0 }}
-                onClick={() => onChoose(devices.length === open.length ? [] : open.map(device => device.device_id))}>
-                {devices.length === open.length ? 'Clear' : 'All devices'}
-              </Button>
+                onClick={() => onChoose(open.map(device => device.device_id))}>All devices</Button>
+            )}
+            {!single && [...devices].sort().join(',') !== [...defaultDevices].sort().join(',') && (
+              <Tooltip title={defaultDevices.length ? 'Back to the devices it started with' : 'Untick every device'}>
+                <Button size="small" disabled={disabled} sx={{ textTransform: 'none', minWidth: 0 }} onClick={() => onChoose(defaultDevices)}>Reset</Button>
+              </Tooltip>
             )}
             {onApplyToAll && (
               <Tooltip title="Pick the same devices for the other Universal products in your selection (where they fit).">

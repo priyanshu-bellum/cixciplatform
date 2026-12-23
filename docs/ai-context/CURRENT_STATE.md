@@ -2,6 +2,8 @@
 
 Active task: TASK-019 — in_progress.
 
+TASK-107 (2026-12-23, pushed to main): drawer Reset, All Devices arrow for My Portfolio devices, My Portfolio newest first.
+
 TASK-106 (2026-12-22, pushed to main): selection drawer improvements; migration catalog 0058.
 
 TASK-105 (2026-12-22, pushed to main): Universal products follow their stated connector (BR-CAT-008); migration catalog 0057.

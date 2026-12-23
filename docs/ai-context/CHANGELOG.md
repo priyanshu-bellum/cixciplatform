@@ -4,6 +4,11 @@ Historical implementation changes belong in Git history and existing release gui
 they are not reconstructed as newly verified facts here. Add meaningful entries
 chronologically with task, reason, files/features/contracts, verification and risk.
 
+## 2026-12-23 — TASK-107 — Client videos: drawer Reset, portfolio arrow, newest first
+
+- Drawer Reset to the starting devices; buyers open (arrow) only My Portfolio devices on All Devices, to their
+  products; My Portfolio newest launch first (BR-DEV-011 updated).
+
 ## 2026-12-22 — TASK-106 — Selection drawer improvements
 
 - Device view with gaps, stock/price warnings, add progress, apply to all Universal, Undo, team activity, fly-in,

@@ -67,7 +67,10 @@ interface DeviceCardProps {
   typeName?: string | null
   status: string
   launchDate?: string | null
-  onOpen: () => void
+  /** Opens the device; without it (a buyer's device outside My Portfolio) the card is not clickable and has no arrow. */
+  onOpen?: () => void
+  /** What the arrow does, for its tooltip. */
+  openLabel?: string
   showPortfolioAction?: boolean
   inPortfolio?: boolean
   onAddToPortfolio?: () => void
@@ -91,6 +94,7 @@ export function DeviceCard({
   status,
   launchDate,
   onOpen,
+  openLabel = 'View details',
   showPortfolioAction = false,
   inPortfolio = false,
   onAddToPortfolio,
@@ -98,13 +102,14 @@ export function DeviceCard({
 }: DeviceCardProps) {
   return (
     <article
-      className="dc-card is-clickable"
-      role="button"
-      tabIndex={0}
-      aria-label={`View details for ${name}`}
+      className={`dc-card${onOpen ? ' is-clickable' : ''}`}
+      role={onOpen ? 'button' : undefined}
+      tabIndex={onOpen ? 0 : undefined}
+      aria-label={onOpen ? `${openLabel}: ${name}` : undefined}
+      title={onOpen ? openLabel : undefined}
       onClick={onOpen}
       onKeyDown={(e) => {
-        if (e.target !== e.currentTarget) return
+        if (!onOpen || e.target !== e.currentTarget) return
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault()
           onOpen()
@@ -119,9 +124,11 @@ export function DeviceCard({
           <span className="dc-mfr">{manufacturer || '—'}</span>
           <span className="dc-name" title={name}>{name}</span>
         </div>
-        <span className="dc-arrow" aria-hidden="true">
-          <ArrowOutwardIcon sx={{ fontSize: 16 }} />
-        </span>
+        {onOpen && (
+          <span className="dc-arrow" aria-hidden="true">
+            <ArrowOutwardIcon sx={{ fontSize: 16 }} />
+          </span>
+        )}
       </div>
 
       <div className="dc-meta">
