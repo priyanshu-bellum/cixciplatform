@@ -4,6 +4,11 @@ Historical implementation changes belong in Git history and existing release gui
 they are not reconstructed as newly verified facts here. Add meaningful entries
 chronologically with task, reason, files/features/contracts, verification and risk.
 
+## 2026-12-29 — TASK-109 — WebP primary images count for buyers
+
+- 23 Active products with a Ready, approved WebP image were hidden from buyers; WebP now counts (BR-MED-001);
+  Vendor Audit No image and a product page warning show products buyers cannot see for their image.
+
 ## 2026-12-23 — TASK-108 — Notifications open what they are about
 
 - My notifications inbox on the notifications page for every user; vendor review notices open Vendor Audit on the

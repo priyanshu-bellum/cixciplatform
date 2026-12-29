@@ -1742,13 +1742,14 @@ class ProductViewSet(CheckAccessMixin, viewsets.ModelViewSet):
         )
 
         # Media readiness gate (Rule §24): buyers only see products with an
-        # approved, ready primary image. Accepts PNG and JPEG from vendor imports.
+        # approved, ready primary image in a buyer image format (PNG, JPEG, WebP).
         from django.conf import settings as _settings
         if getattr(_settings, "MEDIA_READINESS_ENFORCE_BUYER", True):
             from apps.media.models import MediaAsset
+            from apps.media.readiness import BUYER_IMAGE_MIMES
             ready_asset_ids = MediaAsset.objects.filter(
                 status="ready",
-                mime_type__in=["image/png", "image/jpeg"],
+                mime_type__in=BUYER_IMAGE_MIMES,
                 review_status="approved",
             ).values_list("id", flat=True)
             qs = qs.filter(primary_image_reference__in=ready_asset_ids)

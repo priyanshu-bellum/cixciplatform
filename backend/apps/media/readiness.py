@@ -37,7 +37,7 @@ def compute_media_readiness(product) -> MediaReadiness:
     Rules (from the Media Validation Rules doc):
     - at least one assigned image
     - a primary image must be designated
-    - the primary must be a Ready, transparent PNG
+    - the primary must be Ready and approved: a transparent PNG, a JPEG or a WebP
     - only one primary (structural — single field)
     """
     from apps.media.models import MediaAsset
@@ -86,13 +86,13 @@ def compute_media_readiness(product) -> MediaReadiness:
         readiness.issues.append("primary_not_ready")
         return readiness
 
-    ALLOWED_EXTS = {"png", "jpg", "jpeg"}
-    ALLOWED_MIMES = {"image/png", "image/jpeg"}
+    ALLOWED_EXTS = set(BUYER_IMAGE_EXTS)
+    ALLOWED_MIMES = set(BUYER_IMAGE_MIMES)
 
     primary_ext = (getattr(primary, "file_extension", "") or "").strip().lower().lstrip(".")
     primary_mime = (getattr(primary, "mime_type", "") or "").strip().lower()
     if primary_ext not in ALLOWED_EXTS or primary_mime not in ALLOWED_MIMES:
-        readiness.reason = "Primary image must be PNG, JPEG, or JPG."
+        readiness.reason = "Primary image must be PNG, JPEG or WebP."
         readiness.issues.append("primary_unsupported_format")
         return readiness
 
@@ -126,7 +126,7 @@ def assert_can_become_active(product, raise_error=True):
     raise ValidationError({
         "status": (
             "A product cannot become Active without a valid primary image "
-            "(PNG with transparency, or JPEG/JPG). "
+            "(PNG with transparency, JPEG/JPG or WebP). "
             f"Issues: {', '.join(readiness.issues) or 'media incomplete'}."
         ),
         "media_readiness": {
@@ -144,10 +144,16 @@ NON_BUYER_FACING_STATUSES = {
 }
 
 
+# Primary image formats a buyer may see, export and order (BR-MED-001): PNG, JPEG and, since 2026-12-29, WebP
+# (vendor feeds send WebP; such Ready/approved products were hidden from buyers). One list for every gate.
+BUYER_IMAGE_MIMES = ("image/png", "image/jpeg", "image/webp")
+BUYER_IMAGE_EXTS = ("png", "jpg", "jpeg", "webp")
+
+
 def valid_primary_asset_ids():
     """
     Set of MediaAsset IDs that satisfy the export/visibility image rule:
-    Ready + approved + PNG MIME + real transparency, and not in a
+    Ready + approved + a buyer image format (PNG, JPEG, WebP), and not in a
     non-buyer-facing status.
 
     Returned as a Python set so callers can reuse across many lookups.
@@ -157,7 +163,7 @@ def valid_primary_asset_ids():
     qs = MediaAsset.objects.filter(
         status="ready",
         review_status="approved",
-        mime_type__in=["image/png", "image/jpeg"],
+        mime_type__in=BUYER_IMAGE_MIMES,
     ).exclude(status__in=NON_BUYER_FACING_STATUSES)
     return set(qs.values_list("id", flat=True))
 

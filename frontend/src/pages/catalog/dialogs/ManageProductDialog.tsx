@@ -514,6 +514,13 @@ export default function ManageProductDialog({
         {/* ── Dialog Content ───────────────────────────────────────────────── */}
         <DialogContent sx={{ p: 0, bgcolor: 'background.default' }}>
           <Box sx={{ p: { xs: 1.5, sm: 2.5 } }}>
+            {/* An Active product buyers cannot see for its image says so, with the reason (client, 2026-12-29). */}
+            {(isCixciAdmin || isVendor) && product?.status === 'active' && product?.media_readiness && !product.media_readiness.is_ready && (
+              <Alert severity="warning" sx={{ mb: 2, borderRadius: '12px' }}>
+                <strong>Buyers can't see this product.</strong> {product.media_readiness.reason || 'Its primary image is not usable.'}{' '}
+                Set a Ready, approved PNG, JPEG or WebP image as the primary image.
+              </Alert>
+            )}
 
             {/* ════════════════════════════════════════════════════════════════ */}
             {/* 1. DETAILS TAB                                                  */}

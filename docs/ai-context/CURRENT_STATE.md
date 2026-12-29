@@ -2,6 +2,8 @@
 
 Active task: TASK-019 — in_progress.
 
+TASK-109 (2026-12-29, pushed to main): WebP primary images count for buyers; hidden-from-buyers warning.
+
 TASK-108 (2026-12-23, pushed to main): notifications open what they are about; My notifications inbox.
 
 TASK-107 (2026-12-23, pushed to main): drawer Reset, All Devices arrow for My Portfolio devices, My Portfolio newest first.

@@ -140,9 +140,12 @@ def audit_products(params):
     matches = ProductCompatibilityAssertion.objects.filter(product_id=OuterRef('pk'),
         is_compatible=True, is_excluded=False, device_reference__in=Device.objects.values('pk'))
     from apps.media.models import MediaAsset
-    # An image counts only when its file is stored and ready: a row whose image is still
-    # processing or missing reads as "no image", so the No Image filter must list it (TASK-074).
-    shown_image = MediaAsset.objects.filter(pk=OuterRef('primary_image_reference'), status='ready')
+    # An image counts only when buyers can be shown it: stored, ready, approved and in a buyer image format.
+    # Anything else reads as "no image", so the No Image filter lists every product buyers cannot see for
+    # its image (TASK-074; a Ready WebP read as fine here while buyers could not see it, 2026-12-29).
+    from apps.media.readiness import BUYER_IMAGE_MIMES
+    shown_image = MediaAsset.objects.filter(pk=OuterRef('primary_image_reference'), status='ready',
+                                            review_status='approved', mime_type__in=BUYER_IMAGE_MIMES)
     qs = qs.annotate(_audit_review=Exists(reviewed), _audit_has_device=Exists(matches),
                      _audit_has_image=Exists(shown_image)).annotate(
         _audit_status=Case(

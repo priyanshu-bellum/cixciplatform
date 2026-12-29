@@ -2,6 +2,9 @@
 
 Active task: TASK-019 — in_progress.
 
+TASK-109 (2026-12-29, pushed to main): backend media/readiness.py, catalog/{api,vendor_audit}.py,
+tests/test_webp_primary_image.py; frontend dialogs/ManageProductDialog.tsx. Next: images for the 60 imageless Active products.
+
 TASK-108 (2026-12-23, pushed to main): frontend lib/notificationLinks.ts, components/notifications/MyNotifications.tsx,
 NotificationBell, NotificationsPage, catalog/{CatalogPage,VendorAuditTab}, StubPages (Settings ?tab); backend
 integration/catalog_notifications.py, tests/test_vendor_audit_api.py. Next: user decides where the buyer commission notice opens.
