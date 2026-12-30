@@ -51,16 +51,15 @@ export default function StudioApp() {
   }, [])
 
   // A soft light follows the pointer across the room.
-  const room = useRef<HTMLDivElement>(null)
+  const glow = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    const node = room.current
+    const node = glow.current
     if (!node || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || !window.matchMedia?.('(pointer: fine)').matches) return
     let frame = 0
     const move = (event: PointerEvent) => {
       cancelAnimationFrame(frame)
       frame = requestAnimationFrame(() => {
-        node.style.setProperty('--mx', `${event.clientX}px`)
-        node.style.setProperty('--my', `${event.clientY}px`)
+        node.style.transform = `translate3d(${event.clientX - 520}px, ${event.clientY - 520}px, 0)`
       })
     }
     window.addEventListener('pointermove', move, { passive: true })
@@ -77,8 +76,8 @@ export default function StudioApp() {
   const ready = !!status && !isLoading
   return (
     <ToastHost>
-      <div ref={room} className={`st-root${leaving ? ' is-leaving' : ''}${splash ? '' : ' is-in'}`}>
-        <div className="st-glow" aria-hidden="true" />
+      <div className={`st-root${leaving ? ' is-leaving' : ''}${splash ? '' : ' is-in'}`}>
+        <div className="st-glow" ref={glow} aria-hidden="true" />
         {splash && <Splash company={status?.company_name ?? user?.company_name ?? ''} onDone={endSplash} />}
         {ready && !status.available && <Closed status={status} onLeave={leave} />}
         {ready && status.available && (

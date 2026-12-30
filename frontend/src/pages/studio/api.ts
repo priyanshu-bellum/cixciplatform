@@ -101,15 +101,34 @@ export const useStudioStatus = (enabled: boolean) => useQuery({
 // Image pixels for the editor come through the API with the user's login, so the canvas can be
 // exported (a public cross-site image would taint it).
 const bitmaps = new Map<string, Promise<HTMLImageElement>>()
+const fromBlob = (blob: Blob) => new Promise<HTMLImageElement>((resolve, reject) => {
+  const image = new Image()
+  image.onload = () => resolve(image)
+  image.onerror = () => reject(new Error('The image could not be read.'))
+  image.src = URL.createObjectURL(blob)
+})
+// A post image is at most 1920 pixels on a side; drawing a 4000 pixel original sixty times a
+// second while a layer is dragged is what makes an editor stutter.
+const WORK_SIDE = 1800
+const shrink = async (image: HTMLImageElement) => {
+  const side = Math.max(image.naturalWidth, image.naturalHeight)
+  if (side <= WORK_SIDE) return image
+  const scale = WORK_SIDE / side
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.round(image.naturalWidth * scale)
+  canvas.height = Math.round(image.naturalHeight * scale)
+  const ctx = canvas.getContext('2d') as CanvasRenderingContext2D
+  ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(image, 0, 0, canvas.width, canvas.height)
+  const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'))
+  URL.revokeObjectURL(image.src)
+  return blob ? fromBlob(blob) : image
+}
+
 export const loadStudioImage = (mediaAssetId: string): Promise<HTMLImageElement> => {
   let pending = bitmaps.get(mediaAssetId)
   if (!pending) {
-    pending = api.get(`${base}/media/${mediaAssetId}/`, { responseType: 'blob' }).then(response => new Promise<HTMLImageElement>((resolve, reject) => {
-      const image = new Image()
-      image.onload = () => resolve(image)
-      image.onerror = () => reject(new Error('The image could not be read.'))
-      image.src = URL.createObjectURL(response.data)
-    }))
+    pending = api.get(`${base}/media/${mediaAssetId}/`, { responseType: 'blob' }).then(response => fromBlob(response.data)).then(shrink)
     pending.catch(() => bitmaps.delete(mediaAssetId))
     bitmaps.set(mediaAssetId, pending)
   }

@@ -134,6 +134,7 @@ export default function CreateView({ status }: { status: StudioStatus }) {
   const pages = data ? Math.ceil(data.count / data.page_size) : 1
   const canCreate = !!status.can?.create
   const current = LOOKS.find(item => item.key === look) ?? LOOKS[0]
+  const docs = useMemo(() => input ? new Map(LOOKS.map(item => [item.key, item.build(input)])) : null, [input])
 
   return (
     <div className="st-create">
@@ -178,7 +179,7 @@ export default function CreateView({ status }: { status: StudioStatus }) {
           <Showreel products={products} brandName={brand?.brand_name ?? ''} accent={accent} canCreate={canCreate}
             onBlank={() => open(true)} onPick={(product, key) => { setChosen([product]); setImageIndex(0); setLook(key) }} />
         )}
-        {lead && input && (
+        {lead && input && docs && (
           <>
             <div className="st-stage-head">
               <div>
@@ -211,14 +212,14 @@ export default function CreateView({ status }: { status: StudioStatus }) {
               <div className="st-stage-lamp" aria-hidden="true" />
               <button type="button" key={`${look}:${size}:${image?.asset_id ?? ''}`} className="st-hero-shot" onClick={() => canCreate && open()}
                 aria-label={`Open the ${current.label} look in the editor`}>
-                <DocPreview doc={current.build(input)} width={heroWidth} />
+                <DocPreview doc={docs.get(current.key) ?? current.build(input)} width={heroWidth} />
               </button>
             </div>
             <div className="st-strip" role="radiogroup" aria-label="Look">
               {LOOKS.map(item => (
                 <button key={item.key} type="button" role="radio" aria-checked={item.key === look} className={`st-strip-item${item.key === look ? ' is-on' : ''}`}
                   onClick={() => setLook(item.key)} title={item.hint}>
-                  <DocPreview doc={item.build(input)} width={size === 'landscape' ? 132 : size === 'story' ? 62 : 92} />
+                  <DocPreview doc={docs.get(item.key) ?? item.build(input)} width={size === 'landscape' ? 132 : size === 'story' ? 62 : 92} />
                   <span>{item.label}</span>
                 </button>
               ))}

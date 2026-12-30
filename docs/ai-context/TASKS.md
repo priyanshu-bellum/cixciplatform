@@ -34,6 +34,17 @@ TASK-002–008 record earlier discoveries. IDs are permanent.
   text shadow / outline / capitals, burst shape, line up with the frame, hide and lock layers, copy and paste,
   Download (PNG), All sizes (the same design saved in the other three sizes), safe-area bands on Story. tsc 0, eslint
   clean, checked in headless Chrome with the sample-data preview. Local docker stack rebuilt and running.
+- Round three (user, 2026-12-30: pictures stack and are hard to remove; background removal; make it smooth),
+  pushed 2026-12-30: a group post starts with every chosen product fanned out; new layers land apart; a click selects the
+  picture that is visible there and a second click reaches the one under it; a small toolbar on the selection (Remove
+  background, Duplicate, Forward, Back, Remove); thumbnails show what is on the canvas with a remove button; layers are
+  named by product and have a remove button; Delete works after using a slider. Background removal is first in the
+  image settings, reads the backdrop color from the whole border and softens the cut edge (plain backdrops only; a
+  photo with a busy background would need an AI service or a new package, not added). Speed: one document change per
+  frame, screen-resolution drawing while dragging, images over 1800 px reduced once on load, text sizes and mirror
+  images cached, side panels not redrawn while a layer moves, looks built once per choice, no blend mode or backdrop
+  blur, pointer light moved by transform. Measured in headless Chrome with the preview: drag frames median 16.7 ms,
+  worst 20 ms. tsc 0, eslint clean.
 - Decisions made by the developer where the brief is open (BR-MKT-001..006, ISSUE-027): per-company switch; Facebook,
   Instagram, LinkedIn; MSRP only and only when ticked; store link template with {sku}; 30-minute late limit; AI off
   until the buyer opts in.

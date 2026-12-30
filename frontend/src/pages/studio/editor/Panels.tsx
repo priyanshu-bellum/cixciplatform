@@ -1,5 +1,5 @@
 // Side panels of the image editor: what can be added (left) and the selected layer's settings (right).
-import { useRef } from 'react'
+import { memo, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { getImageUrl } from '../../../lib/formatters'
 import type { StudioAsset, StudioProduct } from '../api'
@@ -62,11 +62,13 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
 
 export interface Facts { name: string; device: string; msrp: string | null; brand: string }
 
-export function AddPanel({ products, uploads, facts, onImage, onText, onShape, onUpload, onLook, uploading }: {
+function AddPanelInner({ products, uploads, facts, used, onImage, onRemoveImage, onText, onShape, onUpload, onLook, uploading }: {
   products: StudioProduct[]
   uploads: StudioAsset[]
   facts: Facts
+  used: string            // media ids on the canvas, comma separated
   onImage: (media: string) => void
+  onRemoveImage: (media: string) => void
   onText: (text: string, kind: 'heading' | 'line' | 'label') => void
   onShape: (shape: 'rect' | 'circle' | 'pill' | 'burst') => void
   onUpload: (file: File) => void
@@ -74,6 +76,15 @@ export function AddPanel({ products, uploads, facts, onImage, onText, onShape, o
   uploading: boolean
 }) {
   const file = useRef<HTMLInputElement>(null)
+  const onCanvas = new Set(used ? used.split(',') : [])
+  const thumb = (media: string, url: string, label: string) => (
+    <span key={media} className={`st-add-thumb${onCanvas.has(media) ? ' is-on' : ''}`}>
+      <button type="button" onClick={() => onImage(media)} aria-label={`Add ${label}`} title={onCanvas.has(media) ? 'On the canvas. Click to add it again' : 'Add to the canvas'}>
+        <img src={getImageUrl(url, 200)} alt="" loading="lazy" />
+      </button>
+      {onCanvas.has(media) && <button type="button" className="st-add-thumb-x" onClick={() => onRemoveImage(media)} aria-label={`Remove ${label} from the canvas`} title="Remove from the canvas">×</button>}
+    </span>
+  )
   const factChips: { label: string; text: string; kind: 'heading' | 'line' | 'label' }[] = [
     ...(facts.name ? [{ label: 'Product name', text: facts.name, kind: 'heading' as const }] : []),
     ...(facts.device ? [{ label: 'Fits device', text: `Fits ${facts.device}`, kind: 'line' as const }] : []),
@@ -88,11 +99,7 @@ export function AddPanel({ products, uploads, facts, onImage, onText, onShape, o
           <div key={product.id} className="st-add-product">
             <span className="st-add-product-name">{product.name}</span>
             <div className="st-add-images">
-              {product.images.map(image => (
-                <button key={image.asset_id} type="button" onClick={() => onImage(image.asset_id)} aria-label={`Add image of ${product.name}`}>
-                  <img src={getImageUrl(image.url, 200)} alt="" loading="lazy" />
-                </button>
-              ))}
+              {product.images.map(image => thumb(image.asset_id, image.url, `image of ${product.name}`))}
               {product.images.length === 0 && <span className="st-muted">No image on file</span>}
             </div>
           </div>
@@ -126,11 +133,7 @@ export function AddPanel({ products, uploads, facts, onImage, onText, onShape, o
           onChange={event => { const picked = event.target.files?.[0]; if (picked) onUpload(picked); event.target.value = '' }} />
         <Button small busy={uploading} onClick={() => file.current?.click()}>{uploading ? 'Uploading' : 'Upload an image'}</Button>
         <div className="st-add-images">
-          {uploads.map(asset => (
-            <button key={asset.id} type="button" onClick={() => onImage(asset.media_asset)} aria-label={`Add ${asset.name || asset.kind}`}>
-              <img src={getImageUrl(asset.url, 200)} alt="" loading="lazy" />
-            </button>
-          ))}
+          {uploads.map(asset => thumb(asset.media_asset, asset.url, asset.name || asset.kind))}
         </div>
       </Group>
       <Group title="Looks">
@@ -146,6 +149,8 @@ export function AddPanel({ products, uploads, facts, onImage, onText, onShape, o
     </aside>
   )
 }
+
+export const AddPanel = memo(AddPanelInner)
 
 // ── Right: settings ──────────────────────────────────────────────────────────
 
@@ -179,6 +184,16 @@ function ImageSettings({ layer, doc, patch }: { layer: ImageLayer; doc: Doc; pat
   const ratio = layer.h / (layer.w || 1)
   return (
     <>
+      <Group title="Background">
+        <Button small tone={layer.knockout ? 'plain' : 'primary'} onClick={() => patch({ knockout: !layer.knockout })}>
+          {layer.knockout ? 'Put the background back' : 'Remove the background'}
+        </Button>
+        {layer.knockout && <Range label="How much to remove" min={6} max={90} value={layer.tolerance} onChange={value => patch({ tolerance: value }, 'tolerance')} />}
+        <p className="st-muted">
+          {layer.knockout ? 'Edges still showing? Slide right. Parts of the product missing? Slide left.'
+            : 'For photos on white or one flat color. The product picture kept in CIXCI is not changed.'}
+        </p>
+      </Group>
       <Group title="Image">
         <Range label="Size" unit="%" min={5} max={160} value={Math.round((layer.w / doc.w) * 100)}
           onChange={value => patch({ w: (doc.w * value) / 100, h: ((doc.w * value) / 100) * ratio }, 'size')} />
@@ -202,14 +217,6 @@ function ImageSettings({ layer, doc, patch }: { layer: ImageLayer; doc: Doc; pat
         <Range label="Soften" min={0} max={20} value={layer.blur ?? 0} onChange={value => patch({ blur: value }, 'blur')} />
         <Range label="Floor reflection" unit="%" min={0} max={100} value={Math.round((layer.reflect ?? 0) * 100)} onChange={value => patch({ reflect: value / 100 }, 'reflect')} />
         <Button small tone="quiet" onClick={() => patch({ brightness: 100, contrast: 100, saturate: 100, gray: 0, blur: 0 })}>Reset light</Button>
-      </Group>
-      <Group title="Background of the photo">
-        <label className="st-check">
-          <input type="checkbox" checked={layer.knockout} onChange={event => patch({ knockout: event.target.checked })} />
-          <span>Remove a plain background</span>
-        </label>
-        {layer.knockout && <Range label="How much to remove" min={6} max={90} value={layer.tolerance} onChange={value => patch({ tolerance: value }, 'tolerance')} />}
-        <p className="st-muted">Works for photos on white or one flat color. The product's own picture in CIXCI is never changed.</p>
       </Group>
     </>
   )
@@ -288,13 +295,14 @@ function ShapeSettings({ layer, doc, patch, accent }: { layer: ShapeLayer; doc: 
   )
 }
 
-const layerName = (layer: Layer) => layer.type === 'text' ? (layer.text.split('\n')[0].slice(0, 28) || 'Text')
-  : layer.type === 'image' ? 'Image' : layer.shape === 'circle' ? 'Circle' : layer.shape === 'burst' ? 'Burst' : 'Block'
+const layerName = (layer: Layer, names: Record<string, string> = {}) => layer.type === 'text' ? (layer.text.split('\n')[0].slice(0, 28) || 'Text')
+  : layer.type === 'image' ? (names[layer.media] || 'Image').slice(0, 28) : layer.shape === 'circle' ? 'Circle' : layer.shape === 'burst' ? 'Burst' : 'Block'
 
-export function SettingsPanel({ doc, selected, accent, patchLayer, setBackground, onSelect, onOrder, onDuplicate, onDelete, onAlign, textFocus }: {
+function SettingsPanelInner({ doc, selected, accent, names, patchLayer, setBackground, onSelect, onOrder, onDuplicate, onDelete, onAlign, textFocus }: {
   doc: Doc
   selected: Layer | null
   accent: string
+  names: Record<string, string>
   patchLayer: (id: string, patch: Partial<Layer>, key?: string) => void
   setBackground: (bg: Background, key?: string) => void
   onSelect: (id: string | null) => void
@@ -342,12 +350,13 @@ export function SettingsPanel({ doc, selected, accent, patchLayer, setBackground
             <li key={layer.id}>
               <button type="button" className={layer.id === selected?.id ? 'is-on' : ''} onClick={() => onSelect(layer.id)}>
                 <span className="st-layer-kind">{layer.type === 'text' ? 'T' : layer.type === 'image' ? '▣' : '◆'}</span>
-                <span className={layer.hidden ? 'is-off' : ''}>{layerName(layer)}</span>
+                <span className={layer.hidden ? 'is-off' : ''}>{layerName(layer, names)}</span>
               </button>
               <button type="button" className="st-layer-flag" aria-pressed={!!layer.hidden} onClick={() => patchLayer(layer.id, { hidden: !layer.hidden })}
                 title={layer.hidden ? 'Show' : 'Hide'}>{layer.hidden ? 'Show' : 'Hide'}</button>
               <button type="button" className="st-layer-flag" aria-pressed={!!layer.locked} onClick={() => patchLayer(layer.id, { locked: !layer.locked })}
                 title={layer.locked ? 'Unlock' : 'Lock in place'}>{layer.locked ? 'Unlock' : 'Lock'}</button>
+              <button type="button" className="st-layer-flag is-x" onClick={() => onDelete(layer.id)} aria-label={`Remove ${layerName(layer, names)}`} title="Remove">×</button>
             </li>
           ))}
         </ol>
@@ -356,3 +365,17 @@ export function SettingsPanel({ doc, selected, accent, patchLayer, setBackground
     </aside>
   )
 }
+
+// Where a layer sits does not show in this panel, so moving one does not redraw it.
+const sameButPlace = (a: Layer, b: Layer) => {
+  if (a === b) return true
+  const left = a as unknown as Record<string, unknown>, right = b as unknown as Record<string, unknown>
+  for (const key of Object.keys(left)) if (key !== 'x' && key !== 'y' && left[key] !== right[key]) return false
+  return Object.keys(left).length === Object.keys(right).length
+}
+
+export const SettingsPanel = memo(SettingsPanelInner, (before, after) =>
+  before.accent === after.accent && before.names === after.names && before.selected?.id === after.selected?.id
+  && before.doc.bg === after.doc.bg && before.doc.w === after.doc.w && before.doc.h === after.doc.h
+  && before.doc.layers.length === after.doc.layers.length
+  && before.doc.layers.every((layer, index) => sameButPlace(layer, after.doc.layers[index])))

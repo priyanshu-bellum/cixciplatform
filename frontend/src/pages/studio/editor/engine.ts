@@ -104,7 +104,33 @@ const applySpacing = (ctx: CanvasRenderingContext2D, layer: TextLayer) => {
   (ctx as unknown as { letterSpacing: string }).letterSpacing = `${layer.spacing}px`
 }
 
-export const wrapText = (layer: TextLayer): string[] => {
+interface Measured { lines: string[]; w: number; h: number }
+const measured = new Map<string, Measured>()
+const measureKey = (layer: TextLayer) =>
+  [shown(layer), layer.font, layer.size, layer.weight, layer.width, layer.lineHeight, layer.spacing, layer.plate ? layer.platePad : -1].join('\u0001')
+
+const measure = (layer: TextLayer): Measured => {
+  const key = measureKey(layer)
+  const known = measured.get(key)
+  if (known) return known
+  const ctx = measurer()
+  ctx.font = fontOf(layer)
+  applySpacing(ctx, layer)
+  const lines = wrapLines(layer)
+  const widest = Math.max(1, ...lines.map(line => ctx.measureText(line).width))
+  const pad = layer.plate ? layer.platePad * 2 : 0
+  const result = { lines, w: Math.min(Math.max(widest, 40), layer.width) + pad, h: lines.length * layer.size * layer.lineHeight + pad }
+  if (measured.size > 400) measured.clear()
+  measured.set(key, result)
+  return result
+}
+
+/** Typefaces arrive after the first paint; sizes measured before that are thrown away. */
+export const forgetTextSizes = () => measured.clear()
+
+export const wrapText = (layer: TextLayer): string[] => measure(layer).lines
+
+const wrapLines = (layer: TextLayer): string[] => {
   const ctx = measurer()
   ctx.font = fontOf(layer)
   applySpacing(ctx, layer)
@@ -126,16 +152,62 @@ export const wrapText = (layer: TextLayer): string[] => {
 /** Box of a layer around its center, before rotation. */
 export const layerSize = (layer: Layer): { w: number; h: number } => {
   if (layer.type !== 'text') return { w: layer.w, h: layer.h }
-  const ctx = measurer()
-  ctx.font = fontOf(layer)
-  applySpacing(ctx, layer)
-  const lines = wrapText(layer)
-  const widest = Math.max(1, ...lines.map(line => ctx.measureText(line).width))
-  const pad = layer.plate ? layer.platePad * 2 : 0
-  return { w: Math.min(Math.max(widest, 40), layer.width) + pad, h: lines.length * layer.size * layer.lineHeight + pad }
+  const { w, h } = measure(layer)
+  return { w, h }
 }
 
-export const hitTest = (doc: Doc, px: number, py: number): Layer | null => {
+// A small see-through map per picture: is there anything at this spot of it?
+const alphaMaps = new Map<string, { w: number; h: number; a: Uint8ClampedArray } | null>()
+const solidAt = (layer: ImageLayer, images: ImageSource, fx: number, fy: number) => {
+  const image = images(layer.media)
+  if (!image) return true
+  const key = `${layer.media}:${layer.knockout ? layer.tolerance : 'x'}`
+  let map = alphaMaps.get(key)
+  if (map === undefined) {
+    try {
+      const source: CanvasImageSource = layer.knockout ? knockOut(image, key, layer.tolerance) : image
+      const w = 96, h = Math.max(1, Math.round((96 * image.naturalHeight) / (image.naturalWidth || 1)))
+      const canvas = document.createElement('canvas')
+      canvas.width = w
+      canvas.height = h
+      const ctx = canvas.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D
+      ctx.drawImage(source, 0, 0, w, h)
+      const data = ctx.getImageData(0, 0, w, h).data
+      const a = new Uint8ClampedArray(w * h)
+      for (let i = 0; i < a.length; i++) a[i] = data[i * 4 + 3]
+      map = { w, h, a }
+    } catch {
+      map = null
+    }
+    if (alphaMaps.size > 40) alphaMaps.clear()
+    alphaMaps.set(key, map)
+  }
+  if (!map) return true
+  const x = Math.min(map.w - 1, Math.max(0, Math.floor(fx * map.w))), y = Math.min(map.h - 1, Math.max(0, Math.floor(fy * map.h)))
+  // A little reach around thin shapes: any solid pixel next to the spot counts.
+  for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+    const nx = x + dx, ny = y + dy
+    if (nx >= 0 && ny >= 0 && nx < map.w && ny < map.h && map.a[ny * map.w + nx] > 24) return true
+  }
+  return false
+}
+
+/** Every layer under the point, topmost first. */
+export const hitTestAll = (doc: Doc, px: number, py: number, images?: ImageSource): Layer[] => {
+  const found: Layer[] = []
+  let rest: Doc = doc
+  for (;;) {
+    const hit = hitTest(rest, px, py, images)
+    if (!hit) return found
+    found.push(hit)
+    rest = { ...rest, layers: rest.layers.slice(0, rest.layers.indexOf(hit)) }
+  }
+}
+
+/** The topmost layer at the point. With `images`, a picture counts only where it is not see-through;
+ *  if the point is over nothing solid, the topmost box there is taken instead. */
+export const hitTest = (doc: Doc, px: number, py: number, images?: ImageSource): Layer | null => {
+  let boxOnly: Layer | null = null
   for (let index = doc.layers.length - 1; index >= 0; index--) {
     const layer = doc.layers[index]
     if (layer.locked || layer.hidden) continue
@@ -144,16 +216,24 @@ export const hitTest = (doc: Doc, px: number, py: number): Layer | null => {
     const dx = px - layer.x, dy = py - layer.y
     const lx = dx * Math.cos(angle) - dy * Math.sin(angle)
     const ly = dx * Math.sin(angle) + dy * Math.cos(angle)
-    if (Math.abs(lx) <= w / 2 + 6 && Math.abs(ly) <= h / 2 + 6) return layer
+    if (Math.abs(lx) > w / 2 + 6 || Math.abs(ly) > h / 2 + 6) continue
+    if (images && layer.type === 'image' && layer.radius === 0) {
+      const fx = (layer.flip ? -lx : lx) / w + 0.5, fy = ly / h + 0.5
+      if (!solidAt(layer, images, fx, fy)) { boxOnly = boxOnly ?? layer; continue }
+    }
+    return layer
   }
-  return null
+  return boxOnly
 }
 
 // ── Background knock-out ─────────────────────────────────────────────────────
 
 const cutouts = new Map<string, HTMLCanvasElement>()
 
-/** Product photos on a plain backdrop: clear the backdrop by flooding in from the edges. */
+/** Product photos on a plain backdrop: clear the backdrop by flooding in from the edges.
+ *  The backdrop color is the most common color along the border, so a product that touches one
+ *  corner does not throw it off; pixels on the cut edge keep part of their strength so the
+ *  outline is not jagged. */
 const knockOut = (image: HTMLImageElement, key: string, tolerance: number): HTMLCanvasElement => {
   const cached = cutouts.get(key)
   if (cached) return cached
@@ -166,17 +246,43 @@ const knockOut = (image: HTMLImageElement, key: string, tolerance: number): HTML
   ctx.drawImage(image, 0, 0, w, h)
   const data = ctx.getImageData(0, 0, w, h)
   const px = data.data
-  const r0 = px[0], g0 = px[1], b0 = px[2]
+
+  // Most common border color, in coarse buckets.
+  const buckets = new Map<number, { n: number; r: number; g: number; b: number }>()
+  const sample = (x: number, y: number) => {
+    const i = (y * w + x) * 4
+    if (px[i + 3] < 8) return
+    const bucket = ((px[i] >> 4) << 8) | ((px[i + 1] >> 4) << 4) | (px[i + 2] >> 4)
+    const entry = buckets.get(bucket) ?? { n: 0, r: 0, g: 0, b: 0 }
+    entry.n += 1; entry.r += px[i]; entry.g += px[i + 1]; entry.b += px[i + 2]
+    buckets.set(bucket, entry)
+  }
+  const stride = Math.max(1, Math.floor(Math.max(w, h) / 400))
+  for (let x = 0; x < w; x += stride) { sample(x, 0); sample(x, h - 1) }
+  for (let y = 0; y < h; y += stride) { sample(0, y); sample(w - 1, y) }
+  let top = { n: 0, r: 255, g: 255, b: 255 }
+  for (const entry of buckets.values()) if (entry.n > top.n) top = entry
+  const r0 = top.n ? top.r / top.n : 255, g0 = top.n ? top.g / top.n : 255, b0 = top.n ? top.b / top.n : 255
+
   const limit = tolerance * tolerance * 3
-  const seen = new Uint8Array(w * h)
+  const soft = limit * 2.6
+  const distance = (i: number) => {
+    const dr = px[i] - r0, dg = px[i + 1] - g0, db = px[i + 2] - b0
+    return dr * dr + dg * dg + db * db
+  }
+  const seen = new Uint8Array(w * h)   // 1 = cleared backdrop, 2 = kept
   const stack: number[] = []
+  const edge: number[] = []
   const push = (x: number, y: number) => {
     const at = y * w + x
     if (seen[at]) return
-    seen[at] = 1
     const i = at * 4
-    const dr = px[i] - r0, dg = px[i + 1] - g0, db = px[i + 2] - b0
-    if (px[i + 3] > 8 && dr * dr + dg * dg + db * db > limit) return
+    if (px[i + 3] > 8 && distance(i) > limit) {
+      seen[at] = 2
+      edge.push(at)
+      return
+    }
+    seen[at] = 1
     px[i + 3] = 0
     stack.push(at)
   }
@@ -189,6 +295,12 @@ const knockOut = (image: HTMLImageElement, key: string, tolerance: number): HTML
     if (x < w - 1) push(x + 1, y)
     if (y > 0) push(x, y - 1)
     if (y < h - 1) push(x, y + 1)
+  }
+  // Pixels where the flood stopped: the closer to the backdrop color, the more see-through.
+  for (const at of edge) {
+    const i = at * 4
+    const d = distance(i)
+    if (d < soft) px[i + 3] = Math.round(px[i + 3] * Math.min(1, Math.max(0.15, (d - limit) / (soft - limit))))
   }
   ctx.putImageData(data, 0, 0)
   if (cutouts.size > 24) cutouts.delete(cutouts.keys().next().value as string)
@@ -230,9 +342,13 @@ const paintBackground = (ctx: CanvasRenderingContext2D, doc: Doc) => {
 }
 
 /** A fading mirror image below the picture, as on a glossy studio floor. */
+const mirrors = new Map<string, HTMLCanvasElement>()
 const paintReflection = (ctx: CanvasRenderingContext2D, source: CanvasImageSource, layer: ImageLayer) => {
-  const cw = Math.max(1, Math.round(Math.min(700, layer.w)))
+  const cw = Math.max(1, Math.round(Math.min(700, layer.w) / 20) * 20)
   const ch = Math.max(1, Math.round((cw * layer.h) / (layer.w || 1)))
+  const key = [layer.media, layer.knockout ? layer.tolerance : 'x', cw, ch, layer.reflect].join(':')
+  const ready = mirrors.get(key)
+  if (ready) { ctx.drawImage(ready, -layer.w / 2, layer.h / 2 + 2, layer.w, layer.h); return }
   const mirror = document.createElement('canvas')
   mirror.width = cw
   mirror.height = ch
@@ -247,6 +363,8 @@ const paintReflection = (ctx: CanvasRenderingContext2D, source: CanvasImageSourc
   fade.addColorStop(0.55, 'rgba(0,0,0,0)')
   mctx.fillStyle = fade
   mctx.fillRect(0, 0, cw, ch)
+  if (mirrors.size > 16) mirrors.delete(mirrors.keys().next().value as string)
+  mirrors.set(key, mirror)
   ctx.drawImage(mirror, -layer.w / 2, layer.h / 2 + 2, layer.w, layer.h)
 }
 
@@ -313,8 +431,7 @@ export const renderDoc = (ctx: CanvasRenderingContext2D, doc: Doc, images: Image
         ctx.stroke()
       }
     } else {
-      const { w, h } = layerSize(layer)
-      const lines = wrapText(layer)
+      const { w, h, lines } = measure(layer)
       const pad = layer.plate ? layer.platePad : 0
       if (layer.plate) {
         roundRect(ctx, -w / 2, -h / 2, w, h, layer.plateRadius)

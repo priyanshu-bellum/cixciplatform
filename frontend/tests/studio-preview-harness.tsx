@@ -22,7 +22,7 @@ const budsArt = (color: string) => svg(
    <rect x="170" y="520" width="560" height="10" fill="rgba(0,0,0,.14)"/>
    <circle cx="450" cy="640" r="14" fill="#7ce0c3"/>`, 900, 1100)
 const chargerArt = (color: string) => svg(
-  `<circle cx="450" cy="520" r="330" fill="${color}"/><circle cx="450" cy="520" r="250" fill="none" stroke="rgba(255,255,255,.35)" stroke-width="14"/>
+  `<rect width="900" height="1100" fill="#f4f4f1"/><circle cx="450" cy="520" r="330" fill="${color}"/><circle cx="450" cy="520" r="250" fill="none" stroke="rgba(255,255,255,.35)" stroke-width="14"/>
    <rect x="425" y="840" width="50" height="220" rx="22" fill="#2b2b33"/>`)
 
 const ART: Record<string, string> = {

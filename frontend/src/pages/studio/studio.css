@@ -48,12 +48,13 @@ html.st-open body {
 .st-root.is-leaving { opacity: 0; }
 /* Film grain over everything, and a light that follows the pointer. */
 .st-root::after {
-  content: ''; position: fixed; inset: 0; z-index: 30; pointer-events: none; opacity: 0.07; mix-blend-mode: overlay;
+  content: ''; position: fixed; inset: 0; z-index: 30; pointer-events: none; opacity: 0.045;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 .st-glow {
-  position: fixed; inset: 0; z-index: 0; pointer-events: none;
-  background: radial-gradient(520px circle at var(--mx, 50%) var(--my, -20%), rgba(255, 79, 139, 0.085), transparent 70%);
+  position: fixed; left: 0; top: 0; width: 1040px; height: 1040px; z-index: 0; pointer-events: none;
+  transform: translate3d(calc(50vw - 520px), -700px, 0); will-change: transform;
+  background: radial-gradient(closest-side, rgba(255, 79, 139, 0.085), transparent 70%);
 }
 .st-top, .st-main { position: relative; }
 .st-main { z-index: 1; }
@@ -92,7 +93,7 @@ html.st-open body {
 .st-dock {
   position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 6;
   display: flex; gap: 2px; padding: 6px;
-  background: rgba(38, 29, 53, 0.86); backdrop-filter: blur(14px);
+  background: rgba(38, 29, 53, 0.96);
   border: 1px solid var(--line); border-radius: 999px;
   box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5);
 }
@@ -337,6 +338,21 @@ html.st-open body {
 .st-editor-stage { position: relative; display: grid; place-items: center; border-radius: 20px; overflow: hidden; background-color: #0c0912; background-image: radial-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px); background-size: 18px 18px; }
 .st-canvas-wrap { position: relative; box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6); }
 .st-canvas-wrap canvas { display: block; }
+.st-editor-stage, .st-panel, .st-stage, .st-lane { contain: layout paint; }
+.st-select-box { will-change: left, top, transform; }
+.st-canvas-overlay:focus { outline: none; }
+.st-quick { position: absolute; z-index: 3; transform: translateX(-50%); display: flex; gap: 2px; padding: 4px; border-radius: 12px; background: #fff; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45); white-space: nowrap; animation: st-toast 0.16s var(--ease); }
+.st-quick button { border: 0; background: none; padding: 7px 10px; border-radius: 8px; font: 600 12.5px/1 var(--text); color: #15101c; cursor: pointer; }
+.st-quick button:hover { background: #efe7dc; }
+.st-quick button.is-danger { color: #c4244c; }
+.st-quick button.is-danger:hover { background: #ffe1e9; }
+.st-add-thumb { position: relative; display: block; }
+.st-add-thumb > button:first-child { width: 100%; }
+.st-add-thumb.is-on > button:first-child { border-color: var(--flash); }
+.st-add-images .st-add-thumb-x { position: absolute; top: -6px; right: -6px; width: 22px; height: 22px; aspect-ratio: auto; padding: 0; border-radius: 50%; border: 2px solid var(--plum); background: var(--flash); color: #fff; font: 700 14px/1 var(--text); display: grid; place-items: center; cursor: pointer; }
+.st-add-images .st-add-thumb-x:hover { background: #fff; color: #c4244c; }
+.st-layers button.st-layer-flag.is-x { font-size: 15px; line-height: 1; }
+.st-layers button.st-layer-flag.is-x:hover { color: var(--bad); }
 .st-canvas-overlay { position: absolute; inset: 0; touch-action: none; cursor: default; overflow: visible; }
 .st-guide { position: absolute; background: var(--lamp); pointer-events: none; }
 .st-guide.is-x { left: 50%; top: 0; bottom: 0; width: 1px; }
