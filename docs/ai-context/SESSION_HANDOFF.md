@@ -2,7 +2,10 @@
 
 Active task: TASK-019 — in_progress.
 
-TASK-112 (2026-12-31, uncommitted): backend apps/marketing {models, api, publishing, ayrshare}.py, migration
+TASK-113 (2026-12-31, uncommitted): frontend pages/studio Splash.tsx, StudioApp.tsx (lamp, splash wall, exit iris,
+first-room fetch), studio.css, editor/engine.ts (cutOut). Local frontend image rebuilt. Next: user review; commit on request.
+
+TASK-112 (2026-12-31, pushed to main f7bd991): backend apps/marketing {models, api, publishing, ayrshare}.py, migration
 0003_studio_video, tests/test_marketing_studio.py (20); frontend pages/studio editor/{motion.ts, video.ts,
 VideoMaker.tsx} new, editor/engine.ts (layer zoom, doc.motion), views/{EditorView, ComposeView, LibraryView, PostsView,
 CreateView}.tsx, StudioApp.tsx (step trail), ui.tsx (PlayMark, VideoPlayer, ConfirmButton, Modal through a portal),

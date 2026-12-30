@@ -2,7 +2,10 @@
 
 Active task: TASK-019 — in_progress.
 
-TASK-112 (2026-12-31, not committed): Marketing Studio makes short videos from a design in the browser (MP4, no sound;
+TASK-113 (2026-12-31, not committed): studio splash plays in full once a day and short after that, loads the first
+room behind it, shows the buyer's first product, hands its lamp over to the stage; leaving closes an iris. Frontend only.
+
+TASK-112 (2026-12-31, pushed to main): Marketing Studio makes short videos from a design in the browser (MP4, no sound;
 StudioAsset kind video; migration marketing 0003, applied to the local copy only), a post carries images or one video;
 Create page showreel dissolves; step trail, confirm on delete/cancel, windows above the dock. No video was sent to a
 real network (ISSUE-028).

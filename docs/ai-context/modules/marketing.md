@@ -85,5 +85,7 @@ BR-MKT-001..006, BR-TEN-003, BR-PRC-008, BR-EXP-002. Tests:
   browser says; keep it that way. The MP4 writer in video.ts must keep the index (moov)
   before the pictures (mdat) and one sample per frame; the networks ask for that layout.
 - A motion must end on the finished design: the last frame is what Instagram shows as the cover.
+- The splash lamp (`.st-lamp`) and its dark wall are drawn by StudioApp, not by Splash, so the
+  lamp can outlive the splash and travel to the stage; keep the order wall, lamp, splash content.
 - Local copy: Celery is not running, so a scheduled post stays Scheduled there.
 - The studio must keep working with no model key and no Ayrshare key (templates, download).

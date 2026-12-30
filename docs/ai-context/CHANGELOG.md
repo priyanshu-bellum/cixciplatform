@@ -4,6 +4,11 @@ Historical implementation changes belong in Git history and existing release gui
 they are not reconstructed as newly verified facts here. Add meaningful entries
 chronologically with task, reason, files/features/contracts, verification and risk.
 
+## 2026-12-31 — TASK-113 — Marketing Studio splash
+
+- Full splash once a day, a short one after; the first room is fetched behind it; the buyer's first product steps
+  into the light; the lamp travels to the stage; leaving closes an iris. Frontend only; checked with the preview.
+
 ## 2026-12-31 — TASK-112 — Marketing Studio: videos from a design, easier to use
 
 - The editor turns a design into a short MP4 without sound (four motions; 6, 10 or 15 seconds), made in the browser

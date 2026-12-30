@@ -314,6 +314,9 @@ const knockOut = (image: HTMLImageElement, key: string, tolerance: number): HTML
   return canvas
 }
 
+/** A product photo without its plain backdrop, for showing the product by itself. */
+export const cutOut = (image: HTMLImageElement, key: string): HTMLCanvasElement => knockOut(image, key, 28)
+
 // ── Drawing ──────────────────────────────────────────────────────────────────
 
 const roundRect = (ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, radius: number) => {

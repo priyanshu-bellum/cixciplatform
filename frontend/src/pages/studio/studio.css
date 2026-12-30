@@ -43,9 +43,7 @@ html.st-open body {
     var(--ink);
   font: 400 15px/1.5 var(--text);
   -webkit-font-smoothing: antialiased;
-  transition: opacity 0.25s ease;
 }
-.st-root.is-leaving { opacity: 0; }
 /* Film grain over everything, and a light that follows the pointer. */
 .st-root::after {
   content: ''; position: fixed; inset: 0; z-index: 30; pointer-events: none; opacity: 0.045;
@@ -117,34 +115,43 @@ html.st-open body {
 .st-closed h1 { font: 800 clamp(40px, 7vw, 72px)/0.95 var(--display); letter-spacing: -0.04em; }
 
 /* ── Splash ────────────────────────────────────────────────────────────── */
-.st-splash {
-  position: fixed; inset: 0; z-index: 50; overflow: hidden; cursor: pointer;
+.st-splash, .st-splash-wall {
+  position: fixed; inset: 0; z-index: 52; overflow: hidden; cursor: pointer;
   display: grid; place-items: center;
-  background: #08060c;
+}
+.st-splash-wall { z-index: 50; background: #08060c; }
+/* The iris is there only while the splash opens; closed, it would leave a pin-hole in the middle. */
+.st-splash.is-leaving, .st-splash-wall.is-leaving {
   -webkit-mask-image: radial-gradient(circle farthest-corner at 50% 46%, transparent var(--st-iris), #000 calc(var(--st-iris) + 0.6%));
   mask-image: radial-gradient(circle farthest-corner at 50% 46%, transparent var(--st-iris), #000 calc(var(--st-iris) + 0.6%));
+  animation: st-iris 0.7s cubic-bezier(0.7, 0, 0.2, 1) forwards; pointer-events: none;
 }
-.st-splash.is-leaving { animation: st-iris 0.7s cubic-bezier(0.7, 0, 0.2, 1) forwards; pointer-events: none; }
 @keyframes st-iris {
   70% { opacity: 1; }
   to { --st-iris: 100%; opacity: 0; }
 }
-.st-splash-lamp {
-  position: absolute; left: 50%; top: -6vh; width: 150vmin; height: 112vh;
-  transform: translateX(-50%); transform-origin: 50% 0;
-  filter: blur(34px);
+/* The lamp belongs to the room, not to the splash: it is drawn above the splash and, when the
+   splash opens, travels to the stage and fades into the stage's own light. */
+.st-lamp {
+  position: fixed; left: 50%; top: -6vh; width: 150vmin; height: 112vh; margin-left: -75vmin; z-index: 51;
+  transform-origin: 50% 0; pointer-events: none; will-change: transform, opacity;
+  transition: transform 1.15s cubic-bezier(0.5, 0, 0.15, 1), opacity 0.55s ease 0.8s;
+}
+.st-lamp i {
+  position: absolute; inset: 0; transform-origin: 50% 0; filter: blur(34px);
   animation: st-lamp 1.5s ease-out both, st-sway 5s ease-in-out infinite alternate;
 }
-.st-splash-lamp::before {
+.st-lamp.is-short i { animation: st-fade 0.25s both, st-sway 5s ease-in-out infinite alternate; }
+.st-lamp i::before {
   content: ''; position: absolute; inset: 0;
   clip-path: polygon(46% 0, 54% 0, 86% 100%, 14% 100%);
   background: linear-gradient(to bottom, rgba(255, 232, 186, 0.62), rgba(255, 200, 87, 0.24) 45%, rgba(255, 79, 139, 0.12) 80%, transparent);
 }
-.st-splash-lamp::after {
+.st-lamp i::after {
   content: ''; position: absolute; left: 50%; top: 4vh; width: 16vmin; height: 16vmin; transform: translateX(-50%);
   border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 244, 220, 0.9), transparent);
 }
-@keyframes st-sway { from { transform: translateX(-50%) rotate(-1.6deg); } to { transform: translateX(-50%) rotate(1.6deg); } }
+@keyframes st-sway { from { transform: rotate(-1.6deg); } to { transform: rotate(1.6deg); } }
 @keyframes st-lamp {
   0% { opacity: 0; }
   14% { opacity: 0.75; }
@@ -166,7 +173,9 @@ html.st-open body {
   font: 800 clamp(84px, 21vw, 300px)/0.9 'Bricolage Grotesque', 'Segoe UI', sans-serif;
   letter-spacing: -0.055em;
 }
-.st-splash-mark h1 span { display: inline-block; mix-blend-mode: lighten; animation: st-rise 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+/* Each letter is its own box, so two letters that touch would show a hairline between them; a
+   one pixel spread to each side closes it. */
+.st-splash-mark h1 span { display: inline-block; mix-blend-mode: lighten; text-shadow: 1px 0 0 currentColor, -1px 0 0 currentColor; animation: st-rise 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 @keyframes st-rise { from { transform: translateY(1.05em) rotate(7deg); } }
 .st-splash-mark p {
   margin: 6px 0 0; font: 500 clamp(14px, 1.6vw, 19px)/1.3 'Instrument Sans', 'Segoe UI', sans-serif;
@@ -177,6 +186,35 @@ html.st-open body {
   font: 500 12px/1 'Instrument Sans', sans-serif; color: #6f6480; animation: st-fade 0.6s 1.4s both;
 }
 @keyframes st-fade { from { opacity: 0; } }
+/* The buyer's own product steps into the light, in front of the name. */
+.st-splash-hero {
+  position: absolute; left: 50%; bottom: 15vh; height: 34vmin; width: auto; max-width: 70vw; translate: -50% 0; border-radius: 14px;
+  filter: drop-shadow(0 3.4vmin 3vmin rgba(0, 0, 0, 0.6));
+  animation: st-hero-in 0.85s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes st-hero-in { from { opacity: 0; transform: translateY(7vmin) scale(0.9); } }
+/* With a product on the floor the name moves up and makes room. */
+.st-splash-mark { transition: transform 0.85s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.st-splash-mark.has-hero { transform: translateY(-17vh) scale(0.72); }
+/* The short version: everything is already in place and the room opens at once. */
+.st-splash.is-short .st-splash-mark h1 span, .st-splash.is-short .st-splash-mark p, .st-splash.is-short .st-splash-floor { animation-duration: 0.01s; animation-delay: 0s !important; }
+.st-splash.is-short .st-splash-hero { animation-duration: 0.4s; }
+.st-splash.is-short .st-splash-mark { transition-duration: 0.4s; }
+.st-splash.is-short.is-leaving, .st-splash-wall.is-short.is-leaving { animation-duration: 0.5s; }
+/* Leaving: the iris closes on the room. */
+.st-exit {
+  position: fixed; inset: 0; z-index: 70; background: #08060c;
+  -webkit-mask-image: radial-gradient(circle farthest-corner at 50% 46%, transparent var(--st-iris), #000 calc(var(--st-iris) + 0.6%));
+  mask-image: radial-gradient(circle farthest-corner at 50% 46%, transparent var(--st-iris), #000 calc(var(--st-iris) + 0.6%));
+  animation: st-iris-close 0.62s cubic-bezier(0.7, 0, 0.2, 1) both;
+}
+@keyframes st-iris-close { from { --st-iris: 100%; } to { --st-iris: 0%; } }
+@media (prefers-reduced-motion: reduce) {
+  .st-lamp { transition: opacity 0.2s ease; }
+  .st-lamp i, .st-splash-hero { animation: st-fade 0.2s both; }
+  .st-splash-mark { transition: none; }
+  .st-exit { -webkit-mask-image: none; mask-image: none; animation: st-fade 0.2s both; }
+}
 
 /* ── Type and small parts ──────────────────────────────────────────────── */
 .st-h1 { font: 800 clamp(34px, 4.4vw, 58px)/0.98 var(--display); letter-spacing: -0.04em; }
@@ -537,7 +575,7 @@ html.st-open body {
 
 @media (prefers-reduced-motion: reduce) {
   .st-root *, .st-splash, .st-splash * { animation-duration: 0.01ms !important; animation-delay: 0ms !important; transition-duration: 0.01ms !important; }
-  .st-splash.is-leaving { animation: st-fade-out 0.25s forwards !important; }
+  .st-splash.is-leaving, .st-splash-wall.is-leaving { animation: st-fade-out 0.25s forwards !important; }
 }
 @keyframes st-fade-out { to { opacity: 0; } }
 
