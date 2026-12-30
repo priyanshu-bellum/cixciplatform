@@ -60,7 +60,7 @@ test('repository memory has valid paths, feature references and consistent start
   const result = validateMemory(root)
   assert.deepEqual(result.errors, [])
   assert.ok(result.stats.features >= 29)
-  assert.equal(result.stats.modules, 14)
+  assert.equal(result.stats.modules, 15)
 })
 
 test('validator catches a broken relative link', t => {

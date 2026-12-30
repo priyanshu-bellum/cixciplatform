@@ -44,6 +44,7 @@ from apps.tenant.maintenance import MaintenanceView
 from apps.integration.urls import urlpatterns as vendor_catalog_urls
 
 from apps.global_search import GlobalSearchView  # noqa: E402
+from apps.marketing.api import urlpatterns as marketing_urls
 
 api_v1 = [
     # ── Phase 1: Foundation ───────────────────────────────────
@@ -76,6 +77,9 @@ api_v1 = [
 
     # ── Phase 6: Launch ───────────────────────────────────────
     path("launch/",         include(launch_urlpatterns)),
+
+    # ── Phase 7: Marketing ────────────────────────────────────
+    path("marketing/",      include(marketing_urls)),
 ]
 
 import os

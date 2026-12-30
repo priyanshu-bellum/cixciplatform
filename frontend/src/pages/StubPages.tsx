@@ -61,6 +61,7 @@ import { errorText } from '../lib/apiErrors'
 import MaintenancePanel from './settings/MaintenancePanel'
 import StandardCommissionPanel from './settings/StandardCommissionPanel'
 import BuyerAgreementsPanel from './settings/BuyerAgreementsPanel'
+import MarketingStudioPanel from './settings/MarketingStudioPanel'
 
 // Status Badge Colors
 const STATUS_COLOR: Record<string, 'success' | 'default' | 'error' | 'warning' | 'info'> = {
@@ -130,8 +131,8 @@ export function SettingsPage() {
   const location = useLocation()
   // A tab asked for by a link (?tab=commission from a notification) or by navigation state (maintenance banner).
   const requestedTab = (location.state as { tab?: string } | null)?.tab || new URLSearchParams(location.search).get('tab') || ''
-  const adminTab = isAdmin && (requestedTab === 'maintenance' || requestedTab === 'commission') ? requestedTab : null
-  const [activeTab, setActiveTab] = useState<'profile' | 'companies' | 'entities' | 'users' | 'onboarding' | 'maintenance' | 'commission'>(
+  const adminTab = isAdmin && (requestedTab === 'maintenance' || requestedTab === 'commission' || requestedTab === 'marketing') ? requestedTab : null
+  const [activeTab, setActiveTab] = useState<'profile' | 'companies' | 'entities' | 'users' | 'onboarding' | 'maintenance' | 'commission' | 'marketing'>(
     adminTab ?? (isAdmin ? 'companies' : 'profile')
   )
   // The maintenance banner links here while Settings may already be open.
@@ -917,6 +918,7 @@ export function SettingsPage() {
         {isAdmin && <Tab label="User Directory" value="users" />}
         {hasChildOnboardingCapability && <Tab label="Child Onboarding" value="onboarding" />}
         {isAdmin && <Tab label="Commission" value="commission" />}
+        {isAdmin && <Tab label="Marketing Studio" value="marketing" />}
         {isAdmin && <Tab label="Maintenance" value="maintenance" />}
       </Tabs>
 
@@ -1079,6 +1081,7 @@ export function SettingsPage() {
 
       {/* COMPANIES TAB */}
       {isAdmin && activeTab === 'maintenance' && <MaintenancePanel />}
+      {isAdmin && activeTab === 'marketing' && <MarketingStudioPanel />}
       {isAdmin && activeTab === 'commission' && <Stack spacing={2}><StandardCommissionPanel /><BuyerAgreementsPanel /></Stack>}
       {isAdmin && activeTab === 'companies' && (
         <Box>

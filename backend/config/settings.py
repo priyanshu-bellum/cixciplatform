@@ -61,6 +61,8 @@ LOCAL_APPS = [
     "apps.procurement",  # Procurement / Purchase Orders
     # Phase 6 — Launch
     "apps.launch",       # Launch & Event Management
+    # Phase 7 — Marketing
+    "apps.marketing",    # Marketing Studio (social posts)
 ]
 
 INSTALLED_APPS = THIRD_PARTY_APPS + DJANGO_APPS + LOCAL_APPS
@@ -205,12 +207,24 @@ CELERY_BEAT_SCHEDULE = {
         "schedule": 120.0,
         "options": {"queue": "vendor_commerce"},
     },
+    "publish_due_marketing_posts_every_minute": {
+        "task": "marketing.publish_due", "schedule": 60.0,
+    },
     "dispatch_finance_syncs_every_hour": {
         "task": "integration.vendor_commerce.dispatch_finance_syncs",
         "schedule": 3600.0,
         "options": {"queue": "vendor_commerce"},
     },
 }
+
+# ─── Marketing Studio ─────────────────────────────────────────────────────────
+# Caption drafting model: "groq", "openai" or "anthropic". No key: fact-based templates only.
+MARKETING_LLM_PROVIDER = config("MARKETING_LLM_PROVIDER", default="groq")
+MARKETING_LLM_API_KEY = config("MARKETING_LLM_API_KEY", default="")
+MARKETING_LLM_MODEL = config("MARKETING_LLM_MODEL", default="")
+MARKETING_LLM_BASE_URL = config("MARKETING_LLM_BASE_URL", default="")
+# Social publishing (Ayrshare primary API key). Empty: posts can be made and approved, not sent.
+AYRSHARE_API_KEY = config("AYRSHARE_API_KEY", default="")
 
 # ─── REST Framework ───────────────────────────────────────────────────────────
 REST_FRAMEWORK = {

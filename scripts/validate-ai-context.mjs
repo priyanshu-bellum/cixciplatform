@@ -115,7 +115,7 @@ export function validateMemory(root, inventory = null) {
     }
     for (const p of fs.existsSync(path.join(base, 'reference/api')) ? fs.readdirSync(path.join(base, 'reference/api')) : []) {
       const group = p.replace(/\.md$/, '')
-      const known = ['auth', 'tenant', 'audit', 'devices', 'catalog', 'media', 'notifications', 'pricing', 'routing', 'fulfillment', 'invoicing', 'integration', 'analytics', 'procurement', 'launch']
+      const known = ['auth', 'tenant', 'audit', 'devices', 'catalog', 'media', 'notifications', 'pricing', 'routing', 'fulfillment', 'invoicing', 'integration', 'analytics', 'procurement', 'launch', 'marketing']
       const routes = inventory.routes.filter(r => { const n = normalizeRoute(r.path); const c = n.startsWith('/api/v1/') ? n.split('/')[3] : ''; return (known.includes(c) ? c : 'platform') === group })
       check(read(path.join(base, 'reference/api', p)) === renderApi(group, routes, root), `API handler/policy/consumer drift: ${group}`)
     }

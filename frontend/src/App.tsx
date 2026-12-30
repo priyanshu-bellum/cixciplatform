@@ -37,6 +37,8 @@ const ConfirmEmailPage = lazy(() => import('./pages/ConfirmEmailPage'))
 const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage'))
 const VendorCatalogPage = lazy(() => import('./pages/VendorCatalogPage'))
 const AccessPage = lazy(() => import('./pages/AccessPage'))
+// Marketing Studio is its own full-screen place, outside the app layout.
+const StudioApp = lazy(() => import('./pages/studio/StudioApp'))
 
 const pageFallback = <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh' }}><CircularProgress /></Box>
 
@@ -133,6 +135,7 @@ function AppWithQuery() {
             <Route path="settings/vendor-integrations" element={<RequireRole allow={user => user.is_cixci_admin}><VendorCatalogPage /></RequireRole>} />
             <Route path="settings/vendor-integrations/:vendorId" element={<RequireRole allow={user => user.is_cixci_admin}><VendorCatalogPage /></RequireRole>} />
           </Route>
+          <Route path="/studio/*" element={<RequireAuth><ErrorBoundary><Suspense fallback={pageFallback}><StudioApp /></Suspense></ErrorBoundary></RequireAuth>} />
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
         </MaintenanceGate>

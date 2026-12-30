@@ -2,6 +2,11 @@
 
 Active task: TASK-019 — in_progress.
 
+TASK-111 (2026-12-30, pushed to main): Marketing Studio, a new module (backend apps/marketing, buyer area /studio,
+admin tab Settings -> Marketing Studio). Off everywhere until a CIXCI admin switches it on. Migrations marketing 0001 and
+0002, applied to the local copy only. Not verified with a real Ayrshare account, a real model key or a real login
+(ISSUE-027..029); owner decisions pending.
+
 TASK-109 (2026-12-29, pushed to main): WebP primary images count for buyers; hidden-from-buyers warning.
 
 TASK-108 (2026-12-23, pushed to main): notifications open what they are about; My notifications inbox.

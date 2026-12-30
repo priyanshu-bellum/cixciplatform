@@ -475,6 +475,21 @@ known_issues: ["ISSUE-004", "ISSUE-007"]
 ```
 
 ```yaml
+feature_id: MKT-001
+feature_name: Marketing Studio (social posts for buyers)
+status: partial
+description: Buyers make post images from added products in a canvas editor, draft captions (facts or a language model), approve, schedule and publish through Ayrshare; CIXCI admins switch it on per buyer company and set provider keys. Not verified against live providers.
+frontend_files: ["frontend/src/pages/studio/StudioApp.tsx", "frontend/src/pages/studio/api.ts", "frontend/src/pages/studio/studio.css", "frontend/src/pages/studio/views/EditorView.tsx", "frontend/src/pages/studio/views/ComposeView.tsx", "frontend/src/pages/studio/editor/engine.ts", "frontend/src/pages/settings/MarketingStudioPanel.tsx", "frontend/src/components/Sidebar.tsx"]
+backend_files: ["backend/apps/marketing/models.py", "backend/apps/marketing/api.py", "backend/apps/marketing/access.py", "backend/apps/marketing/facts.py", "backend/apps/marketing/captions.py", "backend/apps/marketing/publishing.py", "backend/apps/marketing/ayrshare.py", "backend/apps/marketing/tasks.py", "backend/apps/tenant/capability_catalog.py"]
+database_entities: ["marketing.StudioSettings", "marketing.StudioEntitlement", "marketing.BrandProfile", "marketing.StudioAsset", "marketing.Post", "marketing.PostResult", "marketing.SocialProfile", "marketing.SocialAccount", "marketing.GenerationRecord"]
+api_endpoints: ["GET /api/v1/marketing/status/", "GET /api/v1/marketing/admin/", "GET /api/v1/marketing/products/", "POST /api/v1/marketing/assets/", "POST /api/v1/marketing/captions/", "POST /api/v1/marketing/posts/", "POST /api/v1/marketing/posts/{pk}/approve/", "POST /api/v1/marketing/posts/{pk}/schedule/", "POST /api/v1/marketing/connections/link/"]
+dependencies: ["TEN-001", "CAT-001", "EXP-002", "MED-001", "DEV-001", "AUD-001", "NTF-001"]
+business_rules: ["BR-MKT-001", "BR-MKT-002", "BR-MKT-003", "BR-MKT-004", "BR-MKT-005", "BR-MKT-006", "BR-TEN-003", "BR-PRC-008"]
+related_tests: ["backend/tests/test_marketing_studio.py"]
+known_issues: ["ISSUE-027", "ISSUE-028", "ISSUE-029"]
+```
+
+```yaml
 feature_id: UI-001
 feature_name: SPA shell, navigation and API state
 status: implemented

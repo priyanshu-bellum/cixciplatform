@@ -49,6 +49,7 @@ are important ownership boundaries, not an exhaustive directory listing. Verifie
 | [shared_api.py](../../backend/apps/shared_api.py) | Active MediaAsset/BuyerProductImages, analytics, generic integration/API-key, PO, LaunchEvent viewsets | Five apps and all associated pages; inspect class names, not its stale “stubs” header |
 | [analytics/tasks.py](../../backend/apps/analytics/tasks.py), [models](../../backend/apps/analytics/models.py) | aggregate_reporting_window_metrics, immutable aggregation | AnalyticsPage, notification summaries; global source queries |
 | [launch/models.py](../../backend/apps/launch/models.py) | LaunchEvent coordination record | Shared CRUD and LaunchPage; full readiness orchestration unverified |
+| [marketing/](../../backend/apps/marketing/models.py) | Marketing Studio: switches, brand profile, studio images, posts, publishing profile, caption records | [api](../../backend/apps/marketing/api.py), [publishing](../../backend/apps/marketing/publishing.py), [captions](../../backend/apps/marketing/captions.py), [ayrshare](../../backend/apps/marketing/ayrshare.py); frontend pages/studio; guide [marketing](modules/marketing.md) |
 
 ## Frontend and operations
 

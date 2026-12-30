@@ -95,7 +95,7 @@ export function renderReferences(inventory, root, selected = null) {
   for (const route of inventory.routes) {
     const normalized = normalizeRoute(route.path)
     const candidate = normalized.startsWith('/api/v1/') ? normalized.split('/')[3] : ''
-    const group = ['auth', 'tenant', 'audit', 'devices', 'catalog', 'media', 'notifications', 'pricing', 'routing', 'fulfillment', 'invoicing', 'integration', 'analytics', 'procurement', 'launch'].includes(candidate) ? candidate : 'platform'
+    const group = ['auth', 'tenant', 'audit', 'devices', 'catalog', 'media', 'notifications', 'pricing', 'routing', 'fulfillment', 'invoicing', 'integration', 'analytics', 'procurement', 'launch', 'marketing'].includes(candidate) ? candidate : 'platform'
     if (!groups.has(group)) groups.set(group, [])
     groups.get(group).push(route)
   }

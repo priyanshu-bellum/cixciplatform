@@ -62,6 +62,7 @@ reference. Default serializer metadata is not a complete action schema: inspect
 | Reporting | [analytics](reference/api/analytics.md) | AnalyticsPage, DashboardPage |
 | Purchase orders | [procurement](reference/api/procurement.md) | ProcurementPage |
 | Launch coordination | [launch](reference/api/launch.md) | LaunchPage |
+| Marketing Studio | [marketing](reference/api/marketing.md) | pages/studio (buyers), Settings MarketingStudioPanel (admins), Sidebar status |
 | Image proxy and API schemas/docs | [platform](reference/api/platform.md) | Public image links and integration documentation |
 
 ## Shared contracts

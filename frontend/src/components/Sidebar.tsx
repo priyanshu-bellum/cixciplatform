@@ -14,11 +14,13 @@ import LogoutIcon from '@mui/icons-material/LogoutOutlined'
 import PeopleIcon from '@mui/icons-material/PeopleOutlined'
 import KeyIcon from '@mui/icons-material/VpnKeyOutlined'
 import ApiIcon from '@mui/icons-material/ApiOutlined'
+import StudioIcon from '@mui/icons-material/AutoAwesomeOutlined'
 import { useAuthStore } from '../stores/authStore'
 import { visibleNav } from './navigation/navItems'
 import { useThemeMode } from '../theme/ThemeProvider'
 import ConfirmDialog from './feedback/ConfirmDialog'
 import { useConfirmDialog } from '../hooks/useConfirmDialog'
+import { useStudioStatus } from '../pages/studio/api'
 
 export const DRAWER_WIDTH = 260
 
@@ -73,6 +75,8 @@ export default function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
   const roleLabel = isCixciAdmin ? 'System Admin' : isBuyer ? 'Buyer' : isVendor ? 'Vendor' : 'User'
 
   const filteredNav = visibleNav(user)
+  // Shown only while CIXCI has switched Marketing Studio on for this buyer company.
+  const { data: studio } = useStudioStatus(isBuyer)
 
   const handleLogout = async () => {
     const confirmed = await confirm({
@@ -146,6 +150,34 @@ export default function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
           </Box>
         ))}
       </Box>
+
+      {isBuyer && studio?.available && (
+        <Box sx={{ px: 1.5, pb: 1.5 }}>
+          <ListItemButton
+            component={NavLink}
+            to="/studio"
+            onClick={onMobileClose}
+            sx={{
+              borderRadius: 2.5, py: 1.1, px: 1.5, color: '#fff',
+              background: 'linear-gradient(120deg, #2a1838 0%, #6a1f4d 58%, #ff4f8b 130%)',
+              boxShadow: '0 8px 22px rgba(255,79,139,0.22)',
+              transition: 'transform 0.2s ease, box-shadow 0.2s ease',
+              '&:hover': { background: 'linear-gradient(120deg, #2a1838 0%, #7a2358 52%, #ff4f8b 118%)', transform: 'translateY(-1px)', boxShadow: '0 12px 28px rgba(255,79,139,0.32)' },
+              '@media (prefers-reduced-motion: reduce)': { transition: 'none', '&:hover': { transform: 'none' } },
+            }}
+          >
+            <ListItemIcon sx={{ minWidth: 30, color: '#ffc857' }}><StudioIcon fontSize="small" /></ListItemIcon>
+            <ListItemText
+              primary="Marketing Studio"
+              secondary="Make posts from your products"
+              slotProps={{
+                primary: { sx: { fontSize: '0.8125rem', fontWeight: 700 } },
+                secondary: { sx: { fontSize: '0.6875rem', color: 'rgba(255,255,255,0.72)' } },
+              }}
+            />
+          </ListItemButton>
+        </Box>
+      )}
 
       {/* Footer — utility links */}
       <Box sx={{ px: 1.5, pb: 1 }}>

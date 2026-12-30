@@ -2,6 +2,16 @@
 
 Active task: TASK-019 — in_progress.
 
+TASK-111 (2026-12-30, pushed to main): new backend/apps/marketing/* (models, api, access, facts, captions,
+publishing, ayrshare, http, secrets, tasks, migrations 0001-0002), config/{settings,urls}.py, tenant/capability_catalog.py,
+tests/test_marketing_studio.py; frontend pages/studio/* (StudioApp, Splash, api, ui, studio.css, views/*, editor/*),
+pages/settings/MarketingStudioPanel.tsx, StubPages (Settings tab), App.tsx (/studio/*), Sidebar (buyer entry),
+tests/studio-preview*; scripts/render-ai-context-reference.mjs (marketing group). Local copy: marketing migrations
+applied; studio still switched off there. Next: the user signs in as admin on the local copy, Settings -> Marketing
+Studio: switch on platform and a buyer, paste the Groq key, then opens /studio as that buyer; owner decisions in
+ISSUE-027; a real Ayrshare test (ISSUE-028); commit on request; deploy runs migrate and needs a restarted Celery
+worker and beat (new tasks).
+
 TASK-109 (2026-12-29, pushed to main): backend media/readiness.py, catalog/{api,vendor_audit}.py,
 tests/test_webp_primary_image.py; frontend dialogs/ManageProductDialog.tsx. Next: images for the 60 imageless Active products.
 

@@ -32,6 +32,7 @@ Django definitions, not a PostgreSQL schema dump.
 | analytics | [schema](reference/schema/analytics.md) | Reporting metrics, windows, immutable aggregations and freshness markers |
 | procurement | [schema](reference/schema/procurement.md) | PurchaseOrder→PurchaseOrderLine with frozen unit/MSRP totals |
 | launch | [schema](reference/schema/launch.md) | Coordination event with source readiness references |
+| marketing | [schema](reference/schema/marketing.md) | Studio switches and keys, brand profile, studio images, posts with per-network results, publishing profile/accounts, caption records |
 
 ```mermaid
 erDiagram

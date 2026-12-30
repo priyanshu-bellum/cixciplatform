@@ -4,6 +4,14 @@ Historical implementation changes belong in Git history and existing release gui
 they are not reconstructed as newly verified facts here. Add meaningful entries
 chronologically with task, reason, files/features/contracts, verification and risk.
 
+## 2026-12-30 — TASK-111 — Marketing Studio (new module)
+
+- New backend app marketing and buyer area /studio: product looks, canvas image editor, captions from facts or a
+  language model (Groq / OpenAI / Anthropic by setting), approval, scheduling and publishing through Ayrshare; CIXCI
+  admin switches per platform and per buyer company and sets the provider keys in Settings (BR-MKT-001..006,
+  MKT-001). Migrations marketing 0001, 0002 (six capabilities; buyers get view and create). 16 tests; full suite
+  1502 passed. Not run against a real Ayrshare account or model key (ISSUE-027..029).
+
 ## 2026-12-29 — TASK-109 — WebP primary images count for buyers
 
 - 23 Active products with a Ready, approved WebP image were hidden from buyers; WebP now counts (BR-MED-001);

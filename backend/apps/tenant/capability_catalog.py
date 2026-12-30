@@ -19,8 +19,9 @@ INVOICING = "Invoicing & finance"
 INTEGRATIONS = "Integrations & API"
 INSIGHTS = "Analytics & launches"
 PLATFORM = "Notifications & platform"
+MARKETING = "Marketing Studio"
 
-GROUP_ORDER = [TEAM, CATALOG, ORDERS, FULFILLMENT, INVOICING, DEVICES, INTEGRATIONS, PRICING, COMPANY, INSIGHTS, PLATFORM]
+GROUP_ORDER = [TEAM, CATALOG, ORDERS, FULFILLMENT, INVOICING, DEVICES, INTEGRATIONS, PRICING, COMPANY, INSIGHTS, MARKETING, PLATFORM]
 
 # code: (name, description, audience, group)
 CATALOG_ENTRIES = {
@@ -197,6 +198,13 @@ CATALOG_ENTRIES = {
     "launch.event.create": ("Create device launches", "Add device launch events.", ADMIN, INSIGHTS),
     "launch.event.update": ("Edit device launches", "Change device launch events.", ADMIN, INSIGHTS),
     "launch.event.manage": ("Manage device launches", "Work on all device launch events.", ADMIN, INSIGHTS),
+    # Marketing Studio (works only while CIXCI has switched the studio on for the company, BR-MKT-001)
+    "marketing.studio.view": ("Open Marketing Studio", "See the company's posts, images and connected accounts.", BUYER, MARKETING),
+    "marketing.studio.create": ("Create posts and images", "Make images, write captions and save drafts.", BUYER, MARKETING),
+    "marketing.studio.approve": ("Approve posts", "Approve a post so it may be published.", BUYER, MARKETING),
+    "marketing.studio.publish": ("Publish and schedule posts", "Send an approved post now or at a chosen time.", BUYER, MARKETING),
+    "marketing.studio.connect": ("Manage social accounts", "Connect or disconnect the company's social accounts.", BUYER, MARKETING),
+    "marketing.studio.brand": ("Edit the brand profile", "Change brand voice, store link and AI assistance.", BUYER, MARKETING),
     # Notifications & platform
     "notifications.request.list": ("List notifications sent", "See notifications the platform sent.", ADMIN, PLATFORM),
     "notifications.request.read": ("View notifications sent", "See one notification.", ADMIN, PLATFORM),
@@ -226,6 +234,7 @@ BUYER_DEFAULTS = TEAM_DEFAULTS + [
     "invoicing.invoice.list", "invoicing.invoice.read", "invoicing.run.list", "invoicing.run.read",
     "media.buyer_images.list", "media.buyer_images.download",
     "integration.connection.list", "integration.connection.read", "integration.connection.manage",
+    "marketing.studio.view", "marketing.studio.create",
 ]
 # MVNOs and wireless carriers may also ask CIXCI to add devices.
 CARRIER_BUYER_TYPES = ("mvno", "wireless_carrier")
