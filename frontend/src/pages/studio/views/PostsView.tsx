@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query'
 import { getImageUrl } from '../../../lib/formatters'
 import { NETWORK_LABEL, studioApi } from '../api'
 import type { Post, PostStatus, StudioStatus } from '../api'
-import { Empty, StatusTag, when } from '../ui'
+import { Empty, PlayMark, StatusTag, when } from '../ui'
 
 const LANES: { title: string; hint: string; statuses: PostStatus[] }[] = [
   { title: 'Needs you', hint: 'Held, failed or waiting to be checked', statuses: ['review_required', 'failed', 'status_unknown', 'partially_published'] },
@@ -18,7 +18,7 @@ function Card({ post }: { post: Post }) {
   const cover = post.assets[0]
   return (
     <Link to={`/studio/compose/${post.id}`} className="st-post-card">
-      <span className="st-post-cover">{cover ? <img src={getImageUrl(cover.url, 400)} alt="" loading="lazy" /> : <span>No image</span>}</span>
+      <span className="st-post-cover">{cover ? <><img src={getImageUrl(cover.url, 400)} alt="" loading="lazy" /><PlayMark asset={cover} /></> : <span>No image</span>}</span>
       <span className="st-post-body">
         <StatusTag status={post.status} />
         <span className="st-post-caption">{post.caption || 'No caption yet'}</span>

@@ -4,6 +4,16 @@ Historical implementation changes belong in Git history and existing release gui
 they are not reconstructed as newly verified facts here. Add meaningful entries
 chronologically with task, reason, files/features/contracts, verification and risk.
 
+## 2026-12-31 — TASK-112 — Marketing Studio: videos from a design, easier to use
+
+- The editor turns a design into a short MP4 without sound (four motions; 6, 10 or 15 seconds), made in the browser
+  with WebCodecs and our own MP4 writer; no package added. StudioAsset kind video with poster_asset and duration_ms
+  (migration marketing 0003); the server reads the file's own index and takes only H.264 MP4 up to 60 s, 40 MB,
+  1920 px. A post carries images or one video; Ayrshare is told isVideo (Instagram: shareReelsFeed, cover frame).
+- Create page showreel dissolves and preloads; step trail; chosen line with Clear; windows cover the top bar and
+  dock; Delete and Cancel post ask again; Unsaved changes / Saved in the editor; dock entry Library.
+- 20 marketing tests; full suite tests/ 1471 passed. No video was sent to a real network (ISSUE-028).
+
 ## 2026-12-30 — TASK-111 — Marketing Studio (new module)
 
 - New backend app marketing and buyer area /studio: product looks, canvas image editor, captions from facts or a

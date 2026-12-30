@@ -25,6 +25,8 @@ LATE_TOLERANCE = timedelta(minutes=30)
 MAX_ATTEMPTS = 4
 EDITABLE = (PostStatus.DRAFT, PostStatus.REVIEW_REQUIRED, PostStatus.APPROVED, PostStatus.SCHEDULED)
 OPEN = EDITABLE + (PostStatus.FAILED, PostStatus.CANCELLED)
+# Facebook takes several images or one video, never both; the same rule is kept for every network.
+ONE_VIDEO = "A video goes out on its own. Remove the other images, or remove the video."
 
 provider = ayrshare
 
@@ -64,10 +66,13 @@ def content_problems(post):
         problems.append("Write a caption.")
     if not post.networks:
         problems.append("Choose at least one account.")
+    kinds = list(StudioAsset.objects.filter(pk__in=post.asset_ids, buyer_entity_reference=post.buyer_entity_reference).values_list("kind", flat=True))
     if not post.asset_ids:
-        problems.append("Add an image.")
-    elif StudioAsset.objects.filter(pk__in=post.asset_ids, buyer_entity_reference=post.buyer_entity_reference).count() != len(set(map(str, post.asset_ids))):
+        problems.append("Add an image or a video.")
+    elif len(kinds) != len(set(map(str, post.asset_ids))):
         problems.append("An image of this post was deleted.")
+    elif "video" in kinds and len(kinds) > 1:
+        problems.append(ONE_VIDEO)
     if post.link and not post.link.startswith("https://"):
         problems.append("The link must start with https://.")
     return problems
@@ -116,6 +121,11 @@ def pending_networks(post):
 def _media_ids(post):
     by_id = dict(StudioAsset.objects.filter(pk__in=post.asset_ids).values_list("pk", "media_asset"))
     return [by_id[uuid.UUID(str(pk))] for pk in post.asset_ids if uuid.UUID(str(pk)) in by_id]
+
+
+def _video(post):
+    """The post's video, when it carries one."""
+    return StudioAsset.objects.filter(pk__in=post.asset_ids, buyer_entity_reference=post.buyer_entity_reference, kind="video").first()
 
 
 def _entity(post):
@@ -173,8 +183,10 @@ def dispatch(post_id):
         # Same content and same targets always give the same key, so a repeat cannot post twice.
         post.idempotency_key = hashlib.sha256(f"{post.pk}:{post.approved_digest}:{','.join(sorted(networks))}".encode()).hexdigest()[:48]
         post.save()
+        video = _video(post)
         request = {"caption": full_caption(post), "media_urls": [public_media_url(media) for media in _media_ids(post)],
                    "networks": networks, "idempotency_key": post.idempotency_key,
+                   "video_ms": video.duration_ms if video else 0,
                    "linked_account_ids": {network: accounts[network].linked_account_id for network in networks}}
         profile_key = unseal(profile.encrypted_profile_key)
     try:

@@ -114,9 +114,20 @@ const adapter: AxiosAdapter = async (config: InternalAxiosRequestConfig) => {
     const file = form?.get('file') as Blob
     const mediaId = id('u')
     uploads.set(mediaId, URL.createObjectURL(file))
-    const size = await createImageBitmap(file).catch(() => ({ width: 1080, height: 1080 }))
+    // A video comes with its still picture; the list shows the still.
+    const poster = form?.get('poster') as Blob | null
+    const stillId = poster ? id('u') : mediaId
+    if (poster) uploads.set(stillId, URL.createObjectURL(poster))
+    const size = await createImageBitmap(poster ?? file).catch(() => ({ width: 1080, height: 1080 }))
+    const length = poster ? await new Promise<number>(resolve => {
+      const probe = document.createElement('video')
+      probe.onloadedmetadata = () => resolve(Math.round(probe.duration * 1000))
+      probe.onerror = () => resolve(0)
+      probe.src = uploads.get(mediaId) as string
+    }) : 0
     const asset = {
-      id: id('a'), kind: String(form?.get('kind') ?? 'creative'), name: String(form?.get('name') ?? ''), media_asset: mediaId, url: publicUrl(mediaId),
+      id: id('a'), kind: String(form?.get('kind') ?? 'creative'), name: String(form?.get('name') ?? ''), media_asset: mediaId, url: publicUrl(stillId),
+      is_video: !!poster, duration_ms: length,
       width: size.width, height: size.height, product_ids: JSON.parse(String(form?.get('product_ids') ?? '[]')), has_design: !!form?.get('design'),
       design: form?.get('design') ? JSON.parse(String(form.get('design'))) : null, updated_at: now(), updated_by: 'You',
     }

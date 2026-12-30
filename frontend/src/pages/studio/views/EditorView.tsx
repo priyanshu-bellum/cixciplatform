@@ -10,6 +10,8 @@ import type { Background, Doc, Layer } from '../editor/engine'
 import { SIZES, forgetTextSizes, hitTest, hitTestAll, imageLayer, isDoc, layerSize, mediaIds, newId, renderDoc, resizeDoc, shapeLayer, textLayer } from '../editor/engine'
 import { STUDIO_ACCENT, lookByKey } from '../editor/looks'
 import { AddPanel, SettingsPanel } from '../editor/Panels'
+import VideoMaker from '../editor/VideoMaker'
+import type { SavedMotion } from '../editor/VideoMaker'
 import type { Edge } from '../editor/Panels'
 import { useImages } from '../editor/useImages'
 import { Button, useToast } from '../ui'
@@ -42,6 +44,7 @@ export default function EditorView({ status }: { status: StudioStatus }) {
   const [dirty, setDirty] = useState(false)
   const [guides, setGuides] = useState({ x: false, y: false })
   const [safe, setSafe] = useState(false)
+  const [filming, setFilming] = useState(false)
   const clipboard = useRef<Layer | null>(null)
   // While a layer is dragged the canvas is drawn at screen resolution, sharp again on release.
   const [live, setLive] = useState(false)
@@ -70,7 +73,7 @@ export default function EditorView({ status }: { status: StudioStatus }) {
     const order = ids.split(',')
     return [...rows].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id))
   }, [productData, ids])
-  const uploads = useMemo(() => (assets ?? []).filter(asset => asset.kind !== 'creative'), [assets])
+  const uploads = useMemo(() => (assets ?? []).filter(asset => asset.kind === 'upload' || asset.kind === 'logo'), [assets])
   const accent = brand?.brand_color || STUDIO_ACCENT
   const lead = products[0]
   // What each picture is, for the layer list.
@@ -106,7 +109,8 @@ export default function EditorView({ status }: { status: StudioStatus }) {
       if (!existing) return
       started.current = true
       const design = isDoc(existing.design) ? existing.design : blank(existing.width || frame.w, existing.height || frame.h)
-      void Promise.resolve().then(() => { setName(existing.name); setDoc(design) })
+      // The design of a saved video opens as a new image; the video itself is never overwritten.
+      void Promise.resolve().then(() => { setName(existing.name); setDoc(design); if (existing.is_video) setSavedId(null) })
       return
     }
     if (productIds && !productData) return
@@ -302,7 +306,7 @@ export default function EditorView({ status }: { status: StudioStatus }) {
   useEffect(() => {
     const node = stage.current
     if (!node || !doc) return
-    const measure = () => setScale(Math.max(0.05, Math.min((node.clientWidth - 48) / doc.w, (node.clientHeight - 48) / doc.h, 1)))
+    const measure = () => setScale(Math.max(0.05, Math.min((node.clientWidth - 48) / doc.w, (node.clientHeight - 68) / doc.h, 1)))
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(node)
@@ -526,6 +530,33 @@ export default function EditorView({ status }: { status: StudioStatus }) {
     }
   }
 
+  const closeFilming = useCallback(() => setFilming(false), [])
+  const saveVideo = async ({ video, doc: filmed }: SavedMotion, thenPost: boolean) => {
+    setSaving(true)
+    try {
+      const form = new FormData()
+      form.append('file', video.blob, 'video.mp4')
+      form.append('poster', video.poster, 'poster.jpg')
+      form.append('kind', 'video')
+      form.append('name', name.trim().slice(0, 160))
+      form.append('design', JSON.stringify(filmed))
+      form.append('product_ids', JSON.stringify(products.map(product => product.id)))
+      const asset = await studioApi.saveAsset(form)
+      void queryClient.invalidateQueries({ queryKey: ['studio', 'assets'] })
+      toast('Video saved', 'good')
+      setFilming(false)
+      if (thenPost) {
+        const query = new URLSearchParams({ assets: asset.id })
+        if (products.length) query.set('products', products.map(product => product.id).join(','))
+        navigate(`/studio/compose?${query.toString()}`)
+      }
+    } catch (error) {
+      toast(errorMessage(error, 'The video could not be saved.'), 'bad')
+    } finally {
+      setSaving(false)
+    }
+  }
+
   const resize = (key: string) => {
     const next = SIZES.find(item => item.key === key)
     if (doc && next) change(resizeDoc(doc, next.w, next.h))
@@ -552,10 +583,12 @@ export default function EditorView({ status }: { status: StudioStatus }) {
         </select>
         <Button small tone="quiet" onClick={undo} disabled={steps.undo === 0} title="Undo (Ctrl+Z)">Undo</Button>
         <Button small tone="quiet" onClick={redo} disabled={steps.redo === 0} title="Redo (Ctrl+Shift+Z)">Redo</Button>
+        {dirty ? <span className="st-unsaved">Unsaved changes</span> : savedId ? <span className="st-saved">Saved</span> : null}
         {doc.h / doc.w > 1.6 && <Button small tone="quiet" aria-pressed={safe} onClick={() => setSafe(!safe)}>{safe ? 'Hide safe area' : 'Show safe area'}</Button>}
         <span className="st-editor-space" />
         <Button small tone="quiet" onClick={download}>Download</Button>
         <Button small tone="quiet" onClick={saveAllSizes} disabled={saving} title="Save this design in the other three sizes too">All sizes</Button>
+        <Button small onClick={() => setFilming(true)} title="Turn this design into a short video without sound">Make video</Button>
         <Button onClick={() => save(false)} busy={saving}>Save image</Button>
         <Button tone="primary" onClick={() => save(true)} busy={saving}>Save and write the post</Button>
       </div>
@@ -600,6 +633,7 @@ export default function EditorView({ status }: { status: StudioStatus }) {
           setBackground={(bg: Background, key?: string) => change(current => ({ ...current, bg }), key ? `bg:${key}` : '')}
           onSelect={setSelectedId} onOrder={orderLayer} onDuplicate={duplicateLayer} onDelete={removeLayer} onAlign={alignLayer} />
       </div>
+      {filming && <VideoMaker doc={doc} images={get} name={name} saving={saving} onSave={(made, thenPost) => void saveVideo(made, thenPost)} onClose={closeFilming} />}
     </div>
   )
 }

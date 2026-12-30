@@ -1,9 +1,11 @@
 // Small building blocks of the studio. The studio has its own look, so it does not use the
 // app's themed components.
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { ButtonHTMLAttributes, ReactNode } from 'react'
-import type { PostStatus } from './api'
-import { STATUS_LABEL } from './api'
+import { getImageUrl } from '../../lib/formatters'
+import type { PostStatus, StudioAsset } from './api'
+import { STATUS_LABEL, clock, loadStudioFile } from './api'
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { tone?: 'primary' | 'plain' | 'quiet' | 'danger'; small?: boolean; busy?: boolean }
 
@@ -13,6 +15,21 @@ export function Button({ tone = 'plain', small, busy, className = '', children, 
       className={`st-btn is-${tone}${small ? ' is-sm' : ''}${busy ? ' is-busy' : ''} ${className}`}>
       {children}
     </button>
+  )
+}
+
+/** A button for something that cannot be taken back: the first click asks, the second does it. */
+export function ConfirmButton({ children, confirm, onConfirm, ...rest }: ButtonProps & { confirm: string; onConfirm: () => void }) {
+  const [armed, setArmed] = useState(false)
+  useEffect(() => {
+    if (!armed) return
+    const timer = window.setTimeout(() => setArmed(false), 4000)
+    return () => window.clearTimeout(timer)
+  }, [armed])
+  return (
+    <Button {...rest} tone="danger" onBlur={() => setArmed(false)} onClick={() => { if (armed) { setArmed(false); onConfirm() } else setArmed(true) }}>
+      {armed ? confirm : children}
+    </Button>
   )
 }
 
@@ -50,6 +67,25 @@ export function StatusTag({ status }: { status: PostStatus }) {
   return <span className={`st-tag is-${STATUS_TONE[status]}`}>{STATUS_LABEL[status]}</span>
 }
 
+/** Marks a still picture as a video, with its length. The parent positions it. */
+export function PlayMark({ asset }: { asset: StudioAsset }) {
+  return asset.is_video ? <i className="st-play">Video {clock(asset.duration_ms)}</i> : null
+}
+
+/** A saved video, played from the studio's own storage. */
+export function VideoPlayer({ asset, className = '' }: { asset: StudioAsset; className?: string }) {
+  const [source, setSource] = useState<{ id: string; url: string } | null>(null)
+  useEffect(() => {
+    let live = true
+    void loadStudioFile(asset.media_asset).then(url => { if (live) setSource({ id: asset.media_asset, url }) }).catch(() => undefined)
+    return () => { live = false }
+  }, [asset.media_asset])
+  return (
+    <video className={className} src={source?.id === asset.media_asset ? source.url : undefined} poster={getImageUrl(asset.url, 800)}
+      controls loop muted playsInline style={{ aspectRatio: `${asset.width || 9} / ${asset.height || 16}` }} />
+  )
+}
+
 export function Modal({ title, onClose, children, actions, wide }: {
   title: string; onClose: () => void; children: ReactNode; actions?: ReactNode; wide?: boolean
 }) {
@@ -60,14 +96,16 @@ export function Modal({ title, onClose, children, actions, wide }: {
     box.current?.focus()
     return () => document.removeEventListener('keydown', onKey)
   }, [onClose])
-  return (
+  // Placed at the top of the studio, so it covers the top bar and the dock as well as the page.
+  return createPortal(
     <div className="st-modal-veil" onMouseDown={event => { if (event.target === event.currentTarget) onClose() }}>
       <div className={`st-modal${wide ? ' is-wide' : ''}`} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} ref={box}>
         <header><h2>{title}</h2><button type="button" className="st-x" onClick={onClose} aria-label="Close">×</button></header>
         <div className="st-modal-body">{children}</div>
         {actions && <footer>{actions}</footer>}
       </div>
-    </div>
+    </div>,
+    document.querySelector('.st-root') ?? document.body,
   )
 }
 

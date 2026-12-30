@@ -1,12 +1,12 @@
-// Writing a post: images, caption, where it goes, then approve and send. Nothing is sent
+// Writing a post: images or one video, caption, where it goes, then approve and send. Nothing is sent
 // without a person approving exactly what is shown here.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { getImageUrl } from '../../../lib/formatters'
-import { GOALS, NETWORK_LABEL, TONES, errorMessage, storeLink, studioApi } from '../api'
+import { GOALS, NETWORK_LABEL, TONES, errorMessage, loadStudioFile, storeLink, studioApi } from '../api'
 import type { CaptionDraft, Network, Post, StudioAsset, StudioStatus } from '../api'
-import { Button, Field, Modal, Segmented, StatusTag, useToast, when } from '../ui'
+import { Button, ConfirmButton, Field, Modal, PlayMark, Segmented, StatusTag, VideoPlayer, useToast, when } from '../ui'
 
 const EDITABLE = ['draft', 'review_required', 'approved', 'scheduled']
 const LIMITS: Record<Network, number> = { instagram: 2200, facebook: 2200, linkedin: 2200 }
@@ -32,7 +32,7 @@ function Preview({ network, name, assets, caption, link }: { network: Network; n
   )
   const media = (
     <div className="st-pv-media">
-      {shown ? <img src={getImageUrl(shown.url, 800)} alt="" /> : <span className="st-muted">No image yet</span>}
+      {shown ? (shown.is_video ? <VideoPlayer asset={shown} /> : <img src={getImageUrl(shown.url, 800)} alt="" />) : <span className="st-muted">No image yet</span>}
       {assets.length > 1 && (
         <div className="st-pv-dots">
           {assets.map((asset, at) => <button key={asset.id} type="button" className={at === index ? 'is-on' : ''} onClick={() => setIndex(at)} aria-label={`Image ${at + 1}`} />)}
@@ -168,8 +168,14 @@ export default function ComposeView({ status }: { status: StudioStatus }) {
   const download = async () => {
     for (const asset of assets) {
       try {
-        const blob = await fetch(getImageUrl(asset.url)).then(response => response.blob())
         const link = document.createElement('a')
+        if (asset.is_video) {
+          link.href = await loadStudioFile(asset.media_asset)
+          link.download = `${(asset.name || 'post-video').replace(/[^\w-]+/g, '-')}.mp4`
+          link.click()
+          continue
+        }
+        const blob = await fetch(getImageUrl(asset.url)).then(response => response.blob())
         link.href = URL.createObjectURL(blob)
         link.download = `${(asset.name || 'post-image').replace(/[^\w-]+/g, '-')}.jpg`
         link.click()
@@ -187,10 +193,19 @@ export default function ComposeView({ status }: { status: StudioStatus }) {
   const suggested = lead && brand?.storefront_url_template ? storeLink(brand.storefront_url_template, lead.sku) : ''
   const problems = [
     ...(!form.caption.trim() ? ['Write a caption.'] : []),
-    ...(form.asset_ids.length === 0 ? ['Add an image.'] : []),
+    ...(form.asset_ids.length === 0 ? ['Add an image or a video.'] : []),
     ...(form.networks.length === 0 ? ['Choose where it goes.'] : []),
-    ...(post.problems ?? []).filter(text => !/caption|image\.|account/i.test(text)),
+    ...(post.problems ?? []).filter(text => !/caption|image or a video\.|account/i.test(text)),
   ]
+  // A video goes out on its own; images go together.
+  const pick = (asset: StudioAsset) => {
+    const ids = form.asset_ids
+    if (ids.includes(asset.id)) return set('asset_ids', ids.filter(id => id !== asset.id))
+    if (asset.is_video) return set('asset_ids', [asset.id])
+    const stills = ids.filter(id => !assets.some(item => item.id === id && item.is_video))
+    if (stills.length < 10) set('asset_ids', [...stills, asset.id])
+  }
+  const hasVideo = assets.some(asset => asset.is_video)
   const waiting = post.status === 'draft' || post.status === 'review_required'
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
 
@@ -215,16 +230,16 @@ export default function ComposeView({ status }: { status: StudioStatus }) {
           <div className="st-compose-images">
             {assets.map(asset => (
               <figure key={asset.id}>
-                <img src={getImageUrl(asset.url, 400)} alt={asset.name} />
+                <div className="st-thumb"><img src={getImageUrl(asset.url, 400)} alt={asset.name} /><PlayMark asset={asset} /></div>
                 {editable && (
                   <figcaption>
-                    {asset.has_design && <Link to={`/studio/editor?asset=${asset.id}`}>Edit</Link>}
+                    {asset.has_design && <Link to={`/studio/editor?asset=${asset.id}`}>{asset.is_video ? 'Design' : 'Edit'}</Link>}
                     <button type="button" onClick={() => set('asset_ids', form.asset_ids.filter(id => id !== asset.id))}>Remove</button>
                   </figcaption>
                 )}
               </figure>
             ))}
-            {editable && form.asset_ids.length < 10 && <button type="button" className="st-add-image" onClick={() => setPicker(true)}>Add an image</button>}
+            {editable && form.asset_ids.length < 10 && <button type="button" className="st-add-image" onClick={() => setPicker(true)}>{hasVideo ? 'Change it' : 'Add an image or a video'}</button>}
           </div>
           {products.length > 0 && <p className="st-muted">About {products.map(product => product.name).join(', ')}</p>}
 
@@ -329,7 +344,7 @@ export default function ComposeView({ status }: { status: StudioStatus }) {
                     <input className="st-input" type="datetime-local" value={whenLocal} min={earliest} onChange={event => setWhenLocal(event.target.value)} />
                   </Field>
                   <Button busy={busy === 'schedule'} disabled={!whenLocal} onClick={() => act('schedule', { scheduled_at: new Date(whenLocal).toISOString(), timezone: zone }, 'Scheduled')}>Schedule</Button>
-                  {!status.publishing_configured && <p className="st-note">Publishing from CIXCI is not switched on yet. Until then, download the images and copy the caption to post it yourself.</p>}
+                  {!status.publishing_configured && <p className="st-note">Publishing from CIXCI is not switched on yet. Until then, download the {hasVideo ? 'video' : 'images'} and copy the caption to post it yourself.</p>}
                 </>
               ) : <p className="st-note">Approved. Someone with the "Publish and schedule posts" permission can send it.</p>
             )}
@@ -365,28 +380,29 @@ export default function ComposeView({ status }: { status: StudioStatus }) {
             )}
             <div className="st-row st-actions-more">
               <Button small tone="quiet" onClick={copyCaption}>Copy caption</Button>
-              <Button small tone="quiet" onClick={download} disabled={assets.length === 0}>Download images</Button>
+              <Button small tone="quiet" onClick={download} disabled={assets.length === 0}>{hasVideo ? 'Download video' : 'Download images'}</Button>
               {can?.create && <Button small tone="quiet" busy={busy === 'duplicate'} onClick={async () => {
                 const copy = await run('duplicate', () => studioApi.postAction(post.id, 'duplicate'), 'Copy made')
                 if (copy) navigate(`/studio/compose/${copy.id}`)
               }}>Duplicate</Button>}
-              {editable && <Button small tone="danger" busy={busy === 'cancel'} onClick={() => act('cancel', {}, 'Post cancelled')}>Cancel post</Button>}
+              {editable && <ConfirmButton small busy={busy === 'cancel'} confirm="Yes, cancel it" onConfirm={() => void act('cancel', {}, 'Post cancelled')}>Cancel post</ConfirmButton>}
             </div>
           </div>
         </aside>
       </div>
 
       {picker && (
-        <Modal title="Add an image" wide onClose={() => setPicker(false)}
+        <Modal title="Add an image or a video" wide onClose={() => setPicker(false)}
           actions={<><Link className="st-btn is-plain" to="/studio">Make a new image</Link><Button tone="primary" onClick={() => setPicker(false)}>Done</Button></>}>
           {(library ?? []).filter(asset => asset.kind !== 'logo').length === 0 && <p className="st-muted">You have no images yet. Make one from a product on the Create page.</p>}
+          <p className="st-muted">A post carries up to ten images, or one video on its own.</p>
           <div className="st-pick-grid">
             {(library ?? []).filter(asset => asset.kind !== 'logo').map(asset => {
               const on = form.asset_ids.includes(asset.id)
               return (
                 <button key={asset.id} type="button" className={on ? 'is-on' : ''} aria-pressed={on}
-                  onClick={() => set('asset_ids', on ? form.asset_ids.filter(id => id !== asset.id) : form.asset_ids.length < 10 ? [...form.asset_ids, asset.id] : form.asset_ids)}>
-                  <img src={getImageUrl(asset.url, 400)} alt={asset.name} loading="lazy" />
+                  onClick={() => pick(asset)}>
+                  <div className="st-thumb"><img src={getImageUrl(asset.url, 400)} alt={asset.name} loading="lazy" /><PlayMark asset={asset} /></div>
                   <span>{asset.name || 'Untitled'}</span>
                 </button>
               )

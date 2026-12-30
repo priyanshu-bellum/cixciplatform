@@ -198,6 +198,8 @@ Table: `marketing_studio_asset`. Source: [backend/apps/marketing/models.py](../.
 | `kind` / `kind` | `CharField` | `NOT NULL; length=12; default="creative"` | `—` |
 | `name` / `name` | `CharField` | `NOT NULL; blank allowed; length=160; default="<not set>"` | `—` |
 | `media_asset` / `media_asset` | `UUIDField` | `NOT NULL; length=32; default="<not set>"` | `—` |
+| `poster_asset` / `poster_asset` | `UUIDField` | `NULL; blank allowed; length=32; default="<not set>"` | `—` |
+| `duration_ms` / `duration_ms` | `PositiveIntegerField` | `NOT NULL; default=0` | `—` |
 | `width` / `width` | `PositiveIntegerField` | `NOT NULL; default=0` | `—` |
 | `height` / `height` | `PositiveIntegerField` | `NOT NULL; default=0` | `—` |
 | `design` / `design` | `JSONField` | `NULL; blank allowed; default="<not set>"` | `—` |
@@ -209,7 +211,7 @@ Table: `marketing_studio_asset`. Source: [backend/apps/marketing/models.py](../.
 
 Choices (stored value → display label):
 
-- `kind`: `[["creative","Creative"],["upload","Upload"],["logo","Logo"]]`
+- `kind`: `[["creative","Creative"],["upload","Upload"],["logo","Logo"],["video","Video"]]`
 
 Indexes: `[]`.
 
@@ -263,3 +265,4 @@ Unique together: `[]`. Ordering: `[]`.
 
 - [backend/apps/marketing/migrations/0001_initial.py](../../../../backend/apps/marketing/migrations/0001_initial.py)
 - [backend/apps/marketing/migrations/0002_capabilities.py](../../../../backend/apps/marketing/migrations/0002_capabilities.py)
+- [backend/apps/marketing/migrations/0003_studio_video.py](../../../../backend/apps/marketing/migrations/0003_studio_video.py)

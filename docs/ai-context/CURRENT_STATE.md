@@ -2,6 +2,11 @@
 
 Active task: TASK-019 — in_progress.
 
+TASK-112 (2026-12-31, not committed): Marketing Studio makes short videos from a design in the browser (MP4, no sound;
+StudioAsset kind video; migration marketing 0003, applied to the local copy only), a post carries images or one video;
+Create page showreel dissolves; step trail, confirm on delete/cancel, windows above the dock. No video was sent to a
+real network (ISSUE-028).
+
 TASK-111 (2026-12-30, pushed to main): Marketing Studio, a new module (backend apps/marketing, buyer area /studio,
 admin tab Settings -> Marketing Studio). Off everywhere until a CIXCI admin switches it on. Migrations marketing 0001 and
 0002, applied to the local copy only. Not verified with a real Ayrshare account, a real model key or a real login

@@ -445,3 +445,120 @@ def test_admin_sets_provider_keys_without_ever_reading_them_back(studio, admin_c
     cleared = admin_client.put(API + "admin/", {"clear_llm_api_key": True, "clear_ayrshare_api_key": True}, format="json").data
     assert cleared["ai"]["available"] is False and cleared["publishing"]["configured"] is False
     assert captions.config() is None and ayrshare.api_key() == ""
+
+
+# ── Videos ────────────────────────────────────────────────────────────────────
+
+def mp4(seconds=6, size=(1080, 1920), codec=b"avc1", name="video.mp4"):
+    """The smallest file with the index a studio video has: length, picture size and codec."""
+    import struct
+
+    def box(kind, *parts):
+        body = b"".join(parts)
+        return struct.pack(">I4s", 8 + len(body), kind) + body
+
+    matrix = struct.pack(">9I", 0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x40000000)
+    mvhd = box(b"mvhd", bytes(12), struct.pack(">II", 1000, int(seconds * 1000)), bytes(80))
+    tkhd = box(b"tkhd", bytes(40), matrix, struct.pack(">II", size[0] << 16, size[1] << 16))
+    hdlr = box(b"hdlr", bytes(8), b"vide", bytes(12), b"VideoHandler\0")
+    stsd = box(b"stsd", bytes(4), struct.pack(">I", 1), box(codec, bytes(78)))
+    moov = box(b"moov", mvhd, box(b"trak", tkhd, box(b"mdia", hdlr, box(b"minf", box(b"stbl", stsd)))))
+    data = io.BytesIO(box(b"ftyp", b"isom", bytes(4), b"isomavc1") + moov + box(b"mdat", bytes(64)))
+    data.name = name
+    return data
+
+
+def video_asset(studio, **extra):
+    return studio.client.post(API + "assets/", {"file": mp4(), "poster": jpeg((1080, 1920)), "kind": "video", "name": "Bolt reel",
+                                               "design": '{"layers": []}', **extra}, format="multipart")
+
+
+def test_a_video_is_read_from_the_file_and_kept_with_its_still(studio):
+    made = video_asset(studio)
+    assert made.status_code == 201, made.data
+    row = made.data
+    assert row["is_video"] is True and row["kind"] == "video" and row["duration_ms"] == 6000
+    assert (row["width"], row["height"]) == (1080, 1920) and row["has_design"] is True
+    served = studio.client.get(f"{API}media/{row['media_asset']}/")
+    assert served.status_code == 200 and served["Content-Type"] == "video/mp4"
+    from apps.marketing.models import StudioAsset
+    from apps.media.models import MediaAsset
+    asset = StudioAsset.objects.get(pk=row["id"])
+    assert asset.poster_asset and asset.poster_asset != asset.media_asset
+    assert studio.client.get(f"{API}media/{asset.poster_asset}/")["Content-Type"] == "image/jpeg"
+    # The list shows the still picture, not the video file.
+    from apps.media.utils import uuid_to_b62
+    assert row["url"].endswith(uuid_to_b62(asset.poster_asset))
+    # Another company's buyer reaches neither file.
+    company, _, stranger = other_buyer_client()
+    StudioEntitlement.objects.create(company_reference=company.id, is_enabled=True)
+    assert stranger.get(f"{API}media/{row['media_asset']}/").status_code == 404
+    assert stranger.get(f"{API}media/{asset.poster_asset}/").status_code == 404
+    # A video is not overwritten; deleting it retires both files.
+    assert studio.client.post(f"{API}assets/{row['id']}/replace/", {"file": jpeg()}, format="multipart").status_code == 400
+    assert studio.client.delete(f"{API}assets/{row['id']}/").status_code == 204
+    assert set(MediaAsset.objects.filter(pk__in=[asset.media_asset, asset.poster_asset]).values_list("status", flat=True)) == {"archived"}
+
+
+def test_only_a_short_h264_mp4_is_taken_as_a_video(studio):
+    def refused(file, poster=True):
+        body = {"file": file, "kind": "video"}
+        if poster:
+            body["poster"] = jpeg()
+        response = studio.client.post(API + "assets/", body, format="multipart")
+        assert response.status_code == 400, response.data
+        return str(response.data)
+
+    junk = io.BytesIO(b"\0\0\0\x18ftypisom" + b"not a movie" * 40)
+    junk.name = "video.mp4"
+    assert "not a video" in refused(junk)
+    assert "not a video" in refused(jpeg())
+    assert "not a video" in refused(mp4(codec=b"hvc1"))
+    assert "seconds" in refused(mp4(seconds=61))
+    assert "seconds" in refused(mp4(seconds=0))
+    assert "pixels" in refused(mp4(size=(3840, 2160)))
+    assert "still picture" in refused(mp4(), poster=False)
+    from apps.marketing.models import StudioAsset
+    assert not StudioAsset.objects.filter(kind="video").exists()
+
+
+def test_a_video_post_goes_out_alone_and_is_sent_as_a_video(studio, provider, django_capture_on_commit_callbacks):
+    video = video_asset(studio).data
+    image = studio.client.post(API + "assets/", {"file": jpeg(), "name": "Bolt"}, format="multipart").data
+    mixed = studio.client.post(API + "posts/", {"asset_ids": [video["id"], image["id"]], "caption": "x", "networks": ["instagram"]}, format="json")
+    assert mixed.status_code == 400 and "on its own" in str(mixed.data)
+    post = studio.client.post(API + "posts/", {"product_ids": [str(studio.product.id)], "asset_ids": [video["id"]], "caption": "Bolt Case in motion.",
+                                              "networks": ["facebook", "instagram"]}, format="json").data
+    assert post["assets"][0]["is_video"] is True
+    assert studio.client.post(f"{API}posts/{post['id']}/approve/").status_code == 200
+    with django_capture_on_commit_callbacks(execute=True):
+        assert studio.client.post(f"{API}posts/{post['id']}/schedule/", {"now": True}, format="json").status_code == 200
+    assert studio.client.get(f"{API}posts/{post['id']}/").data["status"] == "published"
+    sent = provider.sent[0]
+    from apps.media.utils import uuid_to_b62
+    assert sent["video_ms"] == 6000 and sent["media_urls"] == ["https://test.cixci.example/api/img/" + uuid_to_b62(video["media_asset"])]
+    # An image post says nothing about video.
+    still = approved_post(studio)
+    with django_capture_on_commit_callbacks(execute=True):
+        studio.client.post(f"{API}posts/{still['id']}/schedule/", {"now": True}, format="json")
+    assert provider.sent[1]["video_ms"] == 0
+
+
+def test_ayrshare_is_told_when_the_media_is_a_video(monkeypatch, settings):
+    from apps.marketing import ayrshare
+    settings.AYRSHARE_API_KEY = "test-key-for-ayrshare"
+    bodies = []
+
+    def fake_call(base, method, path, headers=None, body=None, accepted=(200,)):
+        bodies.append(body)
+        return {"status": "success", "id": "abc", "postIds": []}
+
+    monkeypatch.setattr(ayrshare, "call", fake_call)
+    monkeypatch.setattr("apps.marketing.secrets.stored_settings", lambda: None)
+    common = {"caption": "x", "media_urls": ["https://cixci.example/api/img/abc"], "idempotency_key": "k"}
+    ayrshare.publish("profile", networks=["facebook", "instagram"], video_ms=6000, **common)
+    ayrshare.publish("profile", networks=["linkedin"], video_ms=6000, **common)
+    ayrshare.publish("profile", networks=["instagram"], **common)
+    assert bodies[0]["isVideo"] is True and bodies[0]["instagramOptions"] == {"shareReelsFeed": True, "thumbNailOffset": 5700}
+    assert bodies[1]["isVideo"] is True and "instagramOptions" not in bodies[1]
+    assert "isVideo" not in bodies[2] and "instagramOptions" not in bodies[2]

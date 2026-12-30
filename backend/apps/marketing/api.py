@@ -1,6 +1,7 @@
 """Marketing Studio API (/api/v1/marketing/). Every buyer call passes access.studio_entity."""
 import io
 import json
+import struct
 import uuid
 from datetime import timedelta
 
@@ -28,6 +29,11 @@ from .models import (
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
 MAX_SIDE = 6000
 IMAGE_FORMATS = {"JPEG": ("image/jpeg", ".jpg"), "PNG": ("image/png", ".png"), "WEBP": ("image/webp", ".webp")}
+# Videos are made in the studio editor (H.264 MP4, no sound, up to 15 seconds). The limits leave
+# room above that and stay inside what the networks take (developer assumption, ISSUE-027).
+MAX_VIDEO_BYTES = 40 * 1024 * 1024
+MAX_VIDEO_SECONDS = 60
+MAX_VIDEO_SIDE = 1920
 MAX_POST_IMAGES = 10
 MAX_POST_PRODUCTS = 6
 
@@ -272,7 +278,8 @@ class MediaView(APIView):
         if asset is None:
             raise NotFound("Image not found.")
         if asset.owner_module == "marketing":
-            allowed = StudioAsset.objects.filter(media_asset=asset.pk, buyer_entity_reference=entity.id).exists()
+            from django.db.models import Q
+            allowed = StudioAsset.objects.filter(Q(media_asset=asset.pk) | Q(poster_asset=asset.pk), buyer_entity_reference=entity.id).exists()
         else:
             allowed = (asset.review_status == "approved" and asset.owner_record_id is not None
                        and facts.eligible_products(entity).filter(pk=asset.owner_record_id).exists())
@@ -308,6 +315,93 @@ def _read_image(upload):
     return data, mime, extension, width, height
 
 
+def _boxes(data, start, end):
+    """(type, first byte, end) of each MP4 box between two offsets."""
+    while start + 8 <= end:
+        size, kind = struct.unpack(">I4s", data[start:start + 8])
+        header = 8
+        if size == 1:
+            if start + 16 > end:
+                raise ValueError("box")
+            size, header = struct.unpack(">Q", data[start + 8:start + 16])[0], 16
+        elif size == 0:
+            size = end - start
+        if size < header or start + size > end:
+            raise ValueError("box")
+        yield kind, start + header, start + size
+        start += size
+
+
+def _box(data, start, end, *path):
+    """Bounds of the first box at a path such as (b"moov", b"mvhd"); None when it is not there."""
+    for wanted in path:
+        for kind, first, last in _boxes(data, start, end):
+            if kind == wanted:
+                start, end = first, last
+                break
+        else:
+            return None
+    return start, end
+
+
+def _read_video(upload):
+    """(bytes, width, height, milliseconds) of an uploaded MP4 with one H.264 picture track.
+    Read from the file's own index; nothing the browser says about it is trusted."""
+    problem = ValidationError({"file": "This file is not a video the studio can use. Make the video in the editor."})
+    if upload is None:
+        raise ValidationError({"file": "Attach a video."})
+    if upload.size > MAX_VIDEO_BYTES:
+        raise ValidationError({"file": "The video is larger than 40 MB."})
+    data = upload.read()
+    try:
+        if data[4:8] != b"ftyp":
+            raise problem
+        movie = _box(data, 0, len(data), b"moov", b"mvhd")
+        if movie is None:
+            raise problem
+        long_form = data[movie[0]] == 1
+        timescale, length = struct.unpack(">IQ" if long_form else ">II", data[movie[0] + (20 if long_form else 12):movie[0] + (32 if long_form else 20)])
+        picture = None
+        for kind, first, last in _boxes(data, *_box(data, 0, len(data), b"moov")):
+            if kind != b"trak":
+                continue
+            handler = _box(data, first, last, b"mdia", b"hdlr")
+            entry = _box(data, first, last, b"mdia", b"minf", b"stbl", b"stsd")
+            head = _box(data, first, last, b"tkhd")
+            if not handler or not entry or not head or data[handler[0] + 8:handler[0] + 12] != b"vide":
+                continue
+            width, height = (value >> 16 for value in struct.unpack(">II", data[head[1] - 8:head[1]]))
+            picture = (data[entry[0] + 12:entry[0] + 16], width, height)
+            break
+    except (ValueError, struct.error, IndexError, TypeError):
+        raise problem
+    if picture is None or picture[0] != b"avc1" or not timescale:
+        raise problem
+    _codec, width, height = picture
+    millis = round(length * 1000 / timescale)
+    if not 1000 <= millis <= MAX_VIDEO_SECONDS * 1000:
+        raise ValidationError({"file": f"Videos can be from 1 to {MAX_VIDEO_SECONDS} seconds long."})
+    if not (16 <= width <= MAX_VIDEO_SIDE and 16 <= height <= MAX_VIDEO_SIDE):
+        raise ValidationError({"file": f"Videos can be up to {MAX_VIDEO_SIDE} pixels on a side."})
+    return data, width, height, millis
+
+
+def _store_video(entity, user, upload, owner_id):
+    from apps.integration.catalog_media import store_file
+    from apps.media.models import MediaAsset
+    data, width, height, millis = _read_video(upload)
+    media_id = uuid.uuid4()
+    key = store_file(f"{entity.company_id}/marketing/{media_id}/video.mp4", data)
+    if not key:
+        raise ValidationError({"file": "The video could not be saved. Try again."})
+    MediaAsset.objects.create(
+        id=media_id, asset_type="video", status="ready", review_status="approved", owner_module="marketing",
+        owner_record_id=owner_id, company_scope_reference=entity.company_id, original_filename="video.mp4",
+        file_extension=".mp4", mime_type="video/mp4", file_size_bytes=len(data), width=width, height=height,
+        storage_key=key, storage_provider="configured", is_public=True, uploaded_by=user.id)
+    return media_id, width, height, millis
+
+
 def _store_image(entity, user, upload, owner_id):
     from apps.integration.catalog_media import store_file
     from apps.media.models import MediaAsset
@@ -331,14 +425,16 @@ def _retire_media(media_id):
 
 def _asset_row(asset, names=None):
     from apps.media.utils import media_short_url
+    # A video is shown by its still picture; media_asset stays the file that is posted.
     return {"id": str(asset.id), "kind": asset.kind, "name": asset.name, "media_asset": str(asset.media_asset),
-            "url": media_short_url(asset.media_asset), "width": asset.width, "height": asset.height,
+            "url": media_short_url(asset.poster_asset or asset.media_asset), "is_video": asset.kind == "video",
+            "duration_ms": asset.duration_ms, "width": asset.width, "height": asset.height,
             "product_ids": asset.product_ids, "has_design": asset.design is not None,
             "updated_at": asset.updated_at, "updated_by": (names or {}).get(asset.updated_by, "")}
 
 
 class AssetViewSet(viewsets.ViewSet):
-    """Images of the entity: creatives made in the editor, uploads and the logo."""
+    """Images and videos of the entity: creatives and videos made in the editor, uploads and the logo."""
     permission_classes = [IsAuthenticated]
     parser_classes = [MultiPartParser, FormParser, JSONParser]
 
@@ -389,13 +485,22 @@ class AssetViewSet(viewsets.ViewSet):
         design = self._design(request)
         with transaction.atomic():
             asset_id = uuid.uuid4()
-            media_id, width, height = _store_image(entity, request.user, request.FILES.get("file"), asset_id)
+            poster_id, millis = None, 0
+            if kind == "video":
+                if request.FILES.get("poster") is None:
+                    raise ValidationError({"poster": "Attach the video's still picture."})
+                media_id, width, height, millis = _store_video(entity, request.user, request.FILES.get("file"), asset_id)
+                poster_id = _store_image(entity, request.user, request.FILES.get("poster"), asset_id)[0]
+            else:
+                media_id, width, height = _store_image(entity, request.user, request.FILES.get("file"), asset_id)
             asset = StudioAsset.objects.create(
                 id=asset_id, company_scope_reference=entity.company_id, buyer_entity_reference=entity.id, kind=kind,
-                name=str(request.data.get("name") or "")[:160], media_asset=media_id, width=width, height=height,
+                name=str(request.data.get("name") or "")[:160], media_asset=media_id, poster_asset=poster_id,
+                duration_ms=millis, width=width, height=height,
                 design=design, product_ids=[str(value) for value in products],
                 created_by=request.user.id, updated_by=request.user.id)
-            access.audit("asset.created", entity, request.user.id, "StudioAsset", asset.pk, kind=kind, media=media_id)
+            access.audit("asset.created", entity, request.user.id, "StudioAsset", asset.pk, kind=kind, media=media_id,
+                         **({"duration_ms": millis} if millis else {}))
         return Response({**_asset_row(asset), "design": asset.design}, status=201)
 
     @action(detail=True, methods=["post"])
@@ -404,6 +509,8 @@ class AssetViewSet(viewsets.ViewSet):
         entity = access.studio_entity(request, access.CREATE)
         with transaction.atomic():
             asset = self._get(entity, pk)
+            if asset.kind == "video":
+                raise ValidationError({"detail": "A video is not edited in place. Make a new one from its design."})
             old = asset.media_asset
             asset.media_asset, asset.width, asset.height = _store_image(entity, request.user, request.FILES.get("file"), asset.pk)
             asset.design = self._design(request)
@@ -427,6 +534,8 @@ class AssetViewSet(viewsets.ViewSet):
             raise ValidationError({"detail": f"This image is used by {len(in_use)} post(s). Remove it from them first."})
         with transaction.atomic():
             _retire_media(asset.media_asset)
+            if asset.poster_asset:
+                _retire_media(asset.poster_asset)
             BrandProfile.objects.filter(buyer_entity_reference=entity.id, logo_asset=asset.pk).update(logo_asset=None)
             access.audit("asset.deleted", entity, request.user.id, "StudioAsset", asset.pk)
             asset.delete()
@@ -612,8 +721,11 @@ class PostViewSet(viewsets.ViewSet):
             post.product_ids = [str(value) for value in ids]
         if "asset_ids" in data:
             ids = _uuid_list(data["asset_ids"], "asset_ids", MAX_POST_IMAGES)
-            if StudioAsset.objects.filter(pk__in=ids, buyer_entity_reference=entity.id).count() != len(ids):
+            kinds = list(StudioAsset.objects.filter(pk__in=ids, buyer_entity_reference=entity.id).values_list("kind", flat=True))
+            if len(kinds) != len(ids):
                 raise ValidationError({"asset_ids": "Choose your own images."})
+            if "video" in kinds and len(kinds) > 1:
+                raise ValidationError({"asset_ids": publishing.ONE_VIDEO})
             post.asset_ids = [str(value) for value in ids]
         if "caption" in data:
             post.caption = str(data["caption"] or "")[:2200]

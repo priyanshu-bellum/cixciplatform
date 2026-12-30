@@ -7,8 +7,9 @@ import { studioApi } from '../api'
 import type { StudioProduct, StudioStatus } from '../api'
 import DocPreview from '../editor/DocPreview'
 import { SIZES } from '../editor/engine'
+import type { Doc } from '../editor/engine'
 import { LOOKS, STUDIO_ACCENT } from '../editor/looks'
-import type { LookInput } from '../editor/looks'
+import type { Look, LookInput } from '../editor/looks'
 import { useImages } from '../editor/useImages'
 import { Button, Empty, Segmented } from '../ui'
 
@@ -30,7 +31,10 @@ function useFit(aspect: number, maxHeight: number) {
   return { ref, width }
 }
 
-/** While nothing is chosen the stage plays the buyer's own products through the looks. */
+interface Slide { step: number; doc: Doc; product: StudioProduct; look: Look }
+
+/** While nothing is chosen the stage plays the buyer's own products through the looks. One picture
+ *  dissolves into the next; a product whose image is still loading waits its turn out of sight. */
 function Showreel({ products, brandName, accent, onPick, canCreate, onBlank }: {
   products: StudioProduct[]; brandName: string; accent: string
   onPick: (product: StudioProduct, look: string) => void; canCreate: boolean; onBlank: () => void
@@ -40,35 +44,46 @@ function Showreel({ products, brandName, accent, onPick, canCreate, onBlank }: {
   const { ref, width } = useFit(1, 440)
   useEffect(() => {
     if (cast.length === 0 || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
-    const timer = window.setInterval(() => setStep(value => value + 1), 2800)
+    const timer = window.setInterval(() => setStep(value => value + 1), 4200)
     return () => window.clearInterval(timer)
   }, [cast.length])
 
   const product = cast.length ? cast[step % cast.length] : undefined
   const look = LOOKS[step % LOOKS.length]
   const media = product?.images[0].asset_id
-  const { get, tick } = useImages(media ? [media] : [])
+  // The next product's image is fetched while this one is on, so the change never waits for it.
+  const upcoming = cast.length > 1 ? cast[(step + 1) % cast.length].images[0].asset_id : undefined
+  const { get, tick } = useImages([media, upcoming].filter((value): value is string => !!value))
   const pixels = media ? get(media) : undefined
   const doc = useMemo(() => product && pixels ? look.build({
     w: 1080, h: 1080, name: product.name, brand: brandName, device: product.devices[0] ?? '', msrp: null, accent,
     image: { media: media as string, w: pixels.naturalWidth, h: pixels.naturalHeight }, logo: null,
   }) : null, [product, pixels, look, brandName, accent, media, tick]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // What is on the stage, and what it is replacing. A new picture is taken only once it can be drawn.
+  const [slides, setSlides] = useState<{ now: Slide | null; before: Slide | null }>({ now: null, before: null })
+  if (doc && product && slides.now?.doc !== doc) {
+    setSlides({ now: { step, doc, product, look }, before: slides.now && slides.now.step !== step ? slides.now : slides.before })
+  }
+  const { now, before } = slides
+
   return (
     <div className="st-reel">
       <div className="st-reel-frame" ref={ref}>
         <div className="st-stage-lamp" aria-hidden="true" />
-        {doc && product
-          ? (
-            <button type="button" key={step} className="st-reel-shot" onClick={() => onPick(product, look.key)} aria-label={`Start with ${product.name} in the ${look.label} look`}>
-              <DocPreview doc={doc} width={width} />
+        <div className="st-reel-stack" style={{ width, height: width }}>
+          {!now && <div className="st-reel-blank" style={{ width, height: width }} />}
+          {[before, now].map((slide, index) => slide && (
+            <button type="button" key={slide.step} className={`st-reel-shot ${index === 1 ? 'is-in' : 'is-out'}`} tabIndex={index === 1 ? 0 : -1} aria-hidden={index === 0}
+              onClick={() => onPick(slide.product, slide.look.key)} aria-label={`Start with ${slide.product.name} in the ${slide.look.label} look`}>
+              <DocPreview doc={slide.doc} width={width} />
             </button>
-          )
-          : <div className="st-reel-blank" style={{ width, height: width }} />}
+          ))}
+        </div>
       </div>
       <div className="st-reel-words">
-        <h2>{product ? 'Your products, ready for the feed' : 'The stage is empty'}</h2>
-        <p>{product ? <>Now showing <b>{product.name}</b> in the {look.label} look. Pick a product on the left, or click this one.</> : 'Pick a product and it appears here in six looks.'}</p>
+        <h2>{now ? 'Your products, ready for the feed' : 'The stage is empty'}</h2>
+        <p>{now ? <>Now showing <b>{now.product.name}</b> in the {now.look.label} look. Pick a product on the left, or click this one.</> : 'Pick a product and it appears here in six looks.'}</p>
         {canCreate && <Button tone="quiet" onClick={onBlank}>Start with a blank canvas</Button>}
       </div>
     </div>
@@ -143,6 +158,12 @@ export default function CreateView({ status }: { status: StudioStatus }) {
         <p className="st-sub">These are the products you have added. Pick one, or a few for a group post.</p>
         <input className="st-input st-search" type="search" placeholder="Search by name, SKU or brand" value={search}
           onChange={event => setSearch(event.target.value)} aria-label="Search your products" />
+        {chosen.length > 0 && (
+          <p className="st-chosen">
+            <span>{chosen.length === 1 ? '1 product chosen' : `${chosen.length} products chosen for a group post`}{chosen.length >= MAX_PRODUCTS ? ' (the most a post takes)' : ''}</span>
+            <button type="button" className="st-chip" onClick={() => { setChosen([]); setImageIndex(0) }}>Clear</button>
+          </p>
+        )}
         {!isLoading && products.length === 0 && (
           <Empty title={term ? 'No product matches that search' : 'You have not added any products yet'}
             action={!term ? <Link className="st-btn is-primary" to="/catalog">Open the catalog</Link> : undefined}>

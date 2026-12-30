@@ -1,7 +1,7 @@
 // Marketing Studio: its own full-screen place, outside the app layout. Buyers come in from the
 // sidebar, through the splash, and leave with "Back to CIXCI".
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
-import { NavLink, Navigate, Route, Routes, useNavigate } from 'react-router-dom'
+import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { useAuthStore } from '../../stores/authStore'
 import { useStudioStatus } from './api'
 import type { StudioStatus } from './api'
@@ -19,11 +19,33 @@ const AccountsView = lazy(() => import('./views/AccountsView'))
 
 const DOCK = [
   { to: '/studio', label: 'Create', end: true },
-  { to: '/studio/library', label: 'Images' },
+  { to: '/studio/library', label: 'Library' },
   { to: '/studio/posts', label: 'Posts' },
   { to: '/studio/brand', label: 'Brand' },
   { to: '/studio/accounts', label: 'Accounts' },
 ]
+
+// Making a post is three rooms in a row; the top bar says which one this is.
+const STEPS = [
+  { label: 'Pick a product', here: (path: string) => path === '/studio' || path === '/studio/' },
+  { label: 'Design it', here: (path: string) => path.startsWith('/studio/editor') },
+  { label: 'Write and send', here: (path: string) => path.startsWith('/studio/compose') },
+]
+
+function Steps() {
+  const { pathname } = useLocation()
+  const at = STEPS.findIndex(step => step.here(pathname))
+  if (at < 0) return null
+  return (
+    <ol className="st-steps" aria-label="Making a post">
+      {STEPS.map((step, index) => (
+        <li key={step.label} className={index === at ? 'is-on' : index < at ? 'is-done' : ''} aria-current={index === at ? 'step' : undefined}>
+          <i>{index + 1}</i>{step.label}
+        </li>
+      ))}
+    </ol>
+  )
+}
 
 function Closed({ status, onLeave }: { status: StudioStatus | undefined; onLeave: () => void }) {
   return (
@@ -84,6 +106,7 @@ export default function StudioApp() {
           <>
             <header className="st-top">
               <NavLink to="/studio" className="st-wordmark" end>Studio<span>by CIXCI</span></NavLink>
+              <Steps />
               <div className="st-top-right">
                 <span className="st-top-company">{status.company_name}</span>
                 <Button tone="quiet" small onClick={leave}>Back to CIXCI</Button>

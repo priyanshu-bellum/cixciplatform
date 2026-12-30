@@ -5,9 +5,10 @@ an editor, a caption (written by hand, from product facts, or drafted by a langu
 approval by a person, then publishing through a provider (Ayrshare). Feature MKT-001,
 built in TASK-111 from the client brief "Ayrshare Integration Review" v1.1 and the user's
 request of 2026-12-30. It is a separate module: nothing outside it reads its tables.
-Status: partial. Built and tested: switches, products, image editor, brand profile,
-captions, approval, scheduling, dispatch, admin keys. Not verified against a real Ayrshare
-account or a real language model key; no webhooks, analytics or video (see ISSUE-027..029).
+Status: partial. Built and tested: switches, products, image editor, short videos made from
+a design, brand profile, captions, approval, scheduling, dispatch, admin keys. Not verified
+against a real Ayrshare account or a real language model key; no webhooks, analytics, AI
+pictures or AI video (see ISSUE-027..029).
 
 ## Entry points, workflow and files
 
@@ -27,8 +28,11 @@ full-screen place at `/studio/*`, outside AppLayout, with its own stylesheet
 ([studio.css](../../../frontend/src/pages/studio/studio.css)), splash, top bar and bottom
 dock. Views: Create (products and looks), Editor (canvas image editor,
 [engine.ts](../../../frontend/src/pages/studio/editor/engine.ts),
-[looks.ts](../../../frontend/src/pages/studio/editor/looks.ts)), Compose, Posts, Images,
-Brand, Accounts. Buyers enter from the highlighted sidebar entry, shown only while the
+[looks.ts](../../../frontend/src/pages/studio/editor/looks.ts)), Compose, Posts, Library,
+Brand, Accounts. Video: [motion.ts](../../../frontend/src/pages/studio/editor/motion.ts)
+(how a design moves: for each moment a shifted copy of the document, drawn by the usual
+renderer), [video.ts](../../../frontend/src/pages/studio/editor/video.ts) (WebCodecs H.264
+encoder and the MP4 writer) and [VideoMaker.tsx](../../../frontend/src/pages/studio/editor/VideoMaker.tsx). Buyers enter from the highlighted sidebar entry, shown only while the
 studio is open for their company. CIXCI admins manage it in Settings, tab Marketing Studio
 ([MarketingStudioPanel](../../../frontend/src/pages/settings/MarketingStudioPanel.tsx)).
 A sample-data preview without a backend: `npm run dev`, then `/tests/studio-preview.html`
@@ -39,6 +43,11 @@ text, shapes, uploads; move, resize, turn, shadow, light, remove a plain backgro
 save (JPEG plus the editable document), write the caption, choose accounts, approve,
 publish now or schedule. The worker claims a due post, checks everything again and sends
 it; results are kept per network.
+
+Video flow: in the editor, Make video; choose a motion and a length; the browser makes an
+MP4 (H.264, 30 frames a second, no sound); saving uploads the MP4, a still picture and the
+design as a StudioAsset of kind video. In a post a video stands alone. Its row's `url` is
+the still picture; `media_asset` is the MP4 that is published.
 
 ## API, entities and dependencies
 
@@ -60,7 +69,7 @@ _BASE_URL and AYRSHARE_API_KEY are fallbacks; values saved by an admin win.
 ## Rules, security, tests and precautions
 
 BR-MKT-001..006, BR-TEN-003, BR-PRC-008, BR-EXP-002. Tests:
-[test_marketing_studio.py](../../../backend/tests/test_marketing_studio.py) (16).
+[test_marketing_studio.py](../../../backend/tests/test_marketing_studio.py) (20).
 
 - Every buyer call goes through `access.studio_entity` (buyer company, platform switch,
   company entitlement, capability). A capability alone is not the switch.
@@ -72,5 +81,9 @@ BR-MKT-001..006, BR-TEN-003, BR-PRC-008, BR-EXP-002. Tests:
   change to them must go through `_changed`, which clears approval and the schedule.
 - A lost provider answer is Status unknown and is never resent by itself.
 - Do not delete an Ayrshare profile to disconnect a buyer: that deletes its posts.
+- A video upload is judged by the file's own index (`api._read_video`), never by what the
+  browser says; keep it that way. The MP4 writer in video.ts must keep the index (moov)
+  before the pictures (mdat) and one sample per frame; the networks ask for that layout.
+- A motion must end on the finished design: the last frame is what Instagram shows as the cover.
 - Local copy: Celery is not running, so a scheduled post stays Scheduled there.
 - The studio must keep working with no model key and no Ayrshare key (templates, download).

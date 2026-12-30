@@ -2,6 +2,14 @@
 
 Active task: TASK-019 — in_progress.
 
+TASK-112 (2026-12-31, uncommitted): backend apps/marketing {models, api, publishing, ayrshare}.py, migration
+0003_studio_video, tests/test_marketing_studio.py (20); frontend pages/studio editor/{motion.ts, video.ts,
+VideoMaker.tsx} new, editor/engine.ts (layer zoom, doc.motion), views/{EditorView, ComposeView, LibraryView, PostsView,
+CreateView}.tsx, StudioApp.tsx (step trail), ui.tsx (PlayMark, VideoPlayer, ConfirmButton, Modal through a portal),
+api.ts, studio.css, tests/studio-preview-harness.tsx; reference/schema/marketing.md re-rendered. Local copy: 0003
+applied, frontend image rebuilt. Next: user tries Make video in the editor on the local copy; commit on request;
+deploy needs migrate and a frontend build; a real Ayrshare video test stays open (ISSUE-028).
+
 TASK-111 (2026-12-30, pushed to main): new backend/apps/marketing/* (models, api, access, facts, captions,
 publishing, ayrshare, http, secrets, tasks, migrations 0001-0002), config/{settings,urls}.py, tenant/capability_catalog.py,
 tests/test_marketing_studio.py; frontend pages/studio/* (StudioApp, Splash, api, ui, studio.css, views/*, editor/*),

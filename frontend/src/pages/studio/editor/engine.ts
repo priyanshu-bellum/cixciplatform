@@ -6,7 +6,10 @@ export type Background =
   | { type: 'linear'; a: string; b: string; angle: number }
   | { type: 'spot'; a: string; b: string }
 
-interface LayerBase { id: string; x: number; y: number; rot: number; opacity: number; locked?: boolean; hidden?: boolean }
+interface LayerBase {
+  id: string; x: number; y: number; rot: number; opacity: number; locked?: boolean; hidden?: boolean
+  zoom?: number           // drawn larger or smaller around its center; set only for a video frame, never saved
+}
 
 export interface ImageLayer extends LayerBase {
   type: 'image'
@@ -53,7 +56,10 @@ export interface ShapeLayer extends LayerBase {
 }
 
 export type Layer = ImageLayer | TextLayer | ShapeLayer
-export interface Doc { v: 1; w: number; h: number; bg: Background; layers: Layer[] }
+export interface Doc {
+  v: 1; w: number; h: number; bg: Background; layers: Layer[]
+  motion?: { key: string; seconds: number }   // how the design last moved as a video
+}
 
 export type FontKey = 'display' | 'sans' | 'serif' | 'mono'
 export const FONTS: Record<FontKey, { label: string; css: string }> = {
@@ -388,10 +394,11 @@ export const renderDoc = (ctx: CanvasRenderingContext2D, doc: Doc, images: Image
   ctx.clearRect(0, 0, doc.w, doc.h)
   paintBackground(ctx, doc)
   for (const layer of doc.layers) {
-    if (layer.hidden) continue
+    if (layer.hidden || layer.zoom === 0 || layer.opacity <= 0) continue
     ctx.save()
     ctx.translate(layer.x, layer.y)
     ctx.rotate((layer.rot * Math.PI) / 180)
+    if (layer.zoom !== undefined && layer.zoom !== 1) ctx.scale(layer.zoom, layer.zoom)
     ctx.globalAlpha = layer.opacity
     if (layer.type === 'image') {
       const image = images(layer.media)

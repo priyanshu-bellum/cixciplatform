@@ -12,6 +12,12 @@ profiles/create-link-session, user/profile-details, profiles/unlink-social-netwo
 - DELETE /profiles/social {platform}.
 - POST /post {post, platforms, mediaUrls, idempotencyKey, linkedAccountIds}; with a Profile-Key the
   answer is wrapped in posts[0]; a 400 carries errors[{platform, code, message}] next to postIds[].
+- A video (post/post, social-networks/instagram and /facebook, read 2026-12-30): one video URL in
+  mediaUrls with isVideo true when the URL does not end in .mp4; "Videos require a paid plan".
+  Instagram posts a single video as a Reel; instagramOptions.shareReelsFeed lets it show in the
+  feed too and thumbNailOffset (milliseconds) picks the cover frame. Facebook takes several images
+  or one video, never both; without faceBookOptions.reels it is a normal Page video, which is
+  what is sent here (Reels need 9:16 and answer in their own way).
 Not verified against a live account: no Ayrshare key was available when this was written.
 
 Campaign logic never reads provider payloads; it gets the normalized values returned here.
@@ -98,10 +104,17 @@ def unlink(profile_key, network):
     _call("DELETE", "/profiles/social", profile_key=profile_key, body={"platform": network})
 
 
-def publish(profile_key, *, caption, media_urls, networks, idempotency_key, linked_account_ids=None):
+def publish(profile_key, *, caption, media_urls, networks, idempotency_key, linked_account_ids=None, video_ms=0):
     """Send now. Returns {provider_post_id, results: [{network, status, provider_post_id, post_url,
-    error_code, error_message}]} with one result per requested network."""
+    error_code, error_message}]} with one result per requested network. video_ms is the length of
+    the video when the one media URL is a video, else 0."""
     body = {"post": caption, "platforms": list(networks), "mediaUrls": list(media_urls), "idempotencyKey": idempotency_key}
+    if video_ms:
+        # CIXCI media addresses carry no file ending, so the kind is stated.
+        body["isVideo"] = True
+        if "instagram" in networks:
+            # A studio video ends on the finished design; that frame is the cover, not the empty first one.
+            body["instagramOptions"] = {"shareReelsFeed": True, "thumbNailOffset": max(0, video_ms - 300)}
     linked = {network: value for network, value in (linked_account_ids or {}).items() if value and network in networks}
     if linked:
         body["linkedAccountIds"] = linked

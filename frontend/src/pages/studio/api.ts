@@ -23,7 +23,9 @@ export interface StudioProduct {
 }
 
 export interface StudioAsset {
-  id: string; kind: 'creative' | 'upload' | 'logo'; name: string; media_asset: string; url: string
+  // For a video, media_asset is the MP4 and url is its still picture.
+  id: string; kind: 'creative' | 'upload' | 'logo' | 'video'; name: string; media_asset: string; url: string
+  is_video: boolean; duration_ms: number
   width: number; height: number; product_ids: string[]; has_design: boolean; updated_at: string; updated_by: string
   design?: unknown
 }
@@ -134,6 +136,20 @@ export const loadStudioImage = (mediaAssetId: string): Promise<HTMLImageElement>
   }
   return pending
 }
+
+// A stored file as an address a <video> or a download link can use.
+const files = new Map<string, Promise<string>>()
+export const loadStudioFile = (mediaAssetId: string): Promise<string> => {
+  let pending = files.get(mediaAssetId)
+  if (!pending) {
+    pending = api.get(`${base}/media/${mediaAssetId}/`, { responseType: 'blob' }).then(response => URL.createObjectURL(response.data))
+    pending.catch(() => files.delete(mediaAssetId))
+    files.set(mediaAssetId, pending)
+  }
+  return pending
+}
+
+export const clock = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.round((ms % 60000) / 1000)).padStart(2, '0')}`
 
 export const errorMessage = (error: unknown, fallback = 'Something went wrong. Try again.') => {
   const data = (error as { response?: { data?: unknown } })?.response?.data as Record<string, unknown> | undefined

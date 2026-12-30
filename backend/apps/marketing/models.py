@@ -66,8 +66,9 @@ class BrandProfile(models.Model):
 
 
 class StudioAsset(models.Model):
-    """An image the buyer made in the studio (creative) or brought in (upload, logo)."""
-    KINDS = (("creative", "Creative"), ("upload", "Upload"), ("logo", "Logo"))
+    """An image the buyer made in the studio (creative) or brought in (upload, logo), or a short
+    video made from a design (video). A video keeps a still picture of itself as its poster."""
+    KINDS = (("creative", "Creative"), ("upload", "Upload"), ("logo", "Logo"), ("video", "Video"))
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     company_scope_reference = models.UUIDField(db_index=True)
@@ -75,6 +76,8 @@ class StudioAsset(models.Model):
     kind = models.CharField(max_length=12, choices=KINDS, default="creative")
     name = models.CharField(max_length=160, blank=True)
     media_asset = models.UUIDField(help_text="media.MediaAsset holding the file")
+    poster_asset = models.UUIDField(null=True, blank=True, help_text="media.MediaAsset holding a video's still picture")
+    duration_ms = models.PositiveIntegerField(default=0, help_text="Length of a video; 0 for an image")
     width = models.PositiveIntegerField(default=0)
     height = models.PositiveIntegerField(default=0)
     # Editor document, so a creative can be opened and changed again.
