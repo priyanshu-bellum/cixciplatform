@@ -56,9 +56,11 @@ const products = [
 type Row = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
 const assets: Row[] = []
 const posts: Row[] = []
+// Open the preview with ?ai=1 to see the studio as it is with AI assistance switched on.
+const aiOn = new URLSearchParams(location.search).has('ai')
 let brand: Row = {
   brand_name: 'Kaseory Wireless', tone: 'friendly', voice_notes: '', avoid_words: [], hashtags: ['Kaseory'], storefront_url_template: 'https://kaseory.example/products/{sku}',
-  brand_color: '', logo_asset: null, timezone: 'America/New_York', ai_assist: false, version: 1, updated_at: new Date().toISOString(),
+  brand_color: '', logo_asset: null, timezone: 'America/New_York', ai_assist: aiOn, version: 1, updated_at: new Date().toISOString(),
 }
 const connections = { configured: false, provider: 'ayrshare', networks: ['facebook', 'instagram', 'linkedin'].map(network => ({ network, state: 'disconnected', display_name: '', profile_url: '', verified_at: null })) }
 let next = 1
@@ -81,7 +83,7 @@ const adapter: AxiosAdapter = async (config: InternalAxiosRequestConfig) => {
   if (path === '/tenant/users/me/') return answer(useAuthStore.getState().user)
   if (path === '/marketing/status/') return answer({
     role: 'buyer', available: true, reason: '', can: { view: true, create: true, approve: true, publish: true, connect: true, brand: true },
-    ai_available: false, publishing_configured: false, networks: ['facebook', 'instagram', 'linkedin'], company_name: 'Kaseory Wireless', entity_name: 'HQ',
+    ai_available: aiOn, publishing_configured: false, networks: ['facebook', 'instagram', 'linkedin'], company_name: 'Kaseory Wireless', entity_name: 'HQ',
   })
   if (path === '/marketing/products/') {
     const params = (config.params ?? {}) as Row
@@ -97,11 +99,17 @@ const adapter: AxiosAdapter = async (config: InternalAxiosRequestConfig) => {
   if (path === '/marketing/connections/' || path === '/marketing/connections/refresh/') return answer(connections)
   if (path === '/marketing/connections/link/') return answer({ detail: 'Publishing is not set up yet. CIXCI still has to connect its publishing service.' }, 400)
   if (path === '/marketing/captions/') {
+    if (body.rewrite) {
+      const said = String(body.current_caption ?? '')
+      const changed = body.rewrite === 'shorter' ? said.split('. ')[0].replace(/\.?$/, '.') : body.rewrite === 'emoji' ? `${said} ✨📱` : `${said} (${body.rewrite})`
+      return answer({ id: id('g'), source: 'ai', notice: '', ai_on: true, variants: [{ caption: changed, hashtags: [], warnings: [] }] })
+    }
     const chosen = products.filter(row => (body.product_ids ?? []).includes(row.id))
     const first = chosen[0] ?? products[0]
     const price = body.show_price && first.msrp ? ` MSRP $${first.msrp}.` : ''
-    return answer({ id: id('g'), source: 'template', notice: '', ai_on: false, variants: [
-      { caption: `${first.name} at ${brand.brand_name}.${price} ${first.short_description}`.trim(), hashtags: ['Kaseory', first.brand], warnings: [] },
+    const said = body.note ? ` ${String(body.note).replace(/\.?$/, '.')}` : ''
+    return answer({ id: id('g'), source: aiOn ? 'ai' : 'template', notice: '', ai_on: aiOn, variants: [
+      { caption: `${first.name} at ${brand.brand_name}.${price} ${first.short_description}${said}`.trim(), hashtags: ['Kaseory', first.brand], warnings: [] },
       { caption: `Meet ${first.name}.${first.devices.length ? ` Fits ${first.devices.slice(0, 3).join(', ')}.` : ''}${price}`, hashtags: ['Kaseory', first.brand], warnings: [] },
       { caption: `${first.name}: ready when you are at ${brand.brand_name}.${price}`, hashtags: ['Kaseory', first.brand], warnings: [] },
     ] })

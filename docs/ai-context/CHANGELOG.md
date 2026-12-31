@@ -4,6 +4,11 @@ Historical implementation changes belong in Git history and existing release gui
 they are not reconstructed as newly verified facts here. Add meaningful entries
 chronologically with task, reason, files/features/contracts, verification and risk.
 
+## 2026-12-31 — TASK-117 — Studio: writing help on the caption box
+
+- Spark button writes the caption in place; with AI on, one-click changes to the caption that is there. The captions
+  route takes `rewrite` + `current_caption`. No migration. Risk: change instructions not tried against a real model.
+
 ## 2026-12-31 — TASK-116 — Catalog order and buyer suggestions
 
 - Default product order takes brands in turn (was newest first); Sort choice in the filter bar; new read-only route

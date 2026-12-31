@@ -637,13 +637,22 @@ class CaptionView(APIView):
         offer_text = str(data.get("offer_text") or "").strip()
         if goal == "buyer_offer" and not offer_text:
             raise ValidationError({"offer_text": "Write your offer in your own words first."})
+        # A one-click change to the caption the buyer already has; only a model can do it.
+        rewrite, current = str(data.get("rewrite") or ""), str(data.get("current_caption") or "").strip()
+        if rewrite:
+            if rewrite not in captions.REWRITES:
+                raise ValidationError({"rewrite": "Choose one of the listed changes."})
+            if not current:
+                raise ValidationError({"current_caption": "Write a caption first."})
+            if not (brand.ai_assist and captions.ai_available()):
+                raise ValidationError({"rewrite": "Changing a caption needs AI assistance. Turn it on in Brand."})
         post = None
         if data.get("post_id"):
             post = Post.objects.filter(pk=_uuid(data["post_id"], "post_id"), buyer_entity_reference=entity.id).first()
         result = captions.draft(
             brand=brand, products=products, goal=goal, tone=tone, network=str(data.get("network") or ""),
             show_price=bool(data.get("show_price")), offer_text=offer_text, extra=str(data.get("note") or ""),
-            use_ai=data.get("use_ai", True) is not False)
+            use_ai=data.get("use_ai", True) is not False, rewrite=rewrite, current=current)
         record = GenerationRecord.objects.create(
             company_scope_reference=entity.company_id, buyer_entity_reference=entity.id, post=post,
             provider=result["provider"], model=result["model"], prompt_version=captions.PROMPT_VERSION,

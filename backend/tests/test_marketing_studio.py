@@ -230,6 +230,37 @@ def test_ai_captions_get_public_facts_and_are_fact_checked(studio, settings, mon
     assert data["source"] == "template" and data["notice"]
 
 
+def test_one_click_caption_changes_need_ai_and_stay_fact_checked(studio, settings, monkeypatch):
+    settings.MARKETING_LLM_API_KEY = "test-key"
+    seen = {}
+
+    def fake_ask(cfg, brief):
+        seen["brief"] = brief
+        return ('{"variants": [{"caption": "Bolt Case. Slim. Tough.", "hashtags": []},'
+                ' {"caption": "Bolt Case, only $9.99", "hashtags": []}]}', 80, 20)
+
+    monkeypatch.setattr(captions, "_ask", fake_ask)
+    body = {"product_ids": [str(studio.product.id)], "rewrite": "shorter", "current_caption": "The Bolt Case is slim and it is also tough."}
+    # Without the buyer's AI opt-in a change is refused: templates cannot change a text.
+    refused = studio.client.post(API + "captions/", body, format="json")
+    assert refused.status_code == 400 and not seen
+    assert studio.client.put(API + "brand/", {"ai_assist": True}, format="json").status_code == 200
+    assert studio.client.post(API + "captions/", {**body, "rewrite": "rhyme"}, format="json").status_code == 400
+    assert studio.client.post(API + "captions/", {**body, "current_caption": " "}, format="json").status_code == 400
+    data = studio.client.post(API + "captions/", body, format="json").data
+    assert data["source"] == "ai"
+    assert seen["brief"]["current_caption"] == body["current_caption"] and seen["brief"]["change"] == captions.REWRITES["shorter"]
+    # The same checks as a new draft: a price that is not the MSRP is dropped.
+    assert [variant["caption"] for variant in data["variants"]] == ["Bolt Case. Slim. Tough."]
+
+    # No fallback text for a change: a failing model gives no variants and says so.
+    def broken(cfg, brief):
+        raise ProviderError("RATE_LIMITED", status=429)
+    monkeypatch.setattr(captions, "_ask", broken)
+    failed = studio.client.post(API + "captions/", body, format="json").data
+    assert failed["variants"] == [] and failed["notice"] == "AI drafting is busy right now."
+
+
 def test_images_are_private_to_the_entity_and_masters_untouched(studio):
     master = studio.client.get(API + "products/").data["results"][0]["images"][0]["asset_id"]
     made = studio.client.post(API + "assets/", {"file": jpeg(), "name": "Bolt square", "design": '{"layers": []}'}, format="multipart")

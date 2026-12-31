@@ -2,7 +2,10 @@
 
 Active task: TASK-019 — in_progress.
 
-TASK-116 (2026-12-31, not committed): catalog list takes brands in turn by default with a Sort choice; buyers get
+TASK-117 (2026-12-31, not committed): Marketing Studio caption box has a spark that writes the caption (from typed
+words or the product record) and, with AI on, one-click changes (shorter, longer, punchier, emojis, plain, spelling).
+
+TASK-116 (2026-12-31, pushed to main): catalog list takes brands in turn by default with a Sort choice; buyers get
 suggestions above their list (GET /catalog/products/recommended/, rules only). No migration.
 
 Local stack cixci-local-copy is running (db, redis, backend 8000, frontend 5173; no celery) with tenant 0018/0019 and

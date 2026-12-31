@@ -2,7 +2,11 @@
 
 Active task: TASK-019 — in_progress.
 
-TASK-116 (2026-12-31, uncommitted): backend catalog/api.py, tests test_catalog_brand_mix.py + test_buyer_recommendations.py;
+TASK-117 (2026-12-31, uncommitted): backend marketing/{captions,api}.py, tests/test_marketing_studio.py; frontend
+studio views/ComposeView.tsx, ui.tsx, studio.css, tests/studio-preview-harness.tsx. Next: user review; try the
+changes with a real model key; commit on request. TASK-114, 115, 116 are pushed to main (ab49146, eca5b80, 062653f, cac23b6).
+
+TASK-116 (2026-12-31, pushed to main): backend catalog/api.py, tests test_catalog_brand_mix.py + test_buyer_recommendations.py;
 frontend catalog/{ProductFilterBar, AllProductsTab, CompatibilityTab, RelatedProducts, RecommendedProducts}.tsx; also
 frontend/tests/regional-preview{.html,-harness.tsx} (TASK-114 preview), backend/schema.yml regenerated. Next: the
 client questions (TASK-114 / ISSUE-030..032) go to the owner; user checks with real logins; commit on request.

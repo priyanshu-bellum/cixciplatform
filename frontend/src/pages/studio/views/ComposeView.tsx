@@ -6,10 +6,19 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { getImageUrl } from '../../../lib/formatters'
 import { GOALS, NETWORK_LABEL, TONES, errorMessage, loadStudioFile, storeLink, studioApi } from '../api'
 import type { CaptionDraft, Network, Post, StudioAsset, StudioStatus } from '../api'
-import { Button, ConfirmButton, Field, Modal, PlayMark, Segmented, StatusTag, VideoPlayer, useToast, when } from '../ui'
+import { Button, ConfirmButton, Field, Icon, Modal, PlayMark, Segmented, StatusTag, VideoPlayer, useToast, when } from '../ui'
 
 const EDITABLE = ['draft', 'review_required', 'approved', 'scheduled']
 const LIMITS: Record<Network, number> = { instagram: 2200, facebook: 2200, linkedin: 2200 }
+// One-click changes to the caption that is there (AI only; the server keeps the same fact checks).
+const CHANGES: { key: string; label: string; hint: string }[] = [
+  { key: 'shorter', label: 'Shorter', hint: 'Say the same in fewer words' },
+  { key: 'longer', label: 'Longer', hint: 'Add a sentence or two from the product record' },
+  { key: 'punchier', label: 'Punchier', hint: 'A stronger first line' },
+  { key: 'emoji', label: 'Add emojis', hint: 'A few fitting emojis' },
+  { key: 'plain', label: 'Plain', hint: 'No emojis or exclamation marks' },
+  { key: 'fix', label: 'Fix spelling', hint: 'Spelling and grammar only' },
+]
 
 interface Form { caption: string; link: string; networks: Network[]; show_price: boolean; goal: string; asset_ids: string[] }
 const formOf = (post: Post): Form => ({ caption: post.caption, link: post.link, networks: post.networks, show_price: post.show_price, goal: post.goal, asset_ids: post.asset_ids })
@@ -155,6 +164,60 @@ export default function ComposeView({ status }: { status: StudioStatus }) {
     }
   }
 
+  // Writing help lives on the caption box. The spark writes a caption (what is typed there is
+  // taken as what to mention) and, pressed again, shows the next version; the chips change the
+  // caption that is there. The text before the help is kept, so any of it can be taken back.
+  const [assist, setAssist] = useState<{ kind: 'write' | 'change'; before: string; options: string[]; warnings: string[][]; at: number } | null>(null)
+  const show = (kind: 'write' | 'change', before: string, made: CaptionDraft, tail = '') => {
+    const options = made.variants.map(variant => kind === 'change' ? variant.caption + tail
+      : variant.caption + (variant.hashtags.length ? `\n\n${variant.hashtags.map(tag => `#${tag}`).join(' ')}` : ''))
+    setAssist({ kind, before, options, warnings: made.variants.map(variant => variant.warnings), at: 0 })
+    set('caption', options[0])
+  }
+  const captionBody = () => ({
+    post_id: post?.id, product_ids: post?.product_ids, goal: form?.goal, tone: tone || brand?.tone, network,
+    show_price: form?.show_price, offer_text: offer,
+  })
+
+  const writeCaption = async () => {
+    if (!post || !form) return
+    // More versions are already here: show the next one without asking again.
+    if (assist?.kind === 'write' && assist.at < assist.options.length - 1) {
+      setAssist({ ...assist, at: assist.at + 1 })
+      return set('caption', assist.options[assist.at + 1])
+    }
+    const before = assist?.kind === 'write' ? assist.before : form.caption
+    setBusy('write')
+    try {
+      const made = await studioApi.captions({ ...captionBody(), note: (before.trim() || note).slice(0, 300) })
+      if (!made.variants.length) return toast(made.notice || 'No caption could be written for this product.', 'bad')
+      setDraft(made)
+      show('write', before, made)
+      if (!assist) toast(made.source === 'ai' ? 'AI wrote the caption. Read it before approving.' : 'Caption written from the product record. Read it before approving.', 'info')
+    } catch (error) {
+      toast(errorMessage(error, 'The caption could not be written.'), 'bad')
+    } finally {
+      setBusy('')
+    }
+  }
+
+  const changeCaption = async (change: string) => {
+    if (!post || !form || !form.caption.trim()) return
+    const before = form.caption
+    // Hashtags at the end stay as they are; only the words above them are changed.
+    const tail = /\n\n(?:#\w+[ \t]*)+$/.exec(before)?.[0] ?? ''
+    setBusy(`change:${change}`)
+    try {
+      const made = await studioApi.captions({ ...captionBody(), note, rewrite: change, current_caption: before.slice(0, before.length - tail.length) })
+      if (!made.variants.length) return toast(made.notice || 'The caption could not be changed just now.', 'bad')
+      show('change', assist?.kind === 'change' ? assist.before : before, made, tail)
+    } catch (error) {
+      toast(errorMessage(error, 'The caption could not be changed.'), 'bad')
+    } finally {
+      setBusy('')
+    }
+  }
+
   const copyCaption = async () => {
     if (!form) return
     try {
@@ -206,6 +269,9 @@ export default function ComposeView({ status }: { status: StudioStatus }) {
     if (stills.length < 10) set('asset_ids', [...stills, asset.id])
   }
   const hasVideo = assets.some(asset => asset.is_video)
+  const canHelp = editable && post.product_ids.length > 0
+  const aiOn = !!brand?.ai_assist && !!status.ai_available
+  const helping = busy === 'write' || busy.startsWith('change:')
   const waiting = post.status === 'draft' || post.status === 'review_required'
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
 
@@ -243,10 +309,38 @@ export default function ComposeView({ status }: { status: StudioStatus }) {
           </div>
           {products.length > 0 && <p className="st-muted">About {products.map(product => product.name).join(', ')}</p>}
 
-          <Field label="Caption" hint={`${form.caption.length} of ${LIMITS[network]} characters`}>
-            <textarea className="st-textarea st-caption" rows={7} value={form.caption} maxLength={2200} readOnly={!editable}
-              onChange={event => set('caption', event.target.value)} placeholder="Say what it is and who it is for." />
-          </Field>
+          <div className="st-caption-box">
+            <Field label="Caption" hint={`${form.caption.length} of ${LIMITS[network]} characters`}>
+              <textarea className="st-textarea st-caption" rows={7} value={form.caption} maxLength={2200} readOnly={!editable || helping}
+                onChange={event => { set('caption', event.target.value); setAssist(null) }}
+                placeholder={canHelp ? 'Say what it is and who it is for. Or type a few words, like "gift idea, new color", and press the spark.' : 'Say what it is and who it is for.'} />
+            </Field>
+            {canHelp && (
+              <div className="st-caption-tools">
+                {assist && !helping && (
+                  <button type="button" className="st-caption-undo" onClick={() => { set('caption', assist.before); setAssist(null) }}>
+                    {assist.kind === 'change' ? 'Undo the change' : assist.before.trim() ? 'Put back what I wrote' : 'Clear it'}
+                  </button>
+                )}
+                <button type="button" className={`st-spark${busy === 'write' ? ' is-busy' : ''}`} onClick={() => void writeCaption()} disabled={helping}
+                  title={assist?.kind === 'write' ? 'Show another version' : form.caption.trim() ? 'Write the caption from what you typed' : 'Write the caption for me'}>
+                  <Icon name="spark" size={17} />
+                  <span>{busy === 'write' ? 'Writing' : assist?.kind === 'write' ? `Try another (${assist.at + 1} of ${assist.options.length})` : form.caption.trim() ? 'Write from this' : 'Write it for me'}</span>
+                </button>
+              </div>
+            )}
+            {canHelp && aiOn && form.caption.trim() && (
+              <div className="st-caption-changes" role="group" aria-label="Change the caption">
+                {CHANGES.map(item => (
+                  <button key={item.key} type="button" className={`st-chip${busy === `change:${item.key}` ? ' is-busy' : ''}`} disabled={helping}
+                    onClick={() => void changeCaption(item.key)} title={item.hint}>{busy === `change:${item.key}` ? 'Working' : item.label}</button>
+                ))}
+              </div>
+            )}
+            {assist && (assist.warnings[assist.at] ?? []).length > 0 && (
+              <ul className="st-problems">{assist.warnings[assist.at].map(warning => <li key={warning}>{warning}</li>)}</ul>
+            )}
+          </div>
 
           {editable && post.product_ids.length > 0 && (
             <div className="st-drafter">

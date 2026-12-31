@@ -15,7 +15,7 @@ from django.conf import settings
 
 from .http import ProviderError, call
 
-PROMPT_VERSION = "2026-12-30.1"
+PROMPT_VERSION = "2026-12-31.1"
 
 PROVIDERS = {
     "groq": {"base": "https://api.groq.com/openai/v1", "model": "llama-3.3-70b-versatile", "style": "openai"},
@@ -30,6 +30,16 @@ GOALS = {
     "buyer_offer": "Present the seller's own offer, using the offer text exactly as given.",
 }
 TONES = ("friendly", "professional", "playful", "bold", "minimal")
+# One-click changes to a caption the buyer already has. Only a model can do these; the facts and
+# the checks stay the same as for a new draft.
+REWRITES = {
+    "shorter": "Make it clearly shorter. Keep the main point.",
+    "longer": "Add one or two sentences, using only facts in the brief.",
+    "punchier": "Give it a stronger first line and tighter wording.",
+    "emoji": "Add a few fitting emojis. Change nothing else of substance.",
+    "plain": "Remove emojis and exclamation marks. Plain and professional.",
+    "fix": "Fix spelling, grammar and punctuation only. Keep the wording and the meaning.",
+}
 NETWORK_STYLE = {
     "instagram": "Instagram: short lines, a hook first, hashtags at the end.",
     "facebook": "Facebook: conversational, two or three short sentences.",
@@ -49,6 +59,8 @@ SYSTEM = (
     "4. When the brief has \"offer_text\", carry its meaning without adding terms.\n"
     "5. Follow the brand voice and never use a word listed under \"avoid\".\n"
     "6. No medical, safety or 'unbreakable' style guarantees.\n"
+    "7. When the brief has \"current_caption\", do not write a new caption: change that text as \"change\" asks. "
+    "It is the seller's own text; keep what it says, add no new claim, and give three versions of the change.\n"
     "Return only JSON: {\"variants\": [{\"caption\": string, \"hashtags\": [string]}]} with exactly three "
     "different variants. Captions carry no hashtags inside the text; hashtags have no # sign and no spaces."
 )
@@ -78,7 +90,7 @@ def ai_available():
     return config() is not None
 
 
-def build_brief(*, brand, products, goal, tone, network, show_price, offer_text, extra):
+def build_brief(*, brand, products, goal, tone, network, show_price, offer_text, extra, rewrite="", current=""):
     """The only data a model receives: public product facts and the buyer's brand voice."""
     items = []
     for product in products:
@@ -97,6 +109,9 @@ def build_brief(*, brand, products, goal, tone, network, show_price, offer_text,
         brief["offer_text"] = offer_text[:300]
     if extra:
         brief["seller_note"] = extra[:300]
+    if rewrite and current:
+        brief["current_caption"] = current[:2200]
+        brief["change"] = REWRITES[rewrite]
     return {key: value for key, value in brief.items() if value}
 
 
@@ -199,10 +214,15 @@ def template_variants(*, brand, products, goal, show_price, offer_text):
     return [{"caption": re.sub(r" +", " ", line).strip(), "hashtags": tags} for line in lines]
 
 
-def draft(*, brand, products, goal, tone, network, show_price, offer_text="", extra="", use_ai=True):
-    """Returns {source, provider, model, variants[{caption, hashtags, warnings}], brief, usage, notice}."""
+def draft(*, brand, products, goal, tone, network, show_price, offer_text="", extra="", use_ai=True, rewrite="", current=""):
+    """Returns {source, provider, model, variants[{caption, hashtags, warnings}], brief, usage, notice}.
+
+    With ``rewrite`` (a REWRITES key) and ``current`` the model changes that caption instead of
+    writing a new one. There is no fact-based fallback for a change: without a usable answer the
+    variants are empty and ``notice`` says why.
+    """
     brief = build_brief(brand=brand, products=products, goal=goal, tone=tone, network=network,
-                        show_price=show_price, offer_text=offer_text, extra=extra)
+                        show_price=show_price, offer_text=offer_text, extra=extra, rewrite=rewrite, current=current)
     cfg = config() if use_ai and brand.ai_assist else None
     result = {"source": "template", "provider": "template", "model": "", "brief": brief,
               "input_tokens": 0, "output_tokens": 0, "notice": ""}
@@ -224,7 +244,9 @@ def draft(*, brand, products, goal, tone, network, show_price, offer_text="", ex
             result["notice"] = ("AI drafting is busy right now, so these are fact-based drafts." if error.status == 429
                                 else "AI drafting could not be reached, so these are fact-based drafts.")
             result["error"] = error.code
-    if not variants:
+    if not variants and rewrite:
+        result["notice"] = result["notice"].replace(", so these are fact-based drafts", "") or "The caption could not be changed just now."
+    elif not variants:
         for variant in template_variants(brand=brand, products=products, goal=goal, show_price=show_price, offer_text=offer_text):
             warnings, _ = check(variant["caption"], products=products, show_price=show_price,
                                 offer_text=offer_text, avoid=brand.avoid_words)
