@@ -14,6 +14,13 @@ import CloseIcon from '@mui/icons-material/Close'
 import SearchBar from '../../components/forms/SearchBar'
 import MultiSelect from '../../components/forms/MultiSelect'
 
+// The list mixes brands by default, so one vendor's latest sync does not fill the first pages.
+const SORT_OPTIONS = [
+  { value: '', label: 'Mixed brands' },
+  { value: '-created_at', label: 'Newest first' },
+  { value: 'name', label: 'Name A to Z' },
+]
+
 interface ProductFilterBarProps {
   filters: {
     search: string
@@ -38,6 +45,8 @@ interface ProductFilterBarProps {
     setFilterWholesaleRanges: (v: string[]) => void
     hasActiveFilters: boolean
     clearAll: () => void
+    sort?: string
+    setSort?: (v: string) => void
   }
   user: any
   vendorCompanies?: any[]
@@ -297,6 +306,15 @@ export default function ProductFilterBar({
             onChange={(vals: string[]) => filters.setFilterDeviceId(vals.join(','))}
             sx={fieldSx}
           />
+        )}
+
+        {filters.setSort && (
+          <FormControl size="small" sx={fieldSx}>
+            <InputLabel shrink>Sort</InputLabel>
+            <Select label="Sort" notched displayEmpty value={filters.sort || ''} onChange={(e) => filters.setSort?.(e.target.value as string)}>
+              {SORT_OPTIONS.map((option) => <MenuItem key={option.value} value={option.value}>{option.label}</MenuItem>)}
+            </Select>
+          </FormControl>
         )}
 
         <MultiSelect

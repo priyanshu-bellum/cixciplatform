@@ -2,6 +2,21 @@
 
 Active task: TASK-019 — in_progress.
 
+TASK-116 (2026-12-31, uncommitted): backend catalog/api.py, tests test_catalog_brand_mix.py + test_buyer_recommendations.py;
+frontend catalog/{ProductFilterBar, AllProductsTab, CompatibilityTab, RelatedProducts, RecommendedProducts}.tsx; also
+frontend/tests/regional-preview{.html,-harness.tsx} (TASK-114 preview), backend/schema.yml regenerated. Next: the
+client questions (TASK-114 / ISSUE-030..032) go to the owner; user checks with real logins; commit on request.
+
+TASK-115 (2026-12-31, uncommitted): frontend pages/studio {api.ts, ui.tsx (Icon), StudioApp.tsx, studio.css,
+editor/useImages.ts, editor/Panels.tsx, views/CreateView.tsx, views/EditorView.tsx}. Next: user review; commit on request.
+
+TASK-114 (2026-12-31, uncommitted): backend tenant/{region_setup.py (new), models, serializers, views, services,
+regional_api}.py, migrations tenant 0018_region_setup + 0019_primary_distribution_centers, pricing/{models, api,
+services}.py + migration 0007_region_setup, tests/test_vendor_region_setup.py; frontend pages/regional/{regionalForms.ts,
+DistributionCenterFields.tsx, ShippingFeeFields.tsx (new), RegionUpdateDialog, DistributionCenterDialog,
+ShippingFeeDialog}.tsx, RegionalPage.tsx, StubPages.tsx (labels). Next: start the local copy, confirm the database
+name, migrate, walk the Add Region steps as admin; owner answers ISSUE-030; regenerate schema.yml; commit on request.
+
 TASK-113 (2026-12-31, uncommitted): frontend pages/studio Splash.tsx, StudioApp.tsx (lamp, splash wall, exit iris,
 first-room fetch), studio.css, editor/engine.ts (cutOut). Local frontend image rebuilt. Next: user review; commit on request.
 

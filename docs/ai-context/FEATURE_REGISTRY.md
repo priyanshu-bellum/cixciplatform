@@ -73,15 +73,15 @@ known_issues: ["ISSUE-005"]
 feature_id: REG-001
 feature_name: Operating regions and regional eligibility
 status: implemented
-description: Country-backed operating regions, distribution centers and supplier/buyer regional eligibility.
-frontend_files: ["frontend/src/pages/RegionalPage.tsx", "frontend/src/pages/regional/OperatingRegionSetup.tsx"]
-backend_files: ["backend/apps/tenant/regional_api.py", "backend/apps/tenant/regional_visibility.py", "backend/apps/tenant/country_regions.py"]
+description: Country-backed operating regions, vendor distribution centers (primary center from onboarding), the Add Region flow and supplier/buyer regional eligibility.
+frontend_files: ["frontend/src/pages/RegionalPage.tsx", "frontend/src/pages/regional/OperatingRegionSetup.tsx", "frontend/src/pages/regional/RegionUpdateDialog.tsx", "frontend/src/pages/regional/DistributionCenterDialog.tsx", "frontend/src/pages/regional/regionalForms.ts"]
+backend_files: ["backend/apps/tenant/regional_api.py", "backend/apps/tenant/regional_visibility.py", "backend/apps/tenant/country_regions.py", "backend/apps/tenant/region_setup.py"]
 database_entities: ["tenant.OperatingRegion", "tenant.DistributionCenter", "tenant.RegionChangeEvent"]
 api_endpoints: ["GET /api/v1/tenant/operating-regions/", "GET /api/v1/tenant/distribution-centers/"]
 dependencies: ["TEN-001", "PRC-002", "AUD-001"]
-business_rules: ["BR-REG-001", "BR-TEN-001"]
-related_tests: ["backend/tests/test_regional_visibility_contract.py", "backend/tests/test_company_profile_client_regressions.py"]
-known_issues: []
+business_rules: ["BR-REG-001", "BR-REG-002", "BR-TEN-001"]
+related_tests: ["backend/tests/test_regional_visibility_contract.py", "backend/tests/test_company_profile_client_regressions.py", "backend/tests/test_vendor_region_setup.py"]
+known_issues: ["ISSUE-030", "ISSUE-031"]
 ```
 
 ```yaml

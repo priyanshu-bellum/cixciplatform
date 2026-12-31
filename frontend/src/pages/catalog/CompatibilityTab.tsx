@@ -21,6 +21,7 @@ import { useCatalogFilters } from './hooks/useCatalogFilters'
 import { useUrlPage } from './hooks/useUrlPage'
 import { useCatalogBrandOptions } from './hooks/useCatalogBrandOptions'
 import { useDebouncedValue } from '../../hooks/useDebouncedValue'
+import RecommendedProducts from './RecommendedProducts'
 import ProductCard, { ProductCardSkeleton, ProductResultsSkeleton } from './ProductCard'
 import { marginText, profitText } from './profitEstimate'
 import ProductFilterBar from './ProductFilterBar'
@@ -88,7 +89,7 @@ export default function CompatibilityTab({
   const [serverPage, setServerPage] = useUrlPage('compat_page', JSON.stringify([
     debouncedSearch, filters.filterCategories, filters.filterBrands,
     filters.filterColors, filters.filterDeviceId, filters.filterMsrps, filters.filterWholesaleRanges,
-    filters.filterMapPrice, projection?.last_recalculated_at ?? null,
+    filters.filterMapPrice, projection?.last_recalculated_at ?? null, filters.sort,
   ]))
 
   const productsFilterParams = useMemo(() => ({
@@ -107,9 +108,9 @@ export default function CompatibilityTab({
   const { data: productsPage, isLoading, isPlaceholderData } = useQuery<ProductsPageResponse>({
     queryKey: ['products', 'projection', debouncedSearch, filters.filterDeviceId,
       filters.filterCategories, filters.filterBrands, filters.filterColors, filters.filterMsrps,
-      filters.filterWholesaleRanges, filters.filterMapPrice, projection?.last_recalculated_at, serverPage],
+      filters.filterWholesaleRanges, filters.filterMapPrice, projection?.last_recalculated_at, serverPage, filters.sort],
     queryFn: () => api.get('/catalog/products/', {
-      params: { ...productsFilterParams, page: serverPage, page_size: SERVER_PAGE_SIZE },
+      params: { ...productsFilterParams, ordering: filters.sort || undefined, page: serverPage, page_size: SERVER_PAGE_SIZE },
     }).then(r => r.data),
     enabled: !!projection,
     placeholderData: (previous: any) => previous,
@@ -219,6 +220,12 @@ export default function CompatibilityTab({
           {refreshingProj ? 'Refreshing…' : 'Refresh'}
         </Button>
       </Box>
+
+      {/* Suggestions sit above the first page of the unfiltered list only; a search or filter is its own question. */}
+      {!filters.hasActiveFilters && serverPage === 1 && (
+        <RecommendedProducts user={user} onOpen={onManageProduct} onQuickView={onQuickView} selectedIds={selectedIds}
+          onToggleSelect={(p: any) => selection.toggle(String(p.id), activeDeviceId)} />
+      )}
 
       {totalProducts > 0 && (
         <Paper

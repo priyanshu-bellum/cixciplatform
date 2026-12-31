@@ -65,7 +65,7 @@ export default function AllProductsTab({
   const [serverPage, setServerPage] = useUrlPage('all_page', JSON.stringify([
     debouncedSearch, filters.filterCategories, filters.filterBrands,
     filters.filterColors, filters.filterDeviceId, filters.filterMsrps,
-    filters.filterVendor, filters.filterMapPrice, filters.filterWholesalePrice, filters.filterWholesaleRanges,
+    filters.filterVendor, filters.filterMapPrice, filters.filterWholesalePrice, filters.filterWholesaleRanges, filters.sort,
   ]))
 
   const productsFilterParams = useMemo(() => ({
@@ -86,9 +86,9 @@ export default function AllProductsTab({
   const { data: productsPage, isLoading, isPlaceholderData, refetch: refreshProducts } = useQuery<ProductsPageResponse>({
     queryKey: ['products', 'all', debouncedSearch, filters.filterDeviceId,
       filters.filterCategories, filters.filterBrands, filters.filterColors, filters.filterMsrps,
-      serverPage, filters.filterVendor, filters.filterMapPrice, filters.filterWholesalePrice, filters.filterWholesaleRanges],
+      serverPage, filters.filterVendor, filters.filterMapPrice, filters.filterWholesalePrice, filters.filterWholesaleRanges, filters.sort],
     queryFn: () => api.get('/catalog/products/', {
-      params: { ...productsFilterParams, page: serverPage, page_size: SERVER_PAGE_SIZE },
+      params: { ...productsFilterParams, ordering: filters.sort || undefined, page: serverPage, page_size: SERVER_PAGE_SIZE },
     }).then(r => r.data),
     placeholderData: (previous: any) => previous,
   })

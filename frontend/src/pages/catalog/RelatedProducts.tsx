@@ -27,7 +27,7 @@ const rowSx = {
  * sideways, and taking the wheel over would stop the page from scrolling past the row). Touch, trackpad
  * and Shift+wheel scroll the row as before; the buttons show only when there is more to see that way.
  */
-function ScrollRow({ children }: { children: ReactNode }) {
+export function ScrollRow({ children }: { children: ReactNode }) {
   const rowRef = useRef<HTMLDivElement>(null)
   const [edges, setEdges] = useState({ left: false, right: false })
   const measure = useCallback(() => {

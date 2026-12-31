@@ -2,6 +2,19 @@
 
 Active task: TASK-019 — in_progress.
 
+TASK-116 (2026-12-31, not committed): catalog list takes brands in turn by default with a Sort choice; buyers get
+suggestions above their list (GET /catalog/products/recommended/, rules only). No migration.
+
+Local stack cixci-local-copy is running (db, redis, backend 8000, frontend 5173; no celery) with tenant 0018/0019 and
+pricing 0007 applied.
+
+TASK-115 (2026-12-31, not committed): Marketing Studio fetches pictures ahead so a chosen image reaches the canvas at
+once; left rail instead of the floating dock, line icons, add-panel drawers. Frontend only.
+
+TASK-114 (2026-12-31, not committed): vendor regions (BR-REG-002): onboarding address is the primary distribution
+center and gives a new vendor its home region; Add Region saves center + shipping fee + region together; shipping
+fees by product. Migrations tenant 0018, 0019 (data) and pricing 0007, applied nowhere. Not checked in a browser.
+
 TASK-113 (2026-12-31, not committed): studio splash plays in full once a day and short after that, loads the first
 room behind it, shows the buyer's first product, hands its lamp over to the stage; leaving closes an iris. Frontend only.
 

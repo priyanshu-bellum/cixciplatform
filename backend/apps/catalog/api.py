@@ -1378,6 +1378,7 @@ class ProductViewSet(CheckAccessMixin, viewsets.ModelViewSet):
         "list": "catalog.product.list",
         "matching_ids": "catalog.product.list",
         "related": "catalog.product.read",
+        "recommended": "catalog.product.list",
         "filter_options": "catalog.product.list",
         "retrieve": "catalog.product.read",
         "create": "catalog.product.create",
@@ -1574,6 +1575,20 @@ class ProductViewSet(CheckAccessMixin, viewsets.ModelViewSet):
             "bulk_tied": products_tied_to_activity(product_ids),
         }
 
+    @staticmethod
+    def _mix_brands(queryset):
+        """
+        Default list order: brands take turns. Each brand's newest product comes first, then
+        each brand's second newest, and so on, so one vendor's latest sync (hundreds of rows
+        created together) does not fill the first pages. `?ordering=-created_at` gives plain
+        newest first.
+        """
+        from django.db.models import F, Window
+        from django.db.models.functions import RowNumber
+        turn = Window(expression=RowNumber(), partition_by=[F("status"), F("brand")],
+                      order_by=[F("created_at").desc(), F("id").asc()])
+        return queryset.annotate(brand_turn=turn).order_by("status", "brand_turn", "-created_at", "id")
+
     def list(self, request, *args, **kwargs):
         """
         Paginated product list.
@@ -1583,6 +1598,8 @@ class ProductViewSet(CheckAccessMixin, viewsets.ModelViewSet):
         response cost is proportional to the page size, not to the catalog size.
         """
         queryset = self.filter_queryset(self.get_queryset())
+        if not request.query_params.get("ordering"):
+            queryset = self._mix_brands(queryset)
         page = self.paginate_queryset(queryset)
         rows = page if page is not None else list(queryset)
 
@@ -1605,6 +1622,39 @@ class ProductViewSet(CheckAccessMixin, viewsets.ModelViewSet):
         queryset = self.filter_queryset(self.get_queryset())
         ids = list(queryset.values_list("id", flat=True))
         return Response({"ids": [str(i) for i in ids], "count": len(ids)})
+
+    RECOMMENDED_LIMIT = 12
+
+    @action(detail=False, methods=["get"], url_path="recommended")
+    def recommended(self, request):
+        """Suggestions for a buyer, from what the platform already knows about it (TASK-116).
+
+        Both lists hold only products that fit the buyer's own devices (its compatibility
+        projection), that it may see, that it has not added, and that are not out of stock.
+        gaps: categories the buyer has added nothing from, one category at a time.
+        fresh: categories the buyer already sells, newest first with brands in turn.
+        No other buyer's activity is used. Anyone who is not a buyer gets two empty lists.
+        """
+        from django.db.models import F, Window
+        from django.db.models.functions import RowNumber
+        from .models import BuyerProductExportDate
+        user = request.user
+        company = getattr(user, "company", None)
+        if not company or company.company_type != "buyer" or not getattr(user, "entity", None):
+            return Response({"gaps": [], "fresh": []})
+        scope = ProductFilterSet(data={"projection_scope": "true"}, queryset=self.get_queryset(), request=request).qs
+        added = BuyerProductExportDate.objects.filter(
+            company_scope_reference=company.id, buyer_entity_reference=user.entity_id).values_list("product_id", flat=True)
+        sold = set(Product.objects.filter(pk__in=added).exclude(product_category__isnull=True).exclude(product_category="")
+                   .values_list("product_category", flat=True))
+        open_scope = scope.exclude(pk__in=added).exclude(inventory_level=0)
+        limit = self.RECOMMENDED_LIMIT
+        turn = Window(expression=RowNumber(), partition_by=[F("product_category")], order_by=[F("created_at").desc(), F("id").asc()])
+        gaps = list(open_scope.exclude(product_category__isnull=True).exclude(product_category="").exclude(product_category__in=sold)
+                    .annotate(category_turn=turn).order_by("category_turn", "product_category", "id")[:limit])
+        fresh = list(self._mix_brands(open_scope.filter(product_category__in=sold))[:limit]) if sold else []
+        self._bulk_ctx = self._build_bulk_context(gaps + fresh)
+        return Response({"gaps": self.get_serializer(gaps, many=True).data, "fresh": self.get_serializer(fresh, many=True).data})
 
     RELATED_LIMIT = 12
 

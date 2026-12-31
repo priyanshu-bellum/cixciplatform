@@ -4,6 +4,22 @@ Historical implementation changes belong in Git history and existing release gui
 they are not reconstructed as newly verified facts here. Add meaningful entries
 chronologically with task, reason, files/features/contracts, verification and risk.
 
+## 2026-12-31 — TASK-116 — Catalog order and buyer suggestions
+
+- Default product order takes brands in turn (was newest first); Sort choice in the filter bar; new read-only route
+  GET /catalog/products/recommended/ for buyers. No migration. Risk: the default order changed for every role.
+
+## 2026-12-31 — TASK-115 — Marketing Studio: pictures fetched ahead, clearer layout
+
+- Pictures a user is likely to pick are fetched before the click and used in the same frame; rail navigation, icons,
+  add-panel drawers. Frontend only; checked with the sample-data preview. Risk: real-photo timing not measured.
+
+## 2026-12-31 — TASK-114 — Vendor regions: distribution center, Add Region, fees by product
+
+- Client videos. BR-REG-002. New route POST /tenant/companies/{id}/add-region/; DistributionCenter and shipping fee
+  contracts gained fields; migrations tenant 0018/0019, pricing 0007. 1525 backend tests pass. Risk: a new vendor now
+  gets its home region at creation; order-time use of product fees is undecided (ISSUE-030).
+
 ## 2026-12-31 — TASK-113 — Marketing Studio splash
 
 - Full splash once a day, a short one after; the first room is fetched behind it; the buyer's first product steps
