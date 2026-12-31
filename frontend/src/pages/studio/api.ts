@@ -49,6 +49,7 @@ export interface Post {
 }
 
 export interface CaptionVariant { caption: string; hashtags: string[]; warnings: string[] }
+export interface AssetUse { drafts: number; held: { id: string; status: PostStatus }[] }
 export interface CaptionDraft { id: string; source: 'ai' | 'template'; notice: string; variants: CaptionVariant[]; ai_on: boolean }
 
 export interface Connection { network: Network; state: string; display_name: string; profile_url: string; verified_at: string | null }
@@ -79,7 +80,8 @@ export const studioApi = {
   asset: (id: string) => api.get<StudioAsset>(`${base}/assets/${id}/`).then(r => r.data),
   saveAsset: (form: FormData, id?: string) =>
     api.post<StudioAsset>(id ? `${base}/assets/${id}/replace/` : `${base}/assets/`, form, { headers: { 'Content-Type': 'multipart/form-data' } }).then(r => r.data),
-  deleteAsset: (id: string) => api.delete(`${base}/assets/${id}/`),
+  deleteAsset: (id: string) => api.delete<{ removed_from_drafts?: number } | ''>(`${base}/assets/${id}/`).then(r => (r.data && r.data.removed_from_drafts) || 0),
+  assetUse: (id: string) => api.get<{ used_in: AssetUse }>(`${base}/assets/${id}/`).then(r => r.data.used_in),
   brand: () => api.get<Brand>(`${base}/brand/`).then(r => r.data),
   saveBrand: (body: Partial<Brand>) => api.put<Brand>(`${base}/brand/`, body).then(r => r.data),
   captions: (body: object) => api.post<CaptionDraft>(`${base}/captions/`, body).then(r => r.data),

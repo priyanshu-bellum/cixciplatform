@@ -4,6 +4,11 @@ Historical implementation changes belong in Git history and existing release gui
 they are not reconstructed as newly verified facts here. Add meaningful entries
 chronologically with task, reason, files/features/contracts, verification and risk.
 
+## 2026-12-31 — TASK-118 — Studio: delete works for images held by drafts, and for drafts
+
+- Bug fix (live report). Image delete takes the image out of drafts instead of refusing; posts that were approved or
+  sent still hold it. Delete for drafts and cancelled posts in the interface. No migration.
+
 ## 2026-12-31 — TASK-117 — Studio: writing help on the caption box
 
 - Spark button writes the caption in place; with AI on, one-click changes to the caption that is there. The captions

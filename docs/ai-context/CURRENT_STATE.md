@@ -2,7 +2,10 @@
 
 Active task: TASK-019 — in_progress.
 
-TASK-117 (2026-12-31, not committed): Marketing Studio caption box has a spark that writes the caption (from typed
+TASK-118 (2026-12-31, not committed): Marketing Studio: an image used only by drafts can be deleted (the drafts let go
+of it); drafts and cancelled posts have Delete. Fixes the live 400 on DELETE /marketing/assets/. No migration.
+
+TASK-117 (2026-12-31, pushed to main df56b8c): Marketing Studio caption box has a spark that writes the caption (from typed
 words or the product record) and, with AI on, one-click changes (shorter, longer, punchier, emojis, plain, spelling).
 
 TASK-116 (2026-12-31, pushed to main): catalog list takes brands in turn by default with a Sort choice; buyers get

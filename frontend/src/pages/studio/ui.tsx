@@ -71,7 +71,12 @@ export function ConfirmButton({ children, confirm, onConfirm, ...rest }: ButtonP
   }, [armed])
   return (
     <Button {...rest} tone="danger" onBlur={() => setArmed(false)} onClick={() => { if (armed) { setArmed(false); onConfirm() } else setArmed(true) }}>
-      {armed ? confirm : children}
+      {/* Both wordings take up room, so the button keeps its size and place: the second click
+          lands on it, not on whatever moved in when the label grew. */}
+      <span className="st-confirm">
+        <span aria-hidden={armed} className={armed ? 'is-away' : ''}>{children}</span>
+        <span aria-hidden={!armed} className={armed ? '' : 'is-away'}>{confirm}</span>
+      </span>
     </Button>
   )
 }

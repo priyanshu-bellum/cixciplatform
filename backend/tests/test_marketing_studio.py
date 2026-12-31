@@ -230,6 +230,45 @@ def test_ai_captions_get_public_facts_and_are_fact_checked(studio, settings, mon
     assert data["source"] == "template" and data["notice"]
 
 
+def test_deleting_an_image_takes_it_out_of_drafts_but_not_out_of_approved_posts(studio):
+    from apps.marketing.models import Post, StudioAsset
+    image = studio.client.post(API + "assets/", {"file": jpeg(), "name": "Bolt square"}, format="multipart").data
+    other = studio.client.post(API + "assets/", {"file": jpeg(), "name": "Bolt wide"}, format="multipart").data
+    draft = studio.client.post(API + "posts/", {"product_ids": [str(studio.product.id)], "asset_ids": [image["id"], other["id"]]}, format="json").data
+    approved = studio.client.post(API + "posts/", {"product_ids": [str(studio.product.id)], "asset_ids": [image["id"]]}, format="json").data
+    Post.objects.filter(pk=approved["id"]).update(status="approved")
+    use = studio.client.get(f"{API}assets/{image['id']}/").data["used_in"]
+    assert use == {"drafts": 1, "held": [{"id": approved["id"], "status": "approved"}]}
+    # An approved post keeps its picture, and the message says which kind of post holds it.
+    refused = studio.client.delete(f"{API}assets/{image['id']}/")
+    assert refused.status_code == 400 and "approved" in str(refused.data)
+    assert Post.objects.get(pk=draft["id"]).asset_ids == [image["id"], other["id"]]      # nothing was changed
+    # Once only drafts use it, it is deleted and the drafts let go of it.
+    assert studio.client.post(f"{API}posts/{approved['id']}/cancel/", {}, format="json").status_code == 200
+    removed = studio.client.delete(f"{API}assets/{image['id']}/")
+    assert removed.status_code == 200 and removed.data == {"removed_from_drafts": 1}
+    assert not StudioAsset.objects.filter(pk=image["id"]).exists()
+    assert [str(value) for value in Post.objects.get(pk=draft["id"]).asset_ids] == [other["id"]]
+    assert studio.client.delete(f"{API}assets/{other['id']}/").data == {"removed_from_drafts": 1}
+
+
+def test_drafts_and_cancelled_posts_can_be_deleted_others_cannot(studio):
+    from apps.marketing.models import Post
+    draft = studio.client.post(API + "posts/", {"product_ids": [str(studio.product.id)], "caption": "Bolt Case is here."}, format="json")
+    assert draft.status_code == 201, draft.data
+    # Captions drafted for a post do not keep it from being deleted.
+    assert studio.client.post(API + "captions/", {"product_ids": [str(studio.product.id)], "post_id": draft.data["id"]}, format="json").status_code == 200
+    assert studio.client.delete(f"{API}posts/{draft.data['id']}/").status_code == 204
+    assert not Post.objects.filter(pk=draft.data["id"]).exists()
+    assert draft.data["id"] not in [row["id"] for row in studio.client.get(API + "posts/").data["results"]]
+
+    kept = studio.client.post(API + "posts/", {"product_ids": [str(studio.product.id)], "caption": "Bolt Case."}, format="json").data
+    Post.objects.filter(pk=kept["id"]).update(status="approved")
+    assert studio.client.delete(f"{API}posts/{kept['id']}/").status_code == 400
+    assert studio.client.post(f"{API}posts/{kept['id']}/cancel/", {}, format="json").status_code == 200
+    assert studio.client.delete(f"{API}posts/{kept['id']}/").status_code == 204
+
+
 def test_one_click_caption_changes_need_ai_and_stay_fact_checked(studio, settings, monkeypatch):
     settings.MARKETING_LLM_API_KEY = "test-key"
     seen = {}

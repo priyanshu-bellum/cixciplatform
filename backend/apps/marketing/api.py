@@ -472,7 +472,19 @@ class AssetViewSet(viewsets.ViewSet):
     def retrieve(self, request, pk=None):
         entity = access.studio_entity(request)
         asset = self._get(entity, pk)
-        return Response({**_asset_row(asset, _names([asset.updated_by])), "design": asset.design})
+        drafts, held = self._use(entity, asset)
+        return Response({**_asset_row(asset, _names([asset.updated_by])), "design": asset.design,
+                         "used_in": {"drafts": len(drafts), "held": [{"id": str(post.id), "status": post.status} for post in held]}})
+
+    @staticmethod
+    def _use(entity, asset):
+        """Posts that carry this image: (drafts, held). A draft can let go of it; a post that is
+        approved, scheduled, being sent or already out cannot. Cancelled posts do not count."""
+        drafts, held = [], []
+        for post in Post.objects.filter(buyer_entity_reference=entity.id).exclude(status=PostStatus.CANCELLED):
+            if str(asset.pk) in [str(value) for value in post.asset_ids]:
+                (drafts if post.status in (PostStatus.DRAFT, PostStatus.REVIEW_REQUIRED) else held).append(post)
+        return drafts, held
 
     def create(self, request):
         entity = access.studio_entity(request, access.CREATE)
@@ -528,18 +540,25 @@ class AssetViewSet(viewsets.ViewSet):
     def destroy(self, request, pk=None):
         entity = access.studio_entity(request, access.CREATE)
         asset = self._get(entity, pk)
-        in_use = [post for post in Post.objects.filter(buyer_entity_reference=entity.id).exclude(status=PostStatus.CANCELLED)
-                  if str(asset.pk) in [str(value) for value in post.asset_ids]]
-        if in_use:
-            raise ValidationError({"detail": f"This image is used by {len(in_use)} post(s). Remove it from them first."})
+        drafts, held = self._use(entity, asset)
+        if held:
+            kinds = sorted({post.get_status_display().lower() for post in held})
+            raise ValidationError({"detail": (
+                f"This is used by {len(held)} post{'s' if len(held) != 1 else ''} that {'are' if len(held) != 1 else 'is'} "
+                f"{' or '.join(kinds)}. A post that was approved or sent keeps its picture; cancel the post first if it has not gone out.")})
         with transaction.atomic():
+            # Drafts let go of the picture; nobody approved them, so nothing approved changes.
+            for post in drafts:
+                post.asset_ids = [value for value in post.asset_ids if str(value) != str(asset.pk)]
+                _changed(post, request.user)
             _retire_media(asset.media_asset)
             if asset.poster_asset:
                 _retire_media(asset.poster_asset)
             BrandProfile.objects.filter(buyer_entity_reference=entity.id, logo_asset=asset.pk).update(logo_asset=None)
-            access.audit("asset.deleted", entity, request.user.id, "StudioAsset", asset.pk)
+            access.audit("asset.deleted", entity, request.user.id, "StudioAsset", asset.pk,
+                         removed_from_drafts=[str(post.id) for post in drafts])
             asset.delete()
-        return Response(status=204)
+        return Response({"removed_from_drafts": len(drafts)}) if drafts else Response(status=204)
 
 
 # ── Brand ─────────────────────────────────────────────────────────────────────

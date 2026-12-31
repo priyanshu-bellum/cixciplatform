@@ -9,6 +9,7 @@ import type { CaptionDraft, Network, Post, StudioAsset, StudioStatus } from '../
 import { Button, ConfirmButton, Field, Icon, Modal, PlayMark, Segmented, StatusTag, VideoPlayer, useToast, when } from '../ui'
 
 const EDITABLE = ['draft', 'review_required', 'approved', 'scheduled']
+const DELETABLE = ['draft', 'review_required', 'cancelled']
 const LIMITS: Record<Network, number> = { instagram: 2200, facebook: 2200, linkedin: 2200 }
 // One-click changes to the caption that is there (AI only; the server keeps the same fact checks).
 const CHANGES: { key: string; label: string; hint: string }[] = [
@@ -147,6 +148,25 @@ export default function ComposeView({ status }: { status: StudioStatus }) {
     const saved = await persist()
     if (!saved) return
     await run(name, () => studioApi.postAction(saved.id, name, body), done)
+  }
+
+  // Removing a post never waits on the unsaved edits in the form: they go with it.
+  const cancelPost = async () => {
+    if (post) await run('cancel', () => studioApi.postAction(post.id, 'cancel'), 'Post cancelled')
+  }
+  const deletePost = async () => {
+    if (!post) return
+    setBusy('delete')
+    try {
+      await studioApi.deletePost(post.id)
+      queryClient.removeQueries({ queryKey: ['studio', 'post', post.id] })
+      await queryClient.invalidateQueries({ queryKey: ['studio', 'posts'] })
+      toast('Post deleted', 'good')
+      navigate('/studio/posts', { replace: true })
+    } catch (error) {
+      toast(errorMessage(error, 'The post could not be deleted.'), 'bad')
+      setBusy('')
+    }
   }
 
   const draftCaptions = async () => {
@@ -479,7 +499,10 @@ export default function ComposeView({ status }: { status: StudioStatus }) {
                 const copy = await run('duplicate', () => studioApi.postAction(post.id, 'duplicate'), 'Copy made')
                 if (copy) navigate(`/studio/compose/${copy.id}`)
               }}>Duplicate</Button>}
-              {editable && <ConfirmButton small busy={busy === 'cancel'} confirm="Yes, cancel it" onConfirm={() => void act('cancel', {}, 'Post cancelled')}>Cancel post</ConfirmButton>}
+              {/* A draft or a cancelled post is deleted for good; an approved or scheduled one is cancelled and kept. */}
+              {can?.create && DELETABLE.includes(post.status)
+                ? <ConfirmButton small busy={busy === 'delete'} confirm="Yes, delete it" onConfirm={() => void deletePost()}>{post.status === 'cancelled' ? 'Delete post' : 'Delete draft'}</ConfirmButton>
+                : editable && <ConfirmButton small busy={busy === 'cancel'} confirm="Yes, cancel it" onConfirm={() => void cancelPost()}>Cancel post</ConfirmButton>}
             </div>
           </div>
         </aside>

@@ -3,7 +3,7 @@ import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { getImageUrl } from '../../../lib/formatters'
-import { clock, errorMessage, studioApi } from '../api'
+import { STATUS_LABEL, clock, errorMessage, studioApi } from '../api'
 import type { StudioAsset, StudioStatus } from '../api'
 import { Button, ConfirmButton, Empty, Modal, PlayMark, VideoPlayer, useToast, when } from '../ui'
 
@@ -17,6 +17,8 @@ export default function LibraryView({ status }: { status: StudioStatus }) {
   const [removing, setRemoving] = useState(false)
   const { data: assets, isLoading } = useQuery({ queryKey: ['studio', 'assets'], queryFn: () => studioApi.assets() })
   const canCreate = !!status.can?.create
+  // Which posts carry the opened picture: drafts let go of it on delete, sent or approved posts keep it.
+  const { data: use } = useQuery({ queryKey: ['studio', 'asset-use', open?.id], queryFn: () => studioApi.assetUse(open?.id as string), enabled: !!open && canCreate, staleTime: 0 })
   const rows = (assets ?? []).filter(asset => asset.kind !== 'logo')
 
   const upload = async (picked: File) => {
@@ -39,12 +41,14 @@ export default function LibraryView({ status }: { status: StudioStatus }) {
   const remove = async (asset: StudioAsset) => {
     setRemoving(true)
     try {
-      await studioApi.deleteAsset(asset.id)
+      const drafts = await studioApi.deleteAsset(asset.id)
       void queryClient.invalidateQueries({ queryKey: ['studio', 'assets'] })
+      void queryClient.invalidateQueries({ queryKey: ['studio', 'posts'] })
       setOpen(null)
-      toast(asset.is_video ? 'Video deleted' : 'Image deleted', 'good')
+      toast(`${asset.is_video ? 'Video' : 'Image'} deleted${drafts ? ` and taken out of ${drafts} draft${drafts === 1 ? '' : 's'}` : ''}`, 'good')
     } catch (error) {
       toast(errorMessage(error, 'It could not be deleted.'), 'bad')
+      void queryClient.invalidateQueries({ queryKey: ['studio', 'asset-use', asset.id] })
     } finally {
       setRemoving(false)
     }
@@ -86,13 +90,26 @@ export default function LibraryView({ status }: { status: StudioStatus }) {
       {open && (
         <Modal title={open.name || 'Untitled'} wide onClose={() => setOpen(null)} actions={
           <>
-            {canCreate && <ConfirmButton busy={removing} confirm="Delete it for good?" onConfirm={() => void remove(open)}>Delete</ConfirmButton>}
+            {canCreate && !use?.held.length && (
+              <ConfirmButton busy={removing} disabled={!use} onConfirm={() => void remove(open)}
+                confirm={use?.drafts ? `Delete it and take it out of ${use.drafts} draft${use.drafts === 1 ? '' : 's'}?` : 'Delete it for good?'}>Delete</ConfirmButton>
+            )}
             {canCreate && open.has_design && <Button onClick={() => navigate(`/studio/editor?asset=${open.id}`)}>{open.is_video ? 'Open the design' : 'Edit'}</Button>}
             {canCreate && <Button tone="primary" onClick={() => navigate(`/studio/compose?assets=${open.id}${open.product_ids.length ? `&products=${open.product_ids.join(',')}` : ''}`)}>Write a post with it</Button>}
           </>
         }>
           {open.is_video ? <VideoPlayer asset={open} className="st-library-full" /> : <img className="st-library-full" src={getImageUrl(open.url, 800)} alt={open.name} />}
           <p className="st-muted">{open.is_video ? `MP4, ${clock(open.duration_ms)}, no sound, ` : ''}{open.width} × {open.height}. Last changed {when(open.updated_at)}{open.updated_by ? ` by ${open.updated_by}` : ''}.</p>
+          {canCreate && !!use?.held.length && (
+            <p className="st-note">
+              This cannot be deleted: a post that was approved or sent keeps its picture.{' '}
+              {use.held.map((post, index) => <Link key={post.id} to={`/studio/compose/${post.id}`} className="st-link">{index ? ', ' : ''}Open the {STATUS_LABEL[post.status].toLowerCase()} post</Link>)}
+              . Cancel a post that has not gone out, then delete this.
+            </p>
+          )}
+          {canCreate && !use?.held.length && !!use?.drafts && (
+            <p className="st-muted">Used in {use.drafts} draft{use.drafts === 1 ? '' : 's'}. Deleting it takes it out of {use.drafts === 1 ? 'that draft' : 'those drafts'}.</p>
+          )}
         </Modal>
       )}
     </div>

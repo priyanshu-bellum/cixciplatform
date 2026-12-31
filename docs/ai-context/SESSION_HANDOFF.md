@@ -2,7 +2,10 @@
 
 Active task: TASK-019 — in_progress.
 
-TASK-117 (2026-12-31, uncommitted): backend marketing/{captions,api}.py, tests/test_marketing_studio.py; frontend
+TASK-118 (2026-12-31, uncommitted): backend marketing/api.py, tests/test_marketing_studio.py; frontend studio api.ts,
+ui.tsx (ConfirmButton), studio.css, views/{LibraryView, ComposeView, PostsView}.tsx. Next: push on request; deploy.
+
+TASK-117 (2026-12-31, pushed to main df56b8c): backend marketing/{captions,api}.py, tests/test_marketing_studio.py; frontend
 studio views/ComposeView.tsx, ui.tsx, studio.css, tests/studio-preview-harness.tsx. Next: user review; try the
 changes with a real model key; commit on request. TASK-114, 115, 116 are pushed to main (ab49146, eca5b80, 062653f, cac23b6).
 

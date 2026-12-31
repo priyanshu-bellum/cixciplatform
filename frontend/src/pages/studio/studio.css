@@ -512,6 +512,13 @@ html.st-open body {
 .st-lane header p, .st-lane-empty { font-size: 12.5px; color: var(--dim); margin-top: 3px !important; }
 .st-post-card { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 12px; padding: 10px; border-radius: 14px; background: var(--well); border: 1px solid transparent; text-decoration: none; transition: border-color 0.15s; }
 .st-post-card:hover { border-color: #54456c; }
+.st-post-row { display: grid; gap: 6px; justify-items: end; }
+.st-post-row .st-post-card { width: 100%; }
+.st-post-delete { padding: 4px 10px !important; font-size: 12px !important; }
+/* A button that asks twice keeps one size for both of its wordings. */
+.st-confirm { display: inline-grid; }
+.st-confirm > span { grid-area: 1 / 1; text-align: center; }
+.st-confirm > .is-away { visibility: hidden; }
 .st-post-cover { width: 72px; height: 72px; border-radius: 10px; overflow: hidden; background: var(--plum-3); display: grid; place-items: center; font-size: 11px; color: var(--dim); }
 .st-post-cover img { width: 100%; height: 100%; object-fit: cover; }
 .st-post-body { display: grid; gap: 4px; justify-items: start; min-width: 0; }
