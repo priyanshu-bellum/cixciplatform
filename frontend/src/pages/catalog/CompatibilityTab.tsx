@@ -221,12 +221,6 @@ export default function CompatibilityTab({
         </Button>
       </Box>
 
-      {/* Suggestions sit above the first page of the unfiltered list only; a search or filter is its own question. */}
-      {!filters.hasActiveFilters && serverPage === 1 && (
-        <RecommendedProducts user={user} onOpen={onManageProduct} onQuickView={onQuickView} selectedIds={selectedIds}
-          onToggleSelect={(p: any) => selection.toggle(String(p.id), activeDeviceId)} />
-      )}
-
       {totalProducts > 0 && (
         <Paper
           variant="outlined"
@@ -279,6 +273,13 @@ export default function CompatibilityTab({
         viewMode={viewMode}
         onViewModeChange={setViewMode}
       />
+
+      {/* Suggestions come after the search and filters, above the first page of the unfiltered list only;
+          a search or filter is its own question. */}
+      {!filters.hasActiveFilters && serverPage === 1 && (
+        <RecommendedProducts user={user} onOpen={onManageProduct} onQuickView={onQuickView} selectedIds={selectedIds}
+          onToggleSelect={(p: any) => selection.toggle(String(p.id), activeDeviceId)} />
+      )}
 
       {isLoading || isPlaceholderData ? (
         <ProductResultsSkeleton viewMode={viewMode} />

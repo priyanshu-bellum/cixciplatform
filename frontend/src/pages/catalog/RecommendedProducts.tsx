@@ -48,6 +48,8 @@ export default function RecommendedProducts({ user, onOpen, onQuickView, selecte
           </ScrollRow>
         </Box>
       ))}
+      {/* The full list starts here; without a name it reads as one more row of suggestions. */}
+      <Typography component="h3" sx={{ fontWeight: 650, fontSize: 16, mb: -1 }}>Everything that fits your devices</Typography>
     </Box>
   )
 }
