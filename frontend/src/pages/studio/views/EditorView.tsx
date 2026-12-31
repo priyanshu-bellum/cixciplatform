@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { errorMessage, loadStudioImage, studioApi } from '../api'
+import { errorMessage, loadStudioImage, studioApi, studioImageNow } from '../api'
 import type { StudioStatus } from '../api'
 import type { Background, Doc, Layer } from '../editor/engine'
 import { SIZES, forgetTextSizes, hitTest, hitTestAll, imageLayer, isDoc, layerSize, mediaIds, newId, renderDoc, resizeDoc, shapeLayer, textLayer } from '../editor/engine'
@@ -14,7 +14,7 @@ import VideoMaker from '../editor/VideoMaker'
 import type { SavedMotion } from '../editor/VideoMaker'
 import type { Edge } from '../editor/Panels'
 import { useImages } from '../editor/useImages'
-import { Button, useToast } from '../ui'
+import { Button, Icon, useToast } from '../ui'
 
 type Drag =
   | { kind: 'move'; id: string; px: number; py: number; x: number; y: number; wasSelected: boolean; moved: boolean }
@@ -225,15 +225,26 @@ export default function EditorView({ status }: { status: StudioStatus }) {
   }, [change])
 
   // ── Adding ─────────────────────────────────────────────────────────────────
+  // Pictures on their way to the canvas; their thumbnails show it until they land.
+  const [arriving, setArriving] = useState<string[]>([])
   const addImage = useCallback(async (media: string) => {
-    const doc = docRef.current
-    if (!doc) return
-    try {
-      const pixels = await loadStudioImage(media)
+    if (!docRef.current) return
+    const place = (pixels: HTMLImageElement) => {
+      const doc = docRef.current
+      if (!doc) return
       const fit = Math.min((doc.w * 0.6) / pixels.naturalWidth, (doc.h * 0.6) / pixels.naturalHeight)
       addLayer(imageLayer(media, pixels.naturalWidth * fit, pixels.naturalHeight * fit))
+    }
+    // Fetched ahead by the panel in most cases: then it is on the canvas in the same frame.
+    const here = studioImageNow(media)
+    if (here) return place(here)
+    setArriving(current => current.includes(media) ? current : [...current, media])
+    try {
+      place(await loadStudioImage(media))
     } catch {
       toast('That image could not be opened.', 'bad')
+    } finally {
+      setArriving(current => current.filter(id => id !== media))
     }
   }, [addLayer, toast])
 
@@ -581,19 +592,22 @@ export default function EditorView({ status }: { status: StudioStatus }) {
           {!sizeKey && <option value="">{doc.w} × {doc.h}</option>}
           {SIZES.map(item => <option key={item.key} value={item.key}>{item.label} · {item.w} × {item.h}</option>)}
         </select>
-        <Button small tone="quiet" onClick={undo} disabled={steps.undo === 0} title="Undo (Ctrl+Z)">Undo</Button>
-        <Button small tone="quiet" onClick={redo} disabled={steps.redo === 0} title="Redo (Ctrl+Shift+Z)">Redo</Button>
+        <span className="st-tool-pair">
+          <button type="button" className="st-tool" onClick={undo} disabled={steps.undo === 0} title="Undo (Ctrl+Z)" aria-label="Undo"><Icon name="undo" /></button>
+          <button type="button" className="st-tool" onClick={redo} disabled={steps.redo === 0} title="Redo (Ctrl+Shift+Z)" aria-label="Redo"><Icon name="redo" /></button>
+        </span>
         {dirty ? <span className="st-unsaved">Unsaved changes</span> : savedId ? <span className="st-saved">Saved</span> : null}
         {doc.h / doc.w > 1.6 && <Button small tone="quiet" aria-pressed={safe} onClick={() => setSafe(!safe)}>{safe ? 'Hide safe area' : 'Show safe area'}</Button>}
         <span className="st-editor-space" />
-        <Button small tone="quiet" onClick={download}>Download</Button>
-        <Button small tone="quiet" onClick={saveAllSizes} disabled={saving} title="Save this design in the other three sizes too">All sizes</Button>
-        <Button small onClick={() => setFilming(true)} title="Turn this design into a short video without sound">Make video</Button>
-        <Button onClick={() => save(false)} busy={saving}>Save image</Button>
-        <Button tone="primary" onClick={() => save(true)} busy={saving}>Save and write the post</Button>
+        <Button small tone="quiet" icon="download" onClick={download}>Download</Button>
+        <Button small tone="quiet" icon="sizes" onClick={saveAllSizes} disabled={saving} title="Save this design in the other three sizes too">All sizes</Button>
+        <Button small tone="quiet" icon="video" onClick={() => setFilming(true)} title="Turn this design into a short video without sound">Make video</Button>
+        <i className="st-bar-rule" aria-hidden="true" />
+        <Button small icon="save" onClick={() => save(false)} busy={saving}>Save image</Button>
+        <Button small tone="primary" icon="send" onClick={() => save(true)} busy={saving}>Save and write the post</Button>
       </div>
       <div className="st-editor-body">
-        <AddPanel products={products} uploads={uploads} facts={facts} uploading={uploading} used={usedMedia}
+        <AddPanel products={products} uploads={uploads} facts={facts} uploading={uploading} used={usedMedia} arriving={arriving.join(',')}
           onImage={addImage} onRemoveImage={removeMedia} onText={addText} onShape={addShape} onUpload={upload} onLook={applyLook} />
         <div className="st-editor-stage" ref={stage}>
           <div className="st-canvas-wrap" style={{ width: doc.w * scale, height: doc.h * scale }}>
@@ -617,12 +631,12 @@ export default function EditorView({ status }: { status: StudioStatus }) {
                 <div className="st-quick" role="toolbar" aria-label="Selected layer" onPointerDown={event => event.stopPropagation()} onDoubleClick={event => event.stopPropagation()}
                   style={{ left: Math.min(Math.max(selected.x * scale, 150), doc.w * scale - 150), top: selected.y * scale - reach - 62 < 6 ? Math.min(selected.y * scale + reach + 14, doc.h * scale - 44) : selected.y * scale - reach - 62 }}>
                   {selected.type === 'image' && (
-                    <button type="button" onClick={() => patchLayer(selected.id, { knockout: !selected.knockout })}>{selected.knockout ? 'Background back' : 'Remove background'}</button>
+                    <button type="button" onClick={() => patchLayer(selected.id, { knockout: !selected.knockout })}><Icon name="cut" size={15} />{selected.knockout ? 'Background back' : 'Remove background'}</button>
                   )}
-                  <button type="button" onClick={() => duplicateLayer(selected.id)}>Duplicate</button>
-                  <button type="button" onClick={() => orderLayer(selected.id, 1)} title="Bring forward">Forward</button>
-                  <button type="button" onClick={() => orderLayer(selected.id, -1)} title="Send back">Back</button>
-                  <button type="button" className="is-danger" onClick={() => removeLayer(selected.id)} title="Remove (Delete)">Remove</button>
+                  <button type="button" onClick={() => duplicateLayer(selected.id)} title="Duplicate" aria-label="Duplicate"><Icon name="copy" size={15} /></button>
+                  <button type="button" onClick={() => orderLayer(selected.id, 1)} title="Bring forward" aria-label="Bring forward"><Icon name="forward" size={15} /></button>
+                  <button type="button" onClick={() => orderLayer(selected.id, -1)} title="Send back" aria-label="Send back"><Icon name="backward" size={15} /></button>
+                  <button type="button" className="is-danger" onClick={() => removeLayer(selected.id)} title="Remove (Delete)" aria-label="Remove"><Icon name="trash" size={15} /></button>
                 </div>
               )}
             </div>

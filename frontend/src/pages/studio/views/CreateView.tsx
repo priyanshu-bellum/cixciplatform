@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { getImageUrl } from '../../../lib/formatters'
-import { studioApi } from '../api'
+import { studioApi, warmStudioImages } from '../api'
 import type { StudioProduct, StudioStatus } from '../api'
 import DocPreview from '../editor/DocPreview'
 import { SIZES } from '../editor/engine'
@@ -11,7 +11,7 @@ import type { Doc } from '../editor/engine'
 import { LOOKS, STUDIO_ACCENT } from '../editor/looks'
 import type { Look, LookInput } from '../editor/looks'
 import { useImages } from '../editor/useImages'
-import { Button, Empty, Segmented } from '../ui'
+import { Button, Empty, Icon, Segmented } from '../ui'
 
 const MAX_PRODUCTS = 6
 
@@ -130,6 +130,20 @@ export default function CreateView({ status }: { status: StudioStatus }) {
     // tick: the pixels arrive after the first render
   } : null, [lead, frame, brand, accent, image, pixels, logo, tick]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // The picture a click would need next is fetched before the click: the first image of each
+  // product on the shelf, then every image of the chosen one.
+  const shelf = (data?.results ?? []).map(product => product.images[0]?.asset_id).filter(Boolean).join(',')
+  useEffect(() => { if (shelf) warmStudioImages(shelf.split(',')) }, [shelf])
+  const gallery = (lead?.images ?? []).map(item => item.asset_id).join(',')
+  useEffect(() => { if (gallery) warmStudioImages(gallery.split(','), true) }, [gallery])
+
+  // While a newly chosen picture is still coming, the stage keeps the last one under a veil
+  // instead of flashing a look with nothing in it.
+  const coming = !!image && !pixels
+  const [steady, setSteady] = useState<LookInput | null>(null)
+  if (!coming && steady !== input) setSteady(input)
+  const staged = coming ? steady ?? input : input
+
   const toggle = (product: StudioProduct) => {
     setImageIndex(0)
     setChosen(current => current.some(item => item.id === product.id)
@@ -149,15 +163,18 @@ export default function CreateView({ status }: { status: StudioStatus }) {
   const pages = data ? Math.ceil(data.count / data.page_size) : 1
   const canCreate = !!status.can?.create
   const current = LOOKS.find(item => item.key === look) ?? LOOKS[0]
-  const docs = useMemo(() => input ? new Map(LOOKS.map(item => [item.key, item.build(input)])) : null, [input])
+  const docs = useMemo(() => staged ? new Map(LOOKS.map(item => [item.key, item.build(staged)])) : null, [staged])
 
   return (
     <div className="st-create">
       <section className="st-shelf" aria-label="Your products">
         <h1 className="st-h1">What are we posting?</h1>
         <p className="st-sub">These are the products you have added. Pick one, or a few for a group post.</p>
-        <input className="st-input st-search" type="search" placeholder="Search by name, SKU or brand" value={search}
-          onChange={event => setSearch(event.target.value)} aria-label="Search your products" />
+        <label className="st-search">
+          <Icon name="search" />
+          <input className="st-input" type="search" placeholder="Search by name, SKU or brand" value={search}
+            onChange={event => setSearch(event.target.value)} aria-label="Search your products" />
+        </label>
         {chosen.length > 0 && (
           <p className="st-chosen">
             <span>{chosen.length === 1 ? '1 product chosen' : `${chosen.length} products chosen for a group post`}{chosen.length >= MAX_PRODUCTS ? ' (the most a post takes)' : ''}</span>
@@ -174,7 +191,8 @@ export default function CreateView({ status }: { status: StudioStatus }) {
           {products.map(product => {
             const on = chosen.some(item => item.id === product.id)
             return (
-              <button key={product.id} type="button" className={`st-tile${on ? ' is-on' : ''}`} aria-pressed={on} onClick={() => toggle(product)}>
+              <button key={product.id} type="button" className={`st-tile${on ? ' is-on' : ''}`} aria-pressed={on} onClick={() => toggle(product)}
+                onPointerEnter={() => product.images[0] && warmStudioImages([product.images[0].asset_id], true)}>
                 <span className="st-tile-art">
                   {product.images[0]
                     ? <img src={getImageUrl(product.images[0].url, 400)} alt="" loading="lazy" />
@@ -200,7 +218,7 @@ export default function CreateView({ status }: { status: StudioStatus }) {
           <Showreel products={products} brandName={brand?.brand_name ?? ''} accent={accent} canCreate={canCreate}
             onBlank={() => open(true)} onPick={(product, key) => { setChosen([product]); setImageIndex(0); setLook(key) }} />
         )}
-        {lead && input && docs && (
+        {lead && staged && docs && (
           <>
             <div className="st-stage-head">
               <div>
@@ -210,7 +228,7 @@ export default function CreateView({ status }: { status: StudioStatus }) {
                 </p>
               </div>
               <div className="st-stage-go">
-                {canCreate && <Button tone="primary" onClick={() => open()}>Open in the editor</Button>}
+                {canCreate && <Button tone="primary" icon="create" onClick={() => open()}>Open in the editor</Button>}
                 {canCreate && <Button tone="quiet" onClick={() => open(true)}>Blank canvas</Button>}
               </div>
             </div>
@@ -221,6 +239,7 @@ export default function CreateView({ status }: { status: StudioStatus }) {
                 <div className="st-thumbs" aria-label="Product images">
                   {lead.images.map((item, index) => (
                     <button key={item.asset_id} type="button" className={index === imageIndex ? 'is-on' : ''} onClick={() => setImageIndex(index)}
+                      onPointerEnter={() => warmStudioImages([item.asset_id], true)}
                       aria-label={`Use image ${index + 1}`} aria-pressed={index === imageIndex}>
                       <img src={getImageUrl(item.url, 200)} alt="" loading="lazy" />
                     </button>
@@ -229,18 +248,18 @@ export default function CreateView({ status }: { status: StudioStatus }) {
               )}
             </div>
             {lead.images.length === 0 && <p className="st-note">CIXCI has no image for this product. You can still write a post and add your own image in the editor.</p>}
-            <div className="st-hero" ref={heroRef}>
+            <div className={`st-hero${coming ? ' is-coming' : ''}`} ref={heroRef} aria-busy={coming}>
               <div className="st-stage-lamp" aria-hidden="true" />
-              <button type="button" key={`${look}:${size}:${image?.asset_id ?? ''}`} className="st-hero-shot" onClick={() => canCreate && open()}
+              <button type="button" key={`${look}:${size}:${staged.image?.media ?? ''}`} className="st-hero-shot" onClick={() => canCreate && open()}
                 aria-label={`Open the ${current.label} look in the editor`}>
-                <DocPreview doc={docs.get(current.key) ?? current.build(input)} width={heroWidth} />
+                <DocPreview doc={docs.get(current.key) ?? current.build(staged)} width={heroWidth} />
               </button>
             </div>
             <div className="st-strip" role="radiogroup" aria-label="Look">
               {LOOKS.map(item => (
                 <button key={item.key} type="button" role="radio" aria-checked={item.key === look} className={`st-strip-item${item.key === look ? ' is-on' : ''}`}
                   onClick={() => setLook(item.key)} title={item.hint}>
-                  <DocPreview doc={docs.get(item.key) ?? item.build(input)} width={size === 'landscape' ? 132 : size === 'story' ? 62 : 92} />
+                  <DocPreview doc={docs.get(item.key) ?? item.build(staged)} width={size === 'landscape' ? 132 : size === 'story' ? 62 : 92} />
                   <span>{item.label}</span>
                 </button>
               ))}

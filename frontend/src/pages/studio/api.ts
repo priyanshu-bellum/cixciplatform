@@ -105,7 +105,9 @@ export const useStudioStatus = (enabled: boolean) => useQuery({
 const bitmaps = new Map<string, Promise<HTMLImageElement>>()
 const fromBlob = (blob: Blob) => new Promise<HTMLImageElement>((resolve, reject) => {
   const image = new Image()
-  image.onload = () => resolve(image)
+  // Decoded here, off the first paint: a picture that is only loaded still stalls the canvas the
+  // first time it is drawn.
+  image.onload = () => { image.decode().catch(() => undefined).then(() => resolve(image)) }
   image.onerror = () => reject(new Error('The image could not be read.'))
   image.src = URL.createObjectURL(blob)
 })
@@ -122,19 +124,46 @@ const shrink = async (image: HTMLImageElement) => {
   const ctx = canvas.getContext('2d') as CanvasRenderingContext2D
   ctx.imageSmoothingQuality = 'high'
   ctx.drawImage(image, 0, 0, canvas.width, canvas.height)
-  const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'))
+  // WebP keeps the transparency and is written several times faster than PNG (a browser that
+  // cannot write it answers with PNG).
+  const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/webp', 0.96))
   URL.revokeObjectURL(image.src)
   return blob ? fromBlob(blob) : image
 }
+
+const ready = new Map<string, HTMLImageElement>()
+/** The picture when it is already here; nothing is fetched. */
+export const studioImageNow = (mediaAssetId: string) => ready.get(mediaAssetId)
 
 export const loadStudioImage = (mediaAssetId: string): Promise<HTMLImageElement> => {
   let pending = bitmaps.get(mediaAssetId)
   if (!pending) {
     pending = api.get(`${base}/media/${mediaAssetId}/`, { responseType: 'blob' }).then(response => fromBlob(response.data)).then(shrink)
-    pending.catch(() => bitmaps.delete(mediaAssetId))
+    pending.then(image => ready.set(mediaAssetId, image)).catch(() => bitmaps.delete(mediaAssetId))
     bitmaps.set(mediaAssetId, pending)
   }
   return pending
+}
+
+// Pictures the user is likely to pick next are fetched ahead, two at a time and behind
+// everything the page itself asks for, so a click puts them on the canvas at once.
+const WARM_AT_ONCE = 2
+const waiting: string[] = []
+let warming = 0
+const warmNext = () => {
+  while (warming < WARM_AT_ONCE && waiting.length) {
+    const id = waiting.shift() as string
+    if (bitmaps.has(id)) continue
+    warming += 1
+    loadStudioImage(id).catch(() => undefined).then(() => { warming -= 1; warmNext() })
+  }
+}
+export const warmStudioImages = (mediaAssetIds: string[], first = false) => {
+  const fresh = mediaAssetIds.filter(id => id && !bitmaps.has(id) && !waiting.includes(id))
+  if (!fresh.length) return
+  if (first) waiting.unshift(...fresh)
+  else waiting.push(...fresh)
+  warmNext()
 }
 
 // A stored file as an address a <video> or a download link can use.

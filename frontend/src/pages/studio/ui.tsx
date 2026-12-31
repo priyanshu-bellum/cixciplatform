@@ -7,13 +7,55 @@ import { getImageUrl } from '../../lib/formatters'
 import type { PostStatus, StudioAsset } from './api'
 import { STATUS_LABEL, clock, loadStudioFile } from './api'
 
-type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { tone?: 'primary' | 'plain' | 'quiet' | 'danger'; small?: boolean; busy?: boolean }
+// The studio's own line icons: one weight, one corner, drawn on a 24 grid.
+const ICONS = {
+  create: 'M12 3v4M12 17v4M3 12h4M17 12h4M6.5 6.5l2.5 2.5M15 15l2.5 2.5M17.5 6.5 15 9M9 15l-2.5 2.5',
+  library: 'M4 5h7v7H4zM13 5h7v4h-7zM13 11h7v8h-7zM4 14h7v5H4z',
+  posts: 'M4 12 20 4l-5 16-3.5-6.5zM11.5 13.500 20 4',
+  brand: 'M12 3a9 9 0 1 0 0 18c1.4 0 2-1 2-2 0-1.600-1.300-1.800-1.300-3 0-1 .800-1.700 2-1.700H17a4 4 0 0 0 4-4c0-4-4-7.300-9-7.300zM7.500 12h.010M9.500 8h.010M14.500 7.500h.010',
+  accounts: 'M9.500 14.500 14.500 9.500M10.500 6.500l1-1a4.200 4.200 0 0 1 6 6l-1 1M13.500 17.500l-1 1a4.200 4.200 0 0 1-6-6l1-1',
+  back: 'M10 6 4 12l6 6M4 12h16',
+  image: 'M4 5h16v14H4zM4 16l4.500-4.500 3.500 3.500 3-3 5 5M9 9.500h.010',
+  text: 'M5 6V4h14v2M12 4v16M9 20h6',
+  shape: 'M4 13h8v8H4zM16 12a4.500 4.500 0 1 0 0-9 4.500 4.500 0 0 0 0 9z',
+  look: 'M12 3 3 8l9 5 9-5zM3 12.500l9 5 9-5M3 17l9 5 9-5',
+  upload: 'M12 16V4M7 9l5-5 5 5M4 17v3h16v-3',
+  undo: 'M9 7 4 12l5 5M4 12h10a6 6 0 0 1 0 12h-2',
+  redo: 'm15 7 5 5-5 5M20 12H10a6 6 0 0 0 0 12h2',
+  download: 'M12 4v12M7 11l5 5 5-5M4 20h16',
+  sizes: 'M4 4h10v10H4zM14 10h6v10H10v-6',
+  video: 'M4 6h11v12H4zM15 10l5-3v10l-5-3',
+  save: 'M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6',
+  send: 'M4 12 20 4l-5 16-3.500-6.500zM11.500 13.500 20 4',
+  eye: 'M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12zM12 14.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5z',
+  eyeOff: 'M4 4l16 16M9.500 6A8.800 8.800 0 0 1 12 5.500c6 0 9.500 6.500 9.500 6.500a15 15 0 0 1-2.800 3.500M6.200 7.800A15 15 0 0 0 2.500 12S6 18.500 12 18.500c1.200 0 2.300-.200 3.300-.600',
+  lock: 'M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3',
+  unlock: 'M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 6.700-1.400',
+  trash: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10.500 11v5M13.500 11v5',
+  copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
+  forward: 'M12 20V5M6 11l6-6 6 6',
+  backward: 'M12 4v15M6 13l6 6 6-6',
+  cut: 'M4 4l16 16M20 4 4 20M12 12h.010',
+  check: 'M5 12.500 10 17.500 19 7',
+  plus: 'M12 5v14M5 12h14',
+  search: 'M10.500 17a6.500 6.500 0 1 0 0-13 6.500 6.500 0 0 0 0 13zM15.500 15.500 20 20',
+} as const
+export type IconName = keyof typeof ICONS
 
-export function Button({ tone = 'plain', small, busy, className = '', children, disabled, ...rest }: ButtonProps) {
+export function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
+  return (
+    <svg className="st-icon" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75"
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d={ICONS[name]} /></svg>
+  )
+}
+
+type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { tone?: 'primary' | 'plain' | 'quiet' | 'danger'; small?: boolean; busy?: boolean; icon?: IconName }
+
+export function Button({ tone = 'plain', small, busy, icon, className = '', children, disabled, ...rest }: ButtonProps) {
   return (
     <button type="button" {...rest} disabled={disabled || busy}
       className={`st-btn is-${tone}${small ? ' is-sm' : ''}${busy ? ' is-busy' : ''} ${className}`}>
-      {children}
+      {icon && <Icon name={icon} size={small ? 16 : 18} />}{children}
     </button>
   )
 }

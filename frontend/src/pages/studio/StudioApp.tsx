@@ -8,7 +8,8 @@ import { useAuthStore } from '../../stores/authStore'
 import { loadStudioImage, studioApi, useStudioStatus } from './api'
 import type { StudioStatus } from './api'
 import Splash from './Splash'
-import { Button, ToastHost } from './ui'
+import { Button, Icon, ToastHost } from './ui'
+import type { IconName } from './ui'
 import './studio.css'
 
 const CreateView = lazy(() => import('./views/CreateView'))
@@ -19,12 +20,12 @@ const LibraryView = lazy(() => import('./views/LibraryView'))
 const BrandView = lazy(() => import('./views/BrandView'))
 const AccountsView = lazy(() => import('./views/AccountsView'))
 
-const DOCK = [
-  { to: '/studio', label: 'Create', end: true },
-  { to: '/studio/library', label: 'Library' },
-  { to: '/studio/posts', label: 'Posts' },
-  { to: '/studio/brand', label: 'Brand' },
-  { to: '/studio/accounts', label: 'Accounts' },
+const DOCK: { to: string; label: string; icon: IconName; end?: boolean }[] = [
+  { to: '/studio', label: 'Create', icon: 'create', end: true },
+  { to: '/studio/library', label: 'Library', icon: 'library' },
+  { to: '/studio/posts', label: 'Posts', icon: 'posts' },
+  { to: '/studio/brand', label: 'Brand', icon: 'brand' },
+  { to: '/studio/accounts', label: 'Accounts', icon: 'accounts' },
 ]
 
 // Making a post is three rooms in a row; the top bar says which one this is.
@@ -164,7 +165,7 @@ export default function StudioApp() {
               <Steps />
               <div className="st-top-right">
                 <span className="st-top-company">{status.company_name}</span>
-                <Button tone="quiet" small onClick={leave}>Back to CIXCI</Button>
+                <Button tone="quiet" small icon="back" onClick={leave}>Back to CIXCI</Button>
               </div>
             </header>
             <main className="st-main">
@@ -184,7 +185,9 @@ export default function StudioApp() {
             </main>
             <nav className="st-dock" aria-label="Studio">
               {DOCK.map(item => (
-                <NavLink key={item.to} to={item.to} end={item.end} className={({ isActive }) => (isActive ? 'is-on' : '')}>{item.label}</NavLink>
+                <NavLink key={item.to} to={item.to} end={item.end} className={({ isActive }) => (isActive ? 'is-on' : '')}>
+                  <Icon name={item.icon} size={20} /><span>{item.label}</span>
+                </NavLink>
               ))}
             </nav>
           </>

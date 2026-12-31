@@ -1,9 +1,11 @@
 // Side panels of the image editor: what can be added (left) and the selected layer's settings (right).
-import { memo, useRef } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { getImageUrl } from '../../../lib/formatters'
+import { warmStudioImages } from '../api'
 import type { StudioAsset, StudioProduct } from '../api'
-import { Button, Segmented } from '../ui'
+import { Button, Icon, Segmented } from '../ui'
+import type { IconName } from '../ui'
 import type { Background, Doc, FontKey, ImageLayer, Layer, ShapeLayer, TextLayer } from './engine'
 import { FONTS } from './engine'
 import { LOOKS } from './looks'
@@ -60,13 +62,23 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
 
 // ── Left: add things ─────────────────────────────────────────────────────────
 
+type Drawer = 'images' | 'text' | 'shapes' | 'looks'
+const DRAWERS: { key: Drawer; label: string; icon: IconName }[] = [
+  { key: 'images', label: 'Images', icon: 'image' }, { key: 'text', label: 'Text', icon: 'text' },
+  { key: 'shapes', label: 'Shapes', icon: 'shape' }, { key: 'looks', label: 'Looks', icon: 'look' },
+]
+const SHAPES: { shape: 'rect' | 'circle' | 'pill' | 'burst'; label: string }[] = [
+  { shape: 'rect', label: 'Block' }, { shape: 'circle', label: 'Circle' }, { shape: 'pill', label: 'Pill' }, { shape: 'burst', label: 'Burst' },
+]
+
 export interface Facts { name: string; device: string; msrp: string | null; brand: string }
 
-function AddPanelInner({ products, uploads, facts, used, onImage, onRemoveImage, onText, onShape, onUpload, onLook, uploading }: {
+function AddPanelInner({ products, uploads, facts, used, arriving, onImage, onRemoveImage, onText, onShape, onUpload, onLook, uploading }: {
   products: StudioProduct[]
   uploads: StudioAsset[]
   facts: Facts
   used: string            // media ids on the canvas, comma separated
+  arriving: string        // media ids being fetched for the canvas, comma separated
   onImage: (media: string) => void
   onRemoveImage: (media: string) => void
   onText: (text: string, kind: 'heading' | 'line' | 'label') => void
@@ -77,9 +89,14 @@ function AddPanelInner({ products, uploads, facts, used, onImage, onRemoveImage,
 }) {
   const file = useRef<HTMLInputElement>(null)
   const onCanvas = new Set(used ? used.split(',') : [])
+  const onTheWay = new Set(arriving ? arriving.split(',') : [])
+  // Every picture offered here is fetched ahead, so a click lands on the canvas at once.
+  const offered = [...products.flatMap(product => product.images.map(image => image.asset_id)), ...uploads.map(asset => asset.media_asset)].join(',')
+  useEffect(() => { if (offered) warmStudioImages(offered.split(',')) }, [offered])
   const thumb = (media: string, url: string, label: string) => (
-    <span key={media} className={`st-add-thumb${onCanvas.has(media) ? ' is-on' : ''}`}>
-      <button type="button" onClick={() => onImage(media)} aria-label={`Add ${label}`} title={onCanvas.has(media) ? 'On the canvas. Click to add it again' : 'Add to the canvas'}>
+    <span key={media} className={`st-add-thumb${onCanvas.has(media) ? ' is-on' : ''}${onTheWay.has(media) ? ' is-arriving' : ''}`}>
+      <button type="button" onClick={() => onImage(media)} onPointerEnter={() => warmStudioImages([media], true)} aria-busy={onTheWay.has(media)}
+        aria-label={`Add ${label}`} title={onTheWay.has(media) ? 'Coming to the canvas' : onCanvas.has(media) ? 'On the canvas. Click to add it again' : 'Add to the canvas'}>
         <img src={getImageUrl(url, 200)} alt="" loading="lazy" />
       </button>
       {onCanvas.has(media) && <button type="button" className="st-add-thumb-x" onClick={() => onRemoveImage(media)} aria-label={`Remove ${label} from the canvas`} title="Remove from the canvas">×</button>}
@@ -91,61 +108,84 @@ function AddPanelInner({ products, uploads, facts, used, onImage, onRemoveImage,
     ...(facts.msrp ? [{ label: 'MSRP', text: `MSRP $${facts.msrp}`, kind: 'label' as const }] : []),
     ...(facts.brand ? [{ label: 'Your name', text: facts.brand, kind: 'line' as const }] : []),
   ]
+  // One drawer open at a time, so the thing being added is never a scroll away.
+  const [drawer, setDrawer] = useState<Drawer>('images')
   return (
     <aside className="st-panel st-panel-add" aria-label="Add to the image">
-      <Group title="Product images">
-        {products.length === 0 && <p className="st-muted">No product chosen for this image.</p>}
-        {products.map(product => (
-          <div key={product.id} className="st-add-product">
-            <span className="st-add-product-name">{product.name}</span>
-            <div className="st-add-images">
-              {product.images.map(image => thumb(image.asset_id, image.url, `image of ${product.name}`))}
-              {product.images.length === 0 && <span className="st-muted">No image on file</span>}
-            </div>
-          </div>
+      <div className="st-drawers" role="tablist" aria-label="What to add">
+        {DRAWERS.map(item => (
+          <button key={item.key} type="button" role="tab" aria-selected={drawer === item.key} className={drawer === item.key ? 'is-on' : ''} onClick={() => setDrawer(item.key)}>
+            <Icon name={item.icon} size={19} /><span>{item.label}</span>
+          </button>
         ))}
-      </Group>
-      <Group title="Text">
-        <div className="st-row">
-          <Button small onClick={() => onText('Your headline', 'heading')}>Heading</Button>
-          <Button small onClick={() => onText('A line of text', 'line')}>Line</Button>
-          <Button small onClick={() => onText('Label', 'label')}>Label</Button>
-        </div>
-        {factChips.length > 0 && (
-          <>
-            <p className="st-muted">From the product record</p>
-            <div className="st-row">
-              {factChips.map(chip => <button key={chip.label} type="button" className="st-chip" onClick={() => onText(chip.text, chip.kind)}>{chip.label}</button>)}
+      </div>
+      {drawer === 'images' && (
+        <>
+          <Group title="Product images">
+            {products.length === 0 && <p className="st-muted">No product chosen for this image.</p>}
+            {products.map(product => (
+              <div key={product.id} className="st-add-product">
+                <span className="st-add-product-name">{product.name}</span>
+                <div className="st-add-images">
+                  {product.images.map(image => thumb(image.asset_id, image.url, `image of ${product.name}`))}
+                  {product.images.length === 0 && <span className="st-muted">No image on file</span>}
+                </div>
+              </div>
+            ))}
+          </Group>
+          <Group title="Your images">
+            <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" hidden
+              onChange={event => { const picked = event.target.files?.[0]; if (picked) onUpload(picked); event.target.value = '' }} />
+            <Button small icon="upload" busy={uploading} onClick={() => file.current?.click()}>{uploading ? 'Uploading' : 'Upload an image'}</Button>
+            <div className="st-add-images">
+              {uploads.map(asset => thumb(asset.media_asset, asset.url, asset.name || asset.kind))}
             </div>
-          </>
-        )}
-      </Group>
-      <Group title="Shapes">
-        <div className="st-row">
-          <Button small onClick={() => onShape('rect')}>Block</Button>
-          <Button small onClick={() => onShape('circle')}>Circle</Button>
-          <Button small onClick={() => onShape('pill')}>Pill</Button>
-          <Button small onClick={() => onShape('burst')}>Burst</Button>
-        </div>
-      </Group>
-      <Group title="Your images">
-        <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" hidden
-          onChange={event => { const picked = event.target.files?.[0]; if (picked) onUpload(picked); event.target.value = '' }} />
-        <Button small busy={uploading} onClick={() => file.current?.click()}>{uploading ? 'Uploading' : 'Upload an image'}</Button>
-        <div className="st-add-images">
-          {uploads.map(asset => thumb(asset.media_asset, asset.url, asset.name || asset.kind))}
-        </div>
-      </Group>
-      <Group title="Looks">
-        <p className="st-muted">A look replaces what is on the canvas.</p>
-        <div className="st-look-chips">
-          {LOOKS.map(look => (
-            <button key={look.key} type="button" onClick={() => onLook(look.key)}>
-              <i style={{ background: `linear-gradient(135deg, ${look.swatch[0]}, ${look.swatch[1]})` }} />{look.label}
-            </button>
-          ))}
-        </div>
-      </Group>
+          </Group>
+        </>
+      )}
+      {drawer === 'text' && (
+        <>
+          <Group title="Add text">
+            <div className="st-type-picks">
+              <button type="button" className="is-heading" onClick={() => onText('Your headline', 'heading')}>Heading</button>
+              <button type="button" className="is-line" onClick={() => onText('A line of text', 'line')}>A line of text</button>
+              <button type="button" className="is-label" onClick={() => onText('Label', 'label')}><span>Label</span></button>
+            </div>
+          </Group>
+          {factChips.length > 0 && (
+            <Group title="From the product record">
+              <div className="st-facts">
+                {factChips.map(chip => (
+                  <button key={chip.label} type="button" onClick={() => onText(chip.text, chip.kind)}>
+                    <small>{chip.label}</small><span>{chip.text}</span>
+                  </button>
+                ))}
+              </div>
+            </Group>
+          )}
+        </>
+      )}
+      {drawer === 'shapes' && (
+        <Group title="Add a shape">
+          <div className="st-shape-picks">
+            {SHAPES.map(item => (
+              <button key={item.shape} type="button" onClick={() => onShape(item.shape)}><i className={`is-${item.shape}`} /><span>{item.label}</span></button>
+            ))}
+          </div>
+        </Group>
+      )}
+      {drawer === 'looks' && (
+        <Group title="Looks">
+          <p className="st-muted">A look replaces what is on the canvas.</p>
+          <div className="st-look-chips">
+            {LOOKS.map(look => (
+              <button key={look.key} type="button" onClick={() => onLook(look.key)} title={look.hint}>
+                <i style={{ background: `linear-gradient(135deg, ${look.swatch[0]}, ${look.swatch[1]})` }} /><span>{look.label}</span>
+              </button>
+            ))}
+          </div>
+        </Group>
+      )}
     </aside>
   )
 }
@@ -171,10 +211,10 @@ function Arrange({ onOrder, onDuplicate, onDelete, onAlign }: {
         {EDGES.map(item => <button key={item.edge} type="button" onClick={() => onAlign(item.edge)}>{item.label}</button>)}
       </div>
       <div className="st-row">
-        <Button small onClick={() => onOrder(1)}>Forward</Button>
-        <Button small onClick={() => onOrder(-1)}>Back</Button>
-        <Button small onClick={onDuplicate}>Duplicate</Button>
-        <Button small tone="danger" onClick={onDelete}>Delete</Button>
+        <Button small icon="forward" onClick={() => onOrder(1)}>Forward</Button>
+        <Button small icon="backward" onClick={() => onOrder(-1)}>Back</Button>
+        <Button small icon="copy" onClick={onDuplicate}>Duplicate</Button>
+        <Button small icon="trash" tone="danger" onClick={onDelete}>Delete</Button>
       </div>
     </Group>
   )
@@ -185,7 +225,7 @@ function ImageSettings({ layer, doc, patch }: { layer: ImageLayer; doc: Doc; pat
   return (
     <>
       <Group title="Background">
-        <Button small tone={layer.knockout ? 'plain' : 'primary'} onClick={() => patch({ knockout: !layer.knockout })}>
+        <Button small icon="cut" tone={layer.knockout ? 'plain' : 'primary'} onClick={() => patch({ knockout: !layer.knockout })}>
           {layer.knockout ? 'Put the background back' : 'Remove the background'}
         </Button>
         {layer.knockout && <Range label="How much to remove" min={6} max={90} value={layer.tolerance} onChange={value => patch({ tolerance: value }, 'tolerance')} />}
@@ -349,14 +389,14 @@ function SettingsPanelInner({ doc, selected, accent, names, patchLayer, setBackg
           {[...doc.layers].reverse().map(layer => (
             <li key={layer.id}>
               <button type="button" className={layer.id === selected?.id ? 'is-on' : ''} onClick={() => onSelect(layer.id)}>
-                <span className="st-layer-kind">{layer.type === 'text' ? 'T' : layer.type === 'image' ? '▣' : '◆'}</span>
+                <span className="st-layer-kind"><Icon name={layer.type === 'text' ? 'text' : layer.type === 'image' ? 'image' : 'shape'} size={15} /></span>
                 <span className={layer.hidden ? 'is-off' : ''}>{layerName(layer, names)}</span>
               </button>
               <button type="button" className="st-layer-flag" aria-pressed={!!layer.hidden} onClick={() => patchLayer(layer.id, { hidden: !layer.hidden })}
-                title={layer.hidden ? 'Show' : 'Hide'}>{layer.hidden ? 'Show' : 'Hide'}</button>
+                title={layer.hidden ? 'Show' : 'Hide'} aria-label={layer.hidden ? 'Show' : 'Hide'}><Icon name={layer.hidden ? 'eyeOff' : 'eye'} size={15} /></button>
               <button type="button" className="st-layer-flag" aria-pressed={!!layer.locked} onClick={() => patchLayer(layer.id, { locked: !layer.locked })}
-                title={layer.locked ? 'Unlock' : 'Lock in place'}>{layer.locked ? 'Unlock' : 'Lock'}</button>
-              <button type="button" className="st-layer-flag is-x" onClick={() => onDelete(layer.id)} aria-label={`Remove ${layerName(layer, names)}`} title="Remove">×</button>
+                title={layer.locked ? 'Unlock' : 'Lock in place'} aria-label={layer.locked ? 'Unlock' : 'Lock in place'}><Icon name={layer.locked ? 'lock' : 'unlock'} size={15} /></button>
+              <button type="button" className="st-layer-flag is-x" onClick={() => onDelete(layer.id)} aria-label={`Remove ${layerName(layer, names)}`} title="Remove"><Icon name="trash" size={15} /></button>
             </li>
           ))}
         </ol>
