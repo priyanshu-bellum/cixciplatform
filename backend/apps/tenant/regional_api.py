@@ -91,5 +91,5 @@ class OperatingRegionViewSet(CheckAccessMixin, viewsets.ModelViewSet):
             fee = fees[vendor.id]
             results.append({"id": str(vendor.id), "name": vendor.display_name or vendor.name,
                 "region_code": region.code, "fee_amount": str(fee.fee_amount), "currency": fee.currency,
-                "fee_type": fee.fee_type})
+                "fee_type": fee.fee_type, "product_fee_count": fee.product_fees.count()})
         return Response({**regional_setup_status(entity.company_id, entity.id, resolved=(region, rules)), "results": results})

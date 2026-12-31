@@ -10,18 +10,15 @@ import FormControl from '@mui/material/FormControl'
 import InputLabel from '@mui/material/InputLabel'
 import Select from '@mui/material/Select'
 import MenuItem from '@mui/material/MenuItem'
+import Alert from '@mui/material/Alert'
 import api from '../../lib/apiClient'
 import { useSnackbar } from '../../components/feedback/SnackbarProvider'
 import { useAuthStore } from '../../stores/authStore'
 import { useQuery } from '@tanstack/react-query'
 import { useSupplierCompanies } from '../../hooks/useSupplierCompanies'
 import { apiError } from '../../hooks/useCompatibilityOptions'
-
-const FEE_TYPES = [
-  { value: 'flat', label: 'Flat Rate' },
-  { value: 'per_unit', label: 'Per Unit' },
-  { value: 'percentage', label: 'Percentage of Order' },
-]
+import ShippingFeeFields from './ShippingFeeFields'
+import { emptyFee, feePayload, feeProblem, type FeeForm, type ProductFee, type RegionRow, type VendorRow } from './regionalForms'
 
 const STATUSES = [
   { value: 'draft', label: 'Draft' },
@@ -41,11 +38,10 @@ export default function ShippingFeeDialog({ open, onClose, onSaved, editItem }: 
   const { showSnackbar } = useSnackbar()
   const { user } = useAuthStore()
   const [submitting, setSubmitting] = useState(false)
+  const [problem, setProblem] = useState('')
 
   const [regionCode, setRegionCode] = useState('')
-  const [feeAmount, setFeeAmount] = useState('')
-  const [currency, setCurrency] = useState('')
-  const [feeType, setFeeType] = useState('flat')
+  const [fee, setFee] = useState<FeeForm>(emptyFee())
   const [status, setStatus] = useState('draft')
   const [effectiveFrom, setEffectiveFrom] = useState('')
   const [effectiveTo, setEffectiveTo] = useState('')
@@ -56,20 +52,20 @@ export default function ShippingFeeDialog({ open, onClose, onSaved, editItem }: 
 
   useEffect(() => {
     if (open) {
+      setProblem('')
       setSupplierId(editItem?.vendor_company_reference || '')
       if (editItem) {
         setRegionCode(editItem.region_code || '')
-        setFeeAmount(editItem.fee_amount || '')
-        setCurrency(editItem.currency || '')
-        setFeeType(editItem.fee_type || 'flat')
+        setFee({
+          fee_type: editItem.fee_type || 'flat', fee_amount: editItem.fee_amount || '', currency: editItem.currency || '',
+          product_fees: (editItem.product_fees || []).map((row: ProductFee) => ({ ...row })),
+        })
         setStatus(editItem.status || 'draft')
         setEffectiveFrom(editItem.effective_from ? editItem.effective_from.slice(0, 16) : '')
         setEffectiveTo(editItem.effective_to ? editItem.effective_to.slice(0, 16) : '')
       } else {
         setRegionCode('')
-        setFeeAmount('')
-        setCurrency('')
-        setFeeType('flat')
+        setFee(emptyFee())
         setStatus('draft')
         setEffectiveFrom('')
         setEffectiveTo('')
@@ -77,20 +73,21 @@ export default function ShippingFeeDialog({ open, onClose, onSaved, editItem }: 
     }
   }, [open, editItem])
 
+  const vendorId = isAdmin ? supplierId : user?.company_id || ''
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!regionCode || !feeAmount || !currency.trim() || (isAdmin && !supplierId)) {
-      showSnackbar('Vendor, canonical region, fee amount and approved currency are required', 'error')
-      return
-    }
+    setProblem('')
+    if (isAdmin && !supplierId) return setProblem('Select the vendor.')
+    if (!regionCode) return setProblem('Select the operating region.')
+    const missing = feeProblem(fee)
+    if (missing) return setProblem(missing)
 
     setSubmitting(true)
     try {
-      const payload: Record<string, any> = {
+      const payload: Record<string, unknown> = {
         region_code: regionCode,
-        fee_amount: feeAmount,
-        currency,
-        fee_type: feeType,
+        ...feePayload(fee),
         status,
         effective_from: effectiveFrom || undefined,
         effective_to: effectiveTo || undefined,
@@ -109,9 +106,8 @@ export default function ShippingFeeDialog({ open, onClose, onSaved, editItem }: 
       }
       onSaved()
       onClose()
-    } catch (err: any) {
-      const msg = apiError(err)
-      showSnackbar(msg, 'error')
+    } catch (err) {
+      setProblem(apiError(err))
     } finally {
       setSubmitting(false)
     }
@@ -119,12 +115,14 @@ export default function ShippingFeeDialog({ open, onClose, onSaved, editItem }: 
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
-      <form onSubmit={handleSubmit}>
+      <form onSubmit={handleSubmit} noValidate>
         <DialogTitle>{editItem ? 'Edit Shipping Fee' : 'Create Shipping Fee'}</DialogTitle>
         <DialogContent dividers>
           <Stack spacing={2} sx={{ mt: 1 }}>
-            {isAdmin && <TextField select label="Vendor" size="small" value={supplierId} disabled={!!editItem} onChange={event => setSupplierId(event.target.value)}>
-              {suppliers.map((supplier: any) => <MenuItem key={supplier.id} value={supplier.id}>{supplier.name}</MenuItem>)}
+            {problem && <Alert severity="error">{problem}</Alert>}
+            {isAdmin && <TextField select label="Vendor" required size="small" value={(suppliers as VendorRow[]).length ? supplierId : ''} disabled={!!editItem}
+              onChange={event => { setSupplierId(event.target.value); setFee((current) => ({ ...current, product_fees: [] })) }}>
+              {(suppliers as VendorRow[]).map((supplier) => <MenuItem key={supplier.id} value={supplier.id}>{supplier.name}</MenuItem>)}
             </TextField>}
             <TextField
               select
@@ -132,39 +130,12 @@ export default function ShippingFeeDialog({ open, onClose, onSaved, editItem }: 
               required
               fullWidth
               size="small"
-              value={regionCode}
+              value={(regions as RegionRow[]).length ? regionCode : ''}
               onChange={(e) => setRegionCode(e.target.value)}
             >
-              {regions.filter((region: any) => region.is_active || region.code === regionCode).map((region: any) => <MenuItem key={region.id} value={region.code} disabled={!region.is_active}>{region.name} ({region.code})</MenuItem>)}
+              {(regions as RegionRow[]).filter((region) => region.is_active || region.code === regionCode).map((region) => <MenuItem key={region.id} value={region.code} disabled={!region.is_active}>{region.name} ({region.code})</MenuItem>)}
             </TextField>
-            <TextField
-              label="Fee Amount"
-              required
-              fullWidth
-              size="small"
-              type="number"
-              slotProps={{ htmlInput: { step: '0.01', min: '0' } }}
-              value={feeAmount}
-              onChange={(e) => setFeeAmount(e.target.value)}
-            />
-            <Stack direction="row" spacing={2}>
-              <TextField
-                label="Currency"
-                fullWidth
-                size="small"
-                value={currency}
-                onChange={(e) => setCurrency(e.target.value.toUpperCase())}
-                slotProps={{ htmlInput: { maxLength: 3 } }}
-              />
-              <FormControl size="small" fullWidth>
-                <InputLabel>Fee Type</InputLabel>
-                <Select value={feeType} onChange={(e) => setFeeType(e.target.value)} label="Fee Type">
-                  {FEE_TYPES.map((ft) => (
-                    <MenuItem key={ft.value} value={ft.value}>{ft.label}</MenuItem>
-                  ))}
-                </Select>
-              </FormControl>
-            </Stack>
+            <ShippingFeeFields value={fee} vendorId={vendorId} onChange={(patch) => setFee((current) => ({ ...current, ...patch }))} />
             <FormControl size="small" fullWidth>
               <InputLabel>Status</InputLabel>
               <Select value={status} onChange={(e) => setStatus(e.target.value)} label="Status">

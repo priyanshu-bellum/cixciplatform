@@ -25,6 +25,9 @@ import PageHeader from '../components/layout/PageHeader'
 import DataTable, { type Column } from '../components/data-display/DataTable'
 import StatusChip from '../components/data-display/StatusChip'
 import ShippingFeeDialog from './regional/ShippingFeeDialog'
+import { feeLabel, type FeeRow as BaseFeeRow } from './regional/regionalForms'
+
+type FeeRow = BaseFeeRow & { vendor_company_reference: string; region_code: string }
 import DistributionCenterDialog from './regional/DistributionCenterDialog'
 import RegionUpdateDialog from './regional/RegionUpdateDialog'
 import ReviewRegionConfigDialog from './regional/ReviewRegionConfigDialog'
@@ -58,19 +61,6 @@ const companyRegionColumns: Column<any>[] = [
     render: (c) => c.region_code || '\u2014',
   },
   {
-    id: 'approved_regions',
-    label: 'Supported Operating Regions',
-    render: (c) => {
-      const regions = c.approved_regions || []
-      if (!regions.length) return <Typography variant="caption" color="text.secondary">None</Typography>
-      return (
-        <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>
-          {regions.map((r: string) => <Chip key={r} label={r} size="small" variant="filled" />)}
-        </Box>
-      )
-    },
-  },
-  {
     id: 'status',
     label: 'Status',
     render: (c) => <StatusChip status={c.status} />,
@@ -81,26 +71,29 @@ const shippingFeeColumns: Column<any>[] = [
   {
     id: 'vendor_company_reference',
     label: 'Vendor',
-    render: (f) => (
-      <Typography variant="body2" sx={{ fontFamily: 'monospace', fontSize: 11 }}>
-        {f.vendor_company_reference?.slice(0, 8)}&hellip;
-      </Typography>
-    ),
+    render: (f) => f.vendor_name || <Typography variant="body2" sx={{ fontFamily: 'monospace', fontSize: 11 }}>{f.vendor_company_reference?.slice(0, 8)}&hellip;</Typography>,
   },
   { id: 'region_code', label: 'Region', render: (f) => f.region_code || '\u2014' },
   {
     id: 'fee_amount',
     label: 'Fee',
     render: (f) => (
-      <Typography variant="body2" sx={{ fontWeight: 500 }}>
-        {formatCurrency(f.fee_amount, f.currency)}
-      </Typography>
+      <Box>
+        <Typography variant="body2" sx={{ fontWeight: 500 }}>
+          {formatCurrency(f.fee_amount, f.currency)}
+        </Typography>
+        {f.fee_type === 'per_product' && (
+          <Typography variant="caption" color="text.secondary">
+            for products not listed; {f.product_fees?.length || 0} with their own fee
+          </Typography>
+        )}
+      </Box>
     ),
   },
   {
     id: 'fee_type',
     label: 'Type',
-    render: (f) => <Chip label={f.fee_type?.replace(/_/g, ' ')} size="small" variant="outlined" />,
+    render: (f) => <Chip label={feeLabel(f.fee_type)} size="small" variant="outlined" />,
   },
   { id: 'status', label: 'Status', render: (f) => <StatusChip status={f.status} /> },
   {
@@ -163,9 +156,35 @@ const dcColumns: Column<any>[] = [
     ),
   },
   { id: 'status', label: 'Status', render: (d) => <StatusChip status={d.status} /> },
-  { id: 'city', label: 'City', render: (d) => d.city || '\u2014' },
-  { id: 'state', label: 'State', render: (d) => d.state || '\u2014' },
+  {
+    id: 'address_line1',
+    label: 'Address',
+    render: (d) => (
+      <Box>
+        <Typography variant="body2">{d.address_line1 || '\u2014'}</Typography>
+        <Typography variant="caption" color="text.secondary">{[d.city, d.state, d.zip_code].filter(Boolean).join(', ')}</Typography>
+      </Box>
+    ),
+  },
   { id: 'region_code', label: 'Region', render: (d) => d.region_code || '\u2014' },
+  {
+    id: 'served_regions',
+    label: 'Ships To',
+    sortable: false,
+    render: (d) => (d.served_regions || []).length
+      ? <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>{d.served_regions.map((r: string) => <Chip key={r} label={r} size="small" variant="filled" />)}</Box>
+      : <Typography variant="caption" color="text.secondary">None</Typography>,
+  },
+  {
+    id: 'contact_name',
+    label: 'Contact',
+    render: (d) => d.contact_name ? (
+      <Box>
+        <Typography variant="body2">{d.contact_name}</Typography>
+        <Typography variant="caption" color="text.secondary">{[d.contact_email, d.contact_phone].filter(Boolean).join(' \u00b7 ')}</Typography>
+      </Box>
+    ) : '\u2014',
+  },
   {
     id: 'region_configuration_required',
     label: 'Config Review',
@@ -239,7 +258,7 @@ export default function RegionalPage() {
   const [dcOpen, setDcOpen] = useState(false)
   const [dcEdit, setDcEdit] = useState<any | null>(null)
   const [regionUpdateOpen, setRegionUpdateOpen] = useState(false)
-  const [regionUpdateCompany, setRegionUpdateCompany] = useState<{ id: string; name: string } | null>(null)
+  const [regionUpdateCompany, setRegionUpdateCompany] = useState<{ id: string; name: string; approved_regions: string[] } | null>(null)
   const [reviewConfigOpen, setReviewConfigOpen] = useState(false)
   const [reviewConfigDc, setReviewConfigDc] = useState<{ id: string; name: string } | null>(null)
   const [regionSetupOpen, setRegionSetupOpen] = useState(false)
@@ -256,6 +275,29 @@ export default function RegionalPage() {
     queryKey: ['shipping-fees'],
     queryFn: () => api.get('/pricing/shipping-fees/').then((r) => r.data),
     enabled: (isVendor || isAdmin) && tab === 'shipping-fees',
+  })
+
+  // Vendor regions that have a fee in force, to show which regions still need one.
+  const { data: regionsWithFee } = useQuery({
+    queryKey: ['shipping-fees', 'in-force'],
+    enabled: !!isAdmin && tab === 'company-regions',
+    queryFn: async () => {
+      const keys = new Set<string>()
+      const now = Date.now()
+      let next: string | null = '/pricing/shipping-fees/?status=active&page_size=200'
+      const visited = new Set<string>()
+      while (next && !visited.has(next)) {
+        visited.add(next)
+        const response: { data: { results?: FeeRow[]; next?: string | null } } = await api.get(next)
+        for (const fee of response.data.results ?? []) {
+          if (new Date(fee.effective_from).getTime() <= now && (!fee.effective_to || new Date(fee.effective_to).getTime() > now)) {
+            keys.add(`${fee.vendor_company_reference}:${fee.region_code}`)
+          }
+        }
+        next = response.data.next || null
+      }
+      return keys
+    },
   })
 
   const { data: buyerFeesData, isLoading: buyerFeesLoading, error: buyerFeesError } = useQuery({
@@ -316,7 +358,24 @@ export default function RegionalPage() {
   ]
 
   const companyRegionActionColumns: Column<any>[] = [
-    ...companyRegionColumns,
+    ...companyRegionColumns.slice(0, -1),
+    {
+      id: 'approved_regions',
+      label: 'Supported Operating Regions',
+      sortable: false,
+      render: (c) => {
+        const regions = c.approved_regions || []
+        if (!regions.length) return <Typography variant="caption" color="text.secondary">None</Typography>
+        return (
+          <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>
+            {regions.map((r: string) => regionsWithFee && !regionsWithFee.has(`${c.id}:${r}`)
+              ? <Tooltip key={r} title="No shipping fee is in force for this region yet. Add one under Shipping Fees."><Chip label={`${r} · fee missing`} size="small" color="warning" variant="outlined" /></Tooltip>
+              : <Chip key={r} label={r} size="small" variant="filled" />)}
+          </Box>
+        )
+      },
+    },
+    ...companyRegionColumns.slice(-1),
     {
       id: 'actions',
       label: '',
@@ -326,7 +385,7 @@ export default function RegionalPage() {
         <Button
           size="small"
           variant="outlined"
-          onClick={() => { setRegionUpdateCompany({ id: c.id, name: c.name }); setRegionUpdateOpen(true) }}
+          onClick={() => { setRegionUpdateCompany({ id: c.id, name: c.name, approved_regions: c.approved_regions || [] }); setRegionUpdateOpen(true) }}
           sx={{ textTransform: 'none', fontSize: '0.75rem' }}
         >
           Update Regions
@@ -483,7 +542,7 @@ export default function RegionalPage() {
           <Typography variant="h6" sx={{ mb: 1 }}>Current Vendor Regional Fees</Typography>
           {currentVendorFees.isError && <Alert severity="error">Current regional fees could not be loaded.</Alert>}
           {currentVendorFees.data?.status === 'configuration_required' && <Alert severity="info" sx={{ mb: 2 }}>Regional fee setup needs administrator review.</Alert>}
-          <DataTable columns={[{ id: 'name', label: 'Vendor' }, { id: 'region_code', label: 'Operating Region' }, { id: 'fee_amount', label: 'Configured Fee', render: (row: any) => row.fee_type === 'percentage' ? `${row.fee_amount}%` : formatCurrency(row.fee_amount, row.currency) }, { id: 'fee_type', label: 'Saved Fee Basis', render: (row: any) => row.fee_type?.replace(/_/g, ' ') }]}
+          <DataTable columns={[{ id: 'name', label: 'Vendor' }, { id: 'region_code', label: 'Operating Region' }, { id: 'fee_amount', label: 'Configured Fee', render: (row: any) => row.fee_type === 'percentage' ? `${row.fee_amount}%` : row.fee_type === 'per_product' ? `Varies by product (${formatCurrency(row.fee_amount, row.currency)} unless a product has its own fee)` : formatCurrency(row.fee_amount, row.currency) }, { id: 'fee_type', label: 'Saved Fee Basis', render: (row: any) => feeLabel(row.fee_type) }]}
             rows={currentVendorFees.data?.results || []} loading={currentVendorFees.isLoading} rowKey={(row: any) => row.id} emptyMessage="No eligible regional fee configuration" />
           <Typography variant="h6" sx={{ mt: 3, mb: 1 }}>Historical Order Shipping Fees</Typography>
           {buyerFeesError && <Alert severity="error" sx={{ mb: 2 }}>Failed to load shipping fee snapshots.</Alert>}
@@ -548,6 +607,7 @@ export default function RegionalPage() {
           onSaved={invalidateAll}
           companyId={regionUpdateCompany.id}
           companyName={regionUpdateCompany.name}
+          approvedRegions={regionUpdateCompany.approved_regions}
         />
       )}
       <ReviewRegionConfigDialog

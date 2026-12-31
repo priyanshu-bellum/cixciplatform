@@ -367,6 +367,10 @@ def create_shipping_fee_snapshot(vendor_company_reference, region_code, order_re
 
     if not fee:
         return None
+    if fee.fee_type == "per_product":
+        # The amount depends on the products shipped (product_shipping_fee); how one shipment
+        # combines several products is not decided, so nothing is frozen here (ISSUE-030).
+        return None
 
     # Calculate applied_amount based on fee_type
     if fee.fee_type == "per_unit":
@@ -390,6 +394,16 @@ def create_shipping_fee_snapshot(vendor_company_reference, region_code, order_re
         applied_amount=applied_amount,
     )
     return snapshot
+
+
+def product_shipping_fee(fee, product_reference):
+    """What a regional fee charges for one product: the product's own amount under a
+    By Product fee, otherwise the fee's amount (BR-REG-002)."""
+    if fee.fee_type == "per_product":
+        own = fee.product_fees.filter(product_reference=product_reference).first()
+        if own:
+            return own.fee_amount
+    return fee.fee_amount
 
 
 def check_pricing_exception_exists(vendor_id, sku, buyer_id=None, date=None):

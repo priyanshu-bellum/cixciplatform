@@ -444,22 +444,49 @@ class DistributionCenterSerializer(serializers.ModelSerializer):
         fields = [
             "id", "vendor_company", "vendor_company_name", "name", "status",
             "address_line1", "address_line2", "city", "state", "zip_code",
-            "country_code", "region_code",
+            "country_code", "region_code", "served_regions", "is_primary",
+            "contact_name", "contact_email", "contact_phone",
             "region_configuration_required",
             "region_configuration_reviewed_at", "region_configuration_reviewed_by",
             "created_at", "updated_at",
         ]
         read_only_fields = [
-            "id", "created_at", "updated_at",
+            "id", "created_at", "updated_at", "is_primary",
             "region_configuration_reviewed_at", "region_configuration_reviewed_by",
         ]
+
+    def validate_served_regions(self, value):
+        from .models import OperatingRegion
+        if not isinstance(value, list) or any(not isinstance(code, str) for code in value) or len(value) != len(set(value)):
+            raise serializers.ValidationError("Use a list of unique canonical region codes.")
+        if set(value) != set(OperatingRegion.objects.filter(code__in=value).values_list("code", flat=True)):
+            raise serializers.ValidationError("Select canonical Operating Regions.")
+        return value
 
     def validate(self, attrs):
         request = self.context.get("request")
         user = getattr(request, "user", None) if request else None
+        for field in ("name", "address_line1", "address_line2", "city", "contact_name"):
+            if attrs.get(field):
+                attrs[field] = sanitize_html(attrs[field])
+        if self.instance and "vendor_company" in attrs and attrs["vendor_company"] != self.instance.vendor_company:
+            raise serializers.ValidationError({"vendor_company": "A distribution center stays with its vendor."})
+        vendor = attrs.get("vendor_company") or (self.instance.vendor_company if self.instance else None)
+        if vendor and vendor.company_type != "vendor":
+            raise serializers.ValidationError({"vendor_company": "Select a Vendor company."})
+        # The center's region is the country it stands in (BR-REG-002).
+        from .country_regions import normalize_country_code
+        country = normalize_country_code(attrs.get("country_code"))
+        if country:
+            attrs["country_code"] = country
+            if not attrs.get("region_code"):
+                attrs["region_code"] = country
         # Admins bypass region check
         if user and getattr(user, "is_cixci_admin", False):
             return attrs
+        own_company = getattr(user, "company", None) if user else None
+        if vendor and (own_company is None or vendor.id != own_company.id):
+            raise serializers.ValidationError({"vendor_company": "A Vendor can only manage its own distribution centers."})
 
         region_code = attrs.get("region_code") or (
             self.instance.region_code if self.instance else None

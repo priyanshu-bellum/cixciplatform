@@ -637,9 +637,13 @@ class DistributionCenterStatus(models.TextChoices):
 
 class DistributionCenter(models.Model):
     """
-    Vendor physical distribution location.
+    Vendor physical distribution location: products ship from it and returns come back to it.
     region_configuration_required flag indicates the DC needs region config review.
     DC creation does NOT automatically expand vendor regions.
+
+    region_code is the region the center stands in (its country); served_regions lists the
+    vendor regions it ships to (BR-REG-002). The primary center mirrors the address given
+    at vendor onboarding.
     """
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     vendor_company = models.ForeignKey(
@@ -657,6 +661,13 @@ class DistributionCenter(models.Model):
     zip_code = models.CharField(max_length=20, blank=True)
     country_code = models.CharField(max_length=3, blank=True)
     region_code = models.CharField(max_length=50, blank=True)
+    served_regions = models.JSONField(default=list, blank=True,
+        help_text="Operating region codes this center ships to")
+    is_primary = models.BooleanField(default=False,
+        help_text="The center kept in step with the vendor's onboarding address")
+    contact_name = models.CharField(max_length=255, blank=True)
+    contact_email = models.EmailField(max_length=255, blank=True)
+    contact_phone = models.CharField(max_length=50, blank=True)
     region_configuration_required = models.BooleanField(default=True)
     region_configuration_reviewed_at = models.DateTimeField(null=True, blank=True)
     region_configuration_reviewed_by = models.UUIDField(null=True, blank=True,

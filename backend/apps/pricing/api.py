@@ -1,4 +1,8 @@
 """Pricing — Serializers + ViewSets + URLs"""
+import json
+import uuid
+from decimal import Decimal
+
 from rest_framework import mixins, serializers, viewsets, filters
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -12,7 +16,7 @@ from .models import (
     PricingProfile, EffectivePriceSnapshot,
     BuyerFacingPricingVisibilityEvidence, POPricingBindability,
     VendorCommissionAgreement, MapException,
-    VendorRegionalShippingFee, ShippingFeeSnapshot, StandardCommissionRate,
+    VendorRegionalShippingFee, VendorProductShippingFee, ShippingFeeSnapshot, StandardCommissionRate,
     BuyerCommissionAgreement, AgreementNoticeRecipient,
 )
 
@@ -395,6 +399,88 @@ class MapExceptionViewSet(ApprovedRecordAdminDeleteMixin, CheckAccessMixin, view
 
 class VendorRegionalShippingFeeSerializer(serializers.ModelSerializer):
     vendor_company_reference = serializers.UUIDField(required=False)
+    # By Product fees: [{"product_reference": "<id>", "fee_amount": "10.00"}]; the list replaces the saved one.
+    product_fees = serializers.ListField(child=serializers.DictField(), required=False, write_only=True)
+
+    def _clean_product_fees(self, rows, vendor_id):
+        from apps.catalog.models import Product
+        amount_field = serializers.DecimalField(max_digits=12, decimal_places=4, min_value=Decimal("0"))
+        cleaned = {}
+        for row in rows:
+            try:
+                product_id = uuid.UUID(str(row.get("product_reference")))
+            except ValueError:
+                raise serializers.ValidationError({"product_fees": "Each row needs a product."})
+            if product_id in cleaned:
+                raise serializers.ValidationError({"product_fees": "A product can have one shipping fee per region."})
+            try:
+                cleaned[product_id] = amount_field.run_validation(row.get("fee_amount"))
+            except serializers.ValidationError:
+                raise serializers.ValidationError({"product_fees": "Each product needs a fee of 0 or more."})
+        owned = Product.objects.filter(pk__in=cleaned, vendor_company_reference=vendor_id).count()
+        if owned != len(cleaned):
+            raise serializers.ValidationError({"product_fees": "Select products of this Vendor only."})
+        return cleaned
+
+    def _set_product_fees(self, fee, cleaned):
+        """Replace the product rows; None leaves them as they are."""
+        if cleaned is None:
+            return
+        before = {str(row.product_reference): str(row.fee_amount) for row in fee.product_fees.all()}
+        after = {str(product_id): str(amount) for product_id, amount in cleaned.items()}
+        if {key: Decimal(value) for key, value in before.items()} == {key: Decimal(value) for key, value in after.items()}:
+            return
+        fee.product_fees.all().delete()
+        VendorProductShippingFee.objects.bulk_create([
+            VendorProductShippingFee(regional_fee=fee, product_reference=product_id, fee_amount=amount)
+            for product_id, amount in cleaned.items()
+        ])
+        from apps.audit.models import AuditRecord
+        actor = getattr(self.context.get("request"), "user", None)
+        AuditRecord.objects.create(
+            event_code="pricing.shipping_fee.product_fees_set",
+            event_description=json.dumps({"region": fee.region_code, "before": before, "after": after}),
+            status="success", actor_reference=getattr(actor, "id", None),
+            company_scope_reference=fee.vendor_company_reference, source_module="pricing",
+            source_record_type="VendorRegionalShippingFee", source_record_id=fee.id,
+        )
+
+    @transaction.atomic
+    def create(self, validated_data):
+        product_fees = validated_data.pop("product_fees", None)
+        fee = super().create(validated_data)
+        self._set_product_fees(fee, product_fees)
+        return fee
+
+    @transaction.atomic
+    def update(self, instance, validated_data):
+        product_fees = validated_data.pop("product_fees", None)
+        fee = super().update(instance, validated_data)
+        # A fee that is no longer By Product keeps no product rows.
+        self._set_product_fees(fee, product_fees if fee.fee_type == "per_product" else {})
+        return fee
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        names = self.context.setdefault("_vendor_names", {})
+        vendor_id = instance.vendor_company_reference
+        if vendor_id not in names:
+            from apps.tenant.models import Company
+            vendor = Company.objects.filter(pk=vendor_id).only("name", "display_name").first()
+            names[vendor_id] = (vendor.display_name or vendor.name) if vendor else ""
+        data["vendor_name"] = names[vendor_id]
+        rows = list(instance.product_fees.all())
+        products = {}
+        if rows:
+            from apps.catalog.models import Product
+            products = {product.id: product for product in Product.objects.filter(
+                pk__in=[row.product_reference for row in rows]).only("id", "sku", "name")}
+        data["product_fees"] = sorted(({
+            "product_reference": str(row.product_reference), "fee_amount": str(row.fee_amount),
+            "sku": getattr(products.get(row.product_reference), "sku", ""),
+            "name": getattr(products.get(row.product_reference), "name", ""),
+        } for row in rows), key=lambda row: (row["sku"], row["product_reference"]))
+        return data
 
     def validate(self, attrs):
         from apps.tenant.models import Company, OperatingRegion
@@ -436,6 +522,11 @@ class VendorRegionalShippingFeeSerializer(serializers.ModelSerializer):
                 others = others.filter(effective_from__lt=ends)
             if others.exists():
                 raise serializers.ValidationError({"effective_from": "Another active fee overlaps this effective period; retire or end it explicitly."})
+        fee_type = attrs.get("fee_type", previous.fee_type if previous else "flat")
+        if "product_fees" in attrs:
+            if fee_type != "per_product" and attrs["product_fees"]:
+                raise serializers.ValidationError({"product_fees": "Product fees belong to a By Product shipping fee."})
+            attrs["product_fees"] = self._clean_product_fees(attrs["product_fees"], vendor_id)
         return attrs
 
     class Meta:
@@ -443,7 +534,7 @@ class VendorRegionalShippingFeeSerializer(serializers.ModelSerializer):
         fields = [
             "id", "vendor_company_reference", "region_code",
             "fee_amount", "currency", "fee_type", "status",
-            "effective_from", "effective_to", "superseded_by",
+            "effective_from", "effective_to", "superseded_by", "product_fees",
             "created_by", "created_at", "updated_at",
         ]
         read_only_fields = ["id", "created_by", "created_at", "updated_at"]
@@ -466,7 +557,7 @@ class VendorRegionalShippingFeeViewSet(CheckAccessMixin, viewsets.ModelViewSet):
     CRUD for per-vendor per-region shipping fee configuration.
     Vendor sees own fees, CIXCI admin sees all.
     """
-    queryset = VendorRegionalShippingFee.objects.all()
+    queryset = VendorRegionalShippingFee.objects.prefetch_related("product_fees").order_by("-created_at")
     serializer_class = VendorRegionalShippingFeeSerializer
     action_capability_map = {
         "list": "pricing.shipping_fee.list",

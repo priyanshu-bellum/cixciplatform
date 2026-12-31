@@ -43,6 +43,7 @@ class CompanyViewSet(CheckAccessMixin, viewsets.ModelViewSet):
         "set_capabilities": "tenant.company.update",
         "access_history": "tenant.company.read",
         "access_summary": "tenant.company.list",
+        "add_region": "tenant.company.update",
     }
     filter_backends = [DjangoFilterBackend, SearchFilter]
     filterset_fields = ["company_type", "status", "parent_company", "is_parent", "region_code"]
@@ -109,6 +110,9 @@ class CompanyViewSet(CheckAccessMixin, viewsets.ModelViewSet):
             source_record_type="Company",
             source_record_id=company.id
         )
+        # A new vendor starts with its distribution center and that center's country as its region.
+        from .region_setup import sync_primary_distribution_center
+        sync_primary_distribution_center(company, self.request.user.id, grant_home_region=True)
 
     @extend_schema(responses={200: OpenApiTypes.OBJECT})
     @action(detail=True, methods=["get"], url_path="removal-preview")
@@ -143,6 +147,9 @@ class CompanyViewSet(CheckAccessMixin, viewsets.ModelViewSet):
                 description=json.dumps({"changed_fields": changed_fields}),
                 company_id=updated_instance.id, actor_id=self.request.user.id,
                 source_record_type="Company", source_record_id=updated_instance.id)
+        if "return_address" in changed_fields:
+            from .region_setup import sync_primary_distribution_center
+            sync_primary_distribution_center(updated_instance, self.request.user.id)
         if previous_regions != (updated_instance.approved_regions or []):
             import json
             from apps.audit.models import AuditRecord
@@ -380,6 +387,31 @@ class CompanyViewSet(CheckAccessMixin, viewsets.ModelViewSet):
 
         from apps.tenant.serializers import RegionChangeEventSerializer
         return Response(RegionChangeEventSerializer(event).data, status=status.HTTP_200_OK)
+
+    @extend_schema(request=OpenApiTypes.OBJECT, responses={200: OpenApiTypes.OBJECT})
+    @action(detail=True, methods=["post"], url_path="add-region")
+    def add_region(self, request, pk=None):
+        """
+        Add a region to a vendor together with what the region needs (BR-REG-002).
+        Payload: {
+          "region_code": "CA", "reason": "...",
+          "distribution_center": {"id": "<existing center>"} or the fields of a new center
+            (name, address, country_code, contact_name, contact_email, contact_phone),
+          "shipping_fee": {"keep_existing": true} or
+            {"fee_type": "flat"|"per_product", "fee_amount": "5.00", "currency": "USD",
+             "product_fees": [{"product_reference": "<id>", "fee_amount": "10.00"}]}
+        }
+        All of it is saved, or none of it.
+        """
+        from .region_setup import add_vendor_region
+        from apps.pricing.api import VendorRegionalShippingFeeSerializer
+        event, center, fee = add_vendor_region(self.get_object(), request.data, request)
+        context = self.get_serializer_context()
+        return Response({
+            "event": RegionChangeEventSerializer(event).data,
+            "distribution_center": DistributionCenterSerializer(center, context=context).data,
+            "shipping_fee": VendorRegionalShippingFeeSerializer(fee, context=context).data,
+        }, status=status.HTTP_200_OK)
 
 
 class CompanyEntityViewSet(TenantScopedQuerysetMixin, CheckAccessMixin, viewsets.ModelViewSet):
@@ -1304,6 +1336,34 @@ class DistributionCenterViewSet(CheckAccessMixin, viewsets.ModelViewSet):
             source_record_type="DistributionCenter",
             source_record_id=dc.id,
         )
+
+    def perform_update(self, serializer):
+        import json
+        previous = {field: getattr(serializer.instance, field) for field in serializer.validated_data}
+        dc = serializer.save()
+        changed = sorted(field for field, value in previous.items() if getattr(dc, field) != value)
+        if changed:
+            from apps.tenant.services import log_tenant_audit
+            log_tenant_audit(
+                event_code="tenant.distribution_center.updated",
+                description=json.dumps({"changed_fields": changed}),
+                company_id=dc.vendor_company_id,
+                actor_id=self.request.user.id,
+                source_record_type="DistributionCenter",
+                source_record_id=dc.id,
+            )
+
+    def perform_destroy(self, instance):
+        from apps.tenant.services import log_tenant_audit
+        log_tenant_audit(
+            event_code="tenant.distribution_center.deleted",
+            description=f"Distribution center '{instance.name}' deleted for {instance.vendor_company.name}",
+            company_id=instance.vendor_company_id,
+            actor_id=self.request.user.id,
+            source_record_type="DistributionCenter",
+            source_record_id=instance.id,
+        )
+        instance.delete()
 
     @action(detail=True, methods=["post"], url_path="review-region-config")
     def review_region_config(self, request, pk=None):

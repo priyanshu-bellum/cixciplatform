@@ -716,7 +716,7 @@ def send_welcome_back_email(email: str, first_name: str = "there", user=None, ex
 
 
 @transaction.atomic
-def handle_vendor_region_change(vendor_company_id, region_code, action, actor_reference=None, reason=""):
+def handle_vendor_region_change(vendor_company_id, region_code, action, actor_reference=None, reason="", require_fee=True):
     """
     Handle vendor region activation/deactivation.
 
@@ -726,6 +726,9 @@ def handle_vendor_region_change(vendor_company_id, region_code, action, actor_re
     4. Create RegionChangeEvent (append-only)
     5. Log AuditRecord
     6. Trigger async recalculate_affected_buyer_visibility
+
+    require_fee is False only for the home region given at vendor onboarding (BR-REG-002);
+    buyers still see the vendor in that region only once its shipping fee is active.
     """
     from apps.tenant.models import Company, RegionChangeEvent, RegionChangeAction
 
@@ -740,7 +743,7 @@ def handle_vendor_region_change(vendor_company_id, region_code, action, actor_re
     if action == "activate":
         if not OperatingRegion.objects.filter(code=region_code, is_active=True).exists():
             raise ValidationError({"region_code": "Select an active canonical Operating Region."})
-        if effective_regional_fees([company.id], region_code).count() != 1:
+        if require_fee and effective_regional_fees([company.id], region_code).count() != 1:
             raise ValidationError({"region_code": "Configuration Required: one effective regional shipping fee with explicit currency is required before activation."})
     regions_before = list(company.approved_regions or [])
 

@@ -3016,6 +3016,30 @@ paths:
               schema:
                 $ref: '#/components/schemas/ProductList'
           description: ''
+  /api/v1/catalog/products/recommended/:
+    get:
+      operationId: v1_catalog_products_recommended_retrieve
+      description: |-
+        Suggestions for a buyer, from what the platform already knows about it (TASK-116).
+
+        Both lists hold only products that fit the buyer's own devices (its compatibility
+        projection), that it may see, that it has not added, and that are not out of stock.
+        gaps: categories the buyer has added nothing from, one category at a time.
+        fresh: categories the buyer already sells, newest first with brands in turn.
+        No other buyer's activity is used. Anyone who is not a buyer gets two empty lists.
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductList'
+          description: ''
   /api/v1/catalog/products/vendor-audit/:
     get:
       operationId: v1_catalog_products_vendor_audit_retrieve
@@ -11770,6 +11794,483 @@ paths:
       responses:
         '200':
           description: No response body
+  /api/v1/marketing/admin/:
+    get:
+      operationId: v1_marketing_admin_retrieve
+      description: 'CIXCI admin: the platform switch and each buyer company''s entitlement.'
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+    post:
+      operationId: v1_marketing_admin_create
+      description: 'CIXCI admin: the platform switch and each buyer company''s entitlement.'
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+    put:
+      operationId: v1_marketing_admin_update
+      description: |-
+        Save the caption model and the provider keys. A key is write-only: it is stored encrypted
+        and never sent back; only its last four characters are kept to tell keys apart.
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+    patch:
+      operationId: v1_marketing_admin_partial_update
+      description: 'Try the saved connection: {"target": "ai"} or {"target": "publishing"}.'
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/v1/marketing/assets/:
+    get:
+      operationId: v1_marketing_assets_retrieve
+      description: 'Images and videos of the entity: creatives and videos made in
+        the editor, uploads and the logo.'
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+    post:
+      operationId: v1_marketing_assets_create
+      description: 'Images and videos of the entity: creatives and videos made in
+        the editor, uploads and the logo.'
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '201':
+          description: No response body
+  /api/v1/marketing/assets/{id}/:
+    get:
+      operationId: v1_marketing_assets_retrieve_2
+      description: 'Images and videos of the entity: creatives and videos made in
+        the editor, uploads and the logo.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+    delete:
+      operationId: v1_marketing_assets_destroy
+      description: 'Images and videos of the entity: creatives and videos made in
+        the editor, uploads and the logo.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/v1/marketing/assets/{id}/replace/:
+    post:
+      operationId: v1_marketing_assets_replace_create
+      description: Save an edited creative again. Posts using it lose their approval
+        (the image changed).
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/v1/marketing/brand/:
+    get:
+      operationId: v1_marketing_brand_retrieve
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+    put:
+      operationId: v1_marketing_brand_update
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/v1/marketing/captions/:
+    post:
+      operationId: v1_marketing_captions_create
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/v1/marketing/connections/:
+    get:
+      operationId: v1_marketing_connections_retrieve
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/v1/marketing/connections/disconnect/:
+    post:
+      operationId: v1_marketing_connections_disconnect_create
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/v1/marketing/connections/link/:
+    post:
+      operationId: v1_marketing_connections_link_create
+      description: A short-lived page to sign in to social accounts; opens in a new
+        tab.
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/v1/marketing/connections/refresh/:
+    post:
+      operationId: v1_marketing_connections_refresh_create
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/v1/marketing/media/{asset_id}/:
+    get:
+      operationId: v1_marketing_media_retrieve
+      description: |-
+        Image bytes for the editor canvas: a product image of an added product, or a studio image
+        of this entity. Sent with the caller's login so the canvas can read the pixels.
+      parameters:
+      - in: path
+        name: asset_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/v1/marketing/posts/:
+    get:
+      operationId: v1_marketing_posts_retrieve
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+    post:
+      operationId: v1_marketing_posts_create
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '201':
+          description: No response body
+  /api/v1/marketing/posts/{id}/:
+    get:
+      operationId: v1_marketing_posts_retrieve_2
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+    patch:
+      operationId: v1_marketing_posts_partial_update
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+    delete:
+      operationId: v1_marketing_posts_destroy
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/v1/marketing/posts/{id}/approve/:
+    post:
+      operationId: v1_marketing_posts_approve_create
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/v1/marketing/posts/{id}/cancel/:
+    post:
+      operationId: v1_marketing_posts_cancel_create
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/v1/marketing/posts/{id}/duplicate/:
+    post:
+      operationId: v1_marketing_posts_duplicate_create
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/v1/marketing/posts/{id}/resolve/:
+    post:
+      operationId: v1_marketing_posts_resolve_create
+      description: 'After checking the accounts by hand: a Status unknown post was
+        published, or was not.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/v1/marketing/posts/{id}/retry/:
+    post:
+      operationId: v1_marketing_posts_retry_create
+      description: Send again to the accounts that did not get the post. Needs the
+        same approval to still hold.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/v1/marketing/posts/{id}/schedule/:
+    post:
+      operationId: v1_marketing_posts_schedule_create
+      description: 'Publish now ({"now": true}) or at a time ({"scheduled_at": ISO
+        8601 with offset}).'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/v1/marketing/posts/{id}/unschedule/:
+    post:
+      operationId: v1_marketing_posts_unschedule_create
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/v1/marketing/products/:
+    get:
+      operationId: v1_marketing_products_retrieve
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/v1/marketing/status/:
+    get:
+      operationId: v1_marketing_status_retrieve
+      description: What the caller can do in the studio. Never 403, so the menu can
+        decide what to show.
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
   /api/v1/media/assets/:
     get:
       operationId: v1_media_assets_list
@@ -17139,6 +17640,56 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Company'
+          description: ''
+  /api/v1/tenant/companies/{id}/add-region/:
+    post:
+      operationId: v1_tenant_companies_add_region_create
+      description: |-
+        Add a region to a vendor together with what the region needs (BR-REG-002).
+        Payload: {
+          "region_code": "CA", "reason": "...",
+          "distribution_center": {"id": "<existing center>"} or the fields of a new center
+            (name, address, country_code, contact_name, contact_email, contact_phone),
+          "shipping_fee": {"keep_existing": true} or
+            {"fee_type": "flat"|"per_product", "fee_amount": "5.00", "currency": "USD",
+             "product_fees": [{"product_reference": "<id>", "fee_amount": "10.00"}]}
+        }
+        All of it is saved, or none of it.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this Company.
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: {}
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              additionalProperties: {}
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: {}
+      security:
+      - ApiKeyAuth: []
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
           description: ''
   /api/v1/tenant/companies/{id}/assign_capability/:
     post:
@@ -22893,6 +23444,22 @@ components:
         region_code:
           type: string
           maxLength: 50
+        served_regions:
+          description: Operating region codes this center ships to
+        is_primary:
+          type: boolean
+          readOnly: true
+          description: The center kept in step with the vendor's onboarding address
+        contact_name:
+          type: string
+          maxLength: 255
+        contact_email:
+          type: string
+          format: email
+          maxLength: 255
+        contact_phone:
+          type: string
+          maxLength: 50
         region_configuration_required:
           type: boolean
         region_configuration_reviewed_at:
@@ -22917,6 +23484,7 @@ components:
       required:
       - created_at
       - id
+      - is_primary
       - name
       - region_configuration_reviewed_at
       - region_configuration_reviewed_by
@@ -22954,6 +23522,18 @@ components:
           type: string
           maxLength: 3
         region_code:
+          type: string
+          maxLength: 50
+        served_regions:
+          description: Operating region codes this center ships to
+        contact_name:
+          type: string
+          maxLength: 255
+        contact_email:
+          type: string
+          format: email
+          maxLength: 255
+        contact_phone:
           type: string
           maxLength: 50
         region_configuration_required:
@@ -23461,11 +24041,13 @@ components:
       - flat
       - per_unit
       - percentage
+      - per_product
       type: string
       description: |-
         * `flat` - Flat Rate
         * `per_unit` - Per Unit
         * `percentage` - Percentage of Order
+        * `per_product` - By Product
     FileDirectionEnum:
       enum:
       - uploaded
@@ -27618,6 +28200,18 @@ components:
         region_code:
           type: string
           maxLength: 50
+        served_regions:
+          description: Operating region codes this center ships to
+        contact_name:
+          type: string
+          maxLength: 255
+        contact_email:
+          type: string
+          format: email
+          maxLength: 255
+        contact_phone:
+          type: string
+          maxLength: 50
         region_configuration_required:
           type: boolean
     PatchedDynamicDropdownConfigRequest:
@@ -28804,6 +29398,12 @@ components:
           type: string
           format: uuid
           nullable: true
+        product_fees:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+          writeOnly: true
     PatchedVendorSizeMappingRequest:
       type: object
       properties:
@@ -32667,6 +33267,12 @@ components:
           type: string
           format: uuid
           nullable: true
+        product_fees:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+          writeOnly: true
       required:
       - fee_amount
       - region_code

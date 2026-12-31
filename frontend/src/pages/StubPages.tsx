@@ -185,7 +185,7 @@ export function SettingsPage() {
   const [companyReturnCity, setCompanyReturnCity] = useState('')
   const [companyReturnZip, setCompanyReturnZip] = useState('')
   const [companyReturnRegion, setCompanyReturnRegion] = useState('')
-  const [companyReturnCountry, setCompanyReturnCountry] = useState('')
+  const [companyReturnCountry, setCompanyReturnCountry] = useState('US')
   const [companySameAsCompanyAddress, setCompanySameAsCompanyAddress] = useState(false)
   const [companyMapPricingEnforced, setCompanyMapPricingEnforced] = useState(false)
   const [companyOrderDigestEmails, setCompanyOrderDigestEmails] = useState<string[]>([])
@@ -505,7 +505,7 @@ export function SettingsPage() {
       setCompanyReturnCity('')
       setCompanyReturnZip('')
       setCompanyReturnRegion('')
-      setCompanyReturnCountry('')
+      setCompanyReturnCountry('US')
       setCompanySameAsCompanyAddress(false)
       setCompanyMapPricingEnforced(false)
       setCompanyOrderDigestEmails([])
@@ -1859,6 +1859,8 @@ export function SettingsPage() {
 
               {companyType === 'vendor' && (
                 <Box sx={{ mt: 2, borderTop: '1px solid var(--border-light)', pt: 2 }}>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>Distribution Center</Typography>
+                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>Products ship from this address and returns come back to it. Its country is the vendor's region.</Typography>
                   <FormControlLabel
                     control={
                       <Checkbox
@@ -1881,7 +1883,7 @@ export function SettingsPage() {
                     sx={{ mb: 1.5 }}
                   />
                   <Box sx={{ mb: 1 }}>
-                    <Typography variant="caption" sx={{ mb: 0.5, display: 'block' }}>Return Address Line 1 *</Typography>
+                    <Typography variant="caption" sx={{ mb: 0.5, display: 'block' }}>Distribution Center Address Line 1 *</Typography>
                     <AddressAutocomplete
                       value={companyReturnAddress1}
                       onChange={val => {
@@ -1897,25 +1899,25 @@ export function SettingsPage() {
                         setCompanySameAsCompanyAddress(false)
                       }}
                       className="input"
-                      placeholder="Start typing return address…"
+                      placeholder="Start typing the distribution center address…"
                     />
                   </Box>
 
                   <Stack direction="row" spacing={2} sx={{ mt: 1.5 }}>
                     <Box sx={{ flex: 1 }}>
-                      <TextField size="small" fullWidth label={<>Return Address Line 2 <span style={{fontWeight:400,color:'var(--text-muted)',fontSize:10}}>(unit, suite…)</span></>} placeholder="e.g. Suite 400" value={companyReturnAddress2} onChange={e => {
+                      <TextField size="small" fullWidth label={<>Distribution Center Address Line 2 <span style={{fontWeight:400,color:'var(--text-muted)',fontSize:10}}>(unit, suite…)</span></>} placeholder="e.g. Suite 400" value={companyReturnAddress2} onChange={e => {
                         setCompanyReturnAddress2(e.target.value)
                         setCompanySameAsCompanyAddress(false)
                       }} />
                     </Box>
                     <Box sx={{ flex: 1 }}>
-                      <TextField size="small" fullWidth label="Return City" placeholder="Auto-filled" value={companyReturnCity} onChange={e => {
+                      <TextField size="small" fullWidth label="Distribution Center City" placeholder="Auto-filled" value={companyReturnCity} onChange={e => {
                         setCompanyReturnCity(e.target.value)
                         setCompanySameAsCompanyAddress(false)
                       }} />
                     </Box>
                     <Box sx={{ flex: 1 }}>
-                      <TextField size="small" fullWidth label="Return ZIP / Postal Code" placeholder="Auto-filled" value={companyReturnZip} onChange={e => {
+                      <TextField size="small" fullWidth label="Distribution Center ZIP / Postal Code" placeholder="Auto-filled" value={companyReturnZip} onChange={e => {
                         setCompanyReturnZip(e.target.value)
                         setCompanySameAsCompanyAddress(false)
                       }} />
@@ -1924,15 +1926,15 @@ export function SettingsPage() {
 
                   <Stack direction="row" spacing={2} sx={{ mt: 1.5 }}>
                     <Box sx={{ flex: 1 }}>
-                      <TextField size="small" fullWidth label="Return Country Code" placeholder="USA" value={companyReturnCountry} onChange={e => {
+                      <TextField size="small" fullWidth label="Region (country)" placeholder="US" value={companyReturnCountry} onChange={e => {
                         setCompanyReturnCountry(e.target.value)
                         setCompanySameAsCompanyAddress(false)
                       }} />
                     </Box>
                     <Box sx={{ flex: 1 }}>
                       <FormControl size="small" fullWidth>
-                        <InputLabel>Return State</InputLabel>
-                        <Select label="Return State" value={companyReturnRegion} onChange={e => {
+                        <InputLabel>Distribution Center State</InputLabel>
+                        <Select label="Distribution Center State" value={companyReturnRegion} onChange={e => {
                           setCompanyReturnRegion(e.target.value as string)
                           setCompanySameAsCompanyAddress(false)
                         }}>
@@ -2451,6 +2453,8 @@ export function SettingsPage() {
 
                     {(selectedCompany.company_type || '').toLowerCase() === 'vendor' && (
                       <Box sx={{ mt: 2, borderTop: '1px solid var(--border-light)', pt: 2 }}>
+                        <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>Distribution Center</Typography>
+                        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>Products ship from this address and returns come back to it. Its country is the vendor's region.</Typography>
                         <FormControlLabel
                           control={
                             <Checkbox
@@ -2473,7 +2477,7 @@ export function SettingsPage() {
                           sx={{ mb: 1.5 }}
                         />
                         <Box sx={{ mb: 1 }}>
-                          <Typography variant="caption" sx={{ mb: 0.5, display: 'block' }}>Return Address Line 1 *</Typography>
+                          <Typography variant="caption" sx={{ mb: 0.5, display: 'block' }}>Distribution Center Address Line 1 *</Typography>
                           <AddressAutocomplete
                             value={editReturnAddress1}
                             onChange={val => {
@@ -2491,25 +2495,25 @@ export function SettingsPage() {
                               setIsManageFormDirty(true)
                             }}
                             className="input"
-                            placeholder="Start typing return address…"
+                            placeholder="Start typing the distribution center address…"
                           />
                         </Box>
 
                         <Stack direction="row" spacing={2} sx={{ mt: 1.5 }}>
                           <Box sx={{ flex: 1 }}>
-                            <TextField size="small" fullWidth label={<>Return Address Line 2 <span style={{fontWeight:400,color:'var(--text-muted)',fontSize:10}}>(unit, suite…)</span></>} placeholder="e.g. Suite 400" value={editReturnAddress2} onChange={e => {
+                            <TextField size="small" fullWidth label={<>Distribution Center Address Line 2 <span style={{fontWeight:400,color:'var(--text-muted)',fontSize:10}}>(unit, suite…)</span></>} placeholder="e.g. Suite 400" value={editReturnAddress2} onChange={e => {
                               setEditReturnAddress2(e.target.value)
                               setEditSameAsCompanyAddress(false)
                             }} />
                           </Box>
                           <Box sx={{ flex: 1 }}>
-                            <TextField size="small" fullWidth label="Return City" placeholder="Auto-filled" value={editReturnCity} onChange={e => {
+                            <TextField size="small" fullWidth label="Distribution Center City" placeholder="Auto-filled" value={editReturnCity} onChange={e => {
                               setEditReturnCity(e.target.value)
                               setEditSameAsCompanyAddress(false)
                             }} />
                           </Box>
                           <Box sx={{ flex: 1 }}>
-                            <TextField size="small" fullWidth label="Return ZIP / Postal Code" placeholder="Auto-filled" value={editReturnZip} onChange={e => {
+                            <TextField size="small" fullWidth label="Distribution Center ZIP / Postal Code" placeholder="Auto-filled" value={editReturnZip} onChange={e => {
                               setEditReturnZip(e.target.value)
                               setEditSameAsCompanyAddress(false)
                             }} />
@@ -2518,15 +2522,15 @@ export function SettingsPage() {
 
                         <Stack direction="row" spacing={2} sx={{ mt: 1.5 }}>
                           <Box sx={{ flex: 1 }}>
-                            <TextField size="small" fullWidth label="Return Country Code" placeholder="USA" value={editReturnCountry} onChange={e => {
+                            <TextField size="small" fullWidth label="Region (country)" placeholder="US" value={editReturnCountry} onChange={e => {
                               setEditReturnCountry(e.target.value)
                               setEditSameAsCompanyAddress(false)
                             }} />
                           </Box>
                           <Box sx={{ flex: 1 }}>
                             <FormControl size="small" fullWidth>
-                              <InputLabel>Return State</InputLabel>
-                              <Select label="Return State" value={editReturnRegion} onChange={e => {
+                              <InputLabel>Distribution Center State</InputLabel>
+                              <Select label="Distribution Center State" value={editReturnRegion} onChange={e => {
                                 setEditReturnRegion(e.target.value as string)
                                 setEditSameAsCompanyAddress(false)
                               }}>

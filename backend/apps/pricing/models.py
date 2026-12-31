@@ -341,6 +341,8 @@ class ShippingFeeType(models.TextChoices):
     FLAT = "flat", "Flat Rate"
     PER_UNIT = "per_unit", "Per Unit"
     PERCENTAGE = "percentage", "Percentage of Order"
+    # fee_amount is the fee of every product without a row of its own (BR-REG-002).
+    PER_PRODUCT = "per_product", "By Product"
 
 
 class ShippingFeeStatus(models.TextChoices):
@@ -405,6 +407,30 @@ class VendorRegionalShippingFee(models.Model):
 
     def __str__(self):
         return f"ShippingFee({self.vendor_company_reference}: {self.region_code} {self.fee_amount} {self.currency})"
+
+
+class VendorProductShippingFee(models.Model):
+    """
+    One product's shipping fee inside a By Product regional fee: a speaker costs more to
+    ship to a region than a screen protector. Products without a row use the regional
+    fee's own amount.
+    """
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    regional_fee = models.ForeignKey(
+        VendorRegionalShippingFee, on_delete=models.CASCADE, related_name="product_fees"
+    )
+    product_reference = models.UUIDField(db_index=True)
+    fee_amount = models.DecimalField(max_digits=12, decimal_places=4)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        db_table = "pricing_vendor_product_shipping_fee"
+        constraints = [
+            models.UniqueConstraint(fields=["regional_fee", "product_reference"], name="uniq_product_fee_per_regional_fee"),
+        ]
+
+    def __str__(self):
+        return f"ProductShippingFee({self.product_reference}: {self.fee_amount})"
 
 
 # ─── Shipping Fee Snapshot (Immutable) ───────────────────────────────────────

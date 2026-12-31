@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import Dialog from '@mui/material/Dialog'
 import DialogTitle from '@mui/material/DialogTitle'
 import DialogContent from '@mui/material/DialogContent'
@@ -6,29 +7,21 @@ import DialogActions from '@mui/material/DialogActions'
 import Button from '@mui/material/Button'
 import TextField from '@mui/material/TextField'
 import Stack from '@mui/material/Stack'
-import FormControl from '@mui/material/FormControl'
-import InputLabel from '@mui/material/InputLabel'
-import Select from '@mui/material/Select'
 import MenuItem from '@mui/material/MenuItem'
-import Typography from '@mui/material/Typography'
+import Alert from '@mui/material/Alert'
 import api from '../../lib/apiClient'
 import { useSnackbar } from '../../components/feedback/SnackbarProvider'
 import { useAuthStore } from '../../stores/authStore'
-import AddressAutocomplete, { type ParsedAddress } from '../../components/AddressAutocomplete'
+import { useSupplierCompanies } from '../../hooks/useSupplierCompanies'
 import { errorText } from '../../lib/apiErrors'
+import DistributionCenterFields from './DistributionCenterFields'
+import { centerFrom, centerProblem, emptyCenter, type CenterForm, type RegionRow, type VendorRow } from './regionalForms'
 
 const DC_STATUSES = [
   { value: 'draft', label: 'Draft' },
   { value: 'active', label: 'Active' },
   { value: 'suspended', label: 'Suspended' },
   { value: 'retired', label: 'Retired' },
-]
-
-const US_STATES = [
-  'AL','AK','AZ','AR','CA','CO','CT','DE','FL','GA','HI','ID','IL','IN','IA',
-  'KS','KY','LA','ME','MD','MA','MI','MN','MS','MO','MT','NE','NV','NH','NJ',
-  'NM','NY','NC','ND','OH','OK','OR','PA','RI','SC','SD','TN','TX','UT','VT',
-  'VA','WA','WV','WI','WY','DC',
 ]
 
 interface DistributionCenterDialogProps {
@@ -41,89 +34,53 @@ interface DistributionCenterDialogProps {
 export default function DistributionCenterDialog({ open, onClose, onSaved, editItem }: DistributionCenterDialogProps) {
   const { showSnackbar } = useSnackbar()
   const { user } = useAuthStore()
+  const isAdmin = !!user?.is_cixci_admin
   const [submitting, setSubmitting] = useState(false)
+  const [problem, setProblem] = useState('')
 
-  const [name, setName] = useState('')
-  const [status, setStatus] = useState('draft')
-  const [addressLine1, setAddressLine1] = useState('')
-  const [addressLine2, setAddressLine2] = useState('')
-  const [city, setCity] = useState('')
-  const [state, setState] = useState('')
-  const [zipCode, setZipCode] = useState('')
-  const [countryCode, setCountryCode] = useState('US')
-  const [regionCode, setRegionCode] = useState('')
+  const [vendorId, setVendorId] = useState('')
+  const [status, setStatus] = useState('active')
+  const [center, setCenter] = useState<CenterForm>(emptyCenter())
+  const [servedRegions, setServedRegions] = useState<string[]>([])
+  const { data: suppliers = [] } = useSupplierCompanies(open && isAdmin)
+  const { data: regions = [] } = useQuery({ queryKey: ['operating-regions'], enabled: open, queryFn: async () => (await api.get('/tenant/operating-regions/')).data })
 
   useEffect(() => {
     if (open) {
-      if (editItem) {
-        setName(editItem.name || '')
-        setStatus(editItem.status || 'draft')
-        setAddressLine1(editItem.address_line1 || '')
-        setAddressLine2(editItem.address_line2 || '')
-        setCity(editItem.city || '')
-        setState(editItem.state || '')
-        setZipCode(editItem.zip_code || '')
-        setCountryCode(editItem.country_code || 'US')
-        setRegionCode(editItem.region_code || '')
-      } else {
-        setName('')
-        setStatus('draft')
-        setAddressLine1('')
-        setAddressLine2('')
-        setCity('')
-        setState('')
-        setZipCode('')
-        setCountryCode('US')
-        setRegionCode('')
-      }
+      setProblem('')
+      setVendorId(editItem?.vendor_company || (isAdmin ? '' : user?.company_id || ''))
+      setStatus(editItem?.status || 'active')
+      setCenter(editItem ? centerFrom(editItem) : emptyCenter())
+      setServedRegions(editItem?.served_regions || [])
     }
-  }, [open, editItem])
+  }, [open, editItem, isAdmin, user?.company_id])
 
-  const handleAddressSelect = useCallback((parsed: ParsedAddress) => {
-    setAddressLine1(parsed.address1)
-    setCity(parsed.city)
-    setState(parsed.state)
-    setZipCode(parsed.zip)
-    setCountryCode(parsed.country || 'US')
-  }, [])
+  // A center ships to regions its vendor has; a region saved earlier stays listed.
+  const vendor = (suppliers as VendorRow[]).find((row) => row.id === vendorId)
+  const vendorRegions: string[] = vendor?.approved_regions || []
+  const regionChoices = (regions as RegionRow[]).filter((region) => !isAdmin || vendorRegions.includes(region.code) || servedRegions.includes(region.code))
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!name) {
-      showSnackbar('Name is required', 'error')
-      return
-    }
+    setProblem('')
+    if (!vendorId) return setProblem('Select the vendor this distribution center belongs to.')
+    const missing = centerProblem(center, !editItem)
+    if (missing) return setProblem(missing)
 
     setSubmitting(true)
     try {
-      const payload: Record<string, any> = {
-        name,
-        status,
-        address_line1: addressLine1,
-        address_line2: addressLine2,
-        city,
-        state,
-        zip_code: zipCode,
-        country_code: countryCode,
-        region_code: regionCode,
-      }
-
-      if (!editItem) {
-        payload.vendor_company = user?.company_id
-      }
-
+      const payload: Record<string, unknown> = { ...center, status, region_code: center.country_code, served_regions: servedRegions }
       if (editItem) {
-        await api.put(`/tenant/distribution-centers/${editItem.id}/`, payload)
+        await api.patch(`/tenant/distribution-centers/${editItem.id}/`, payload)
         showSnackbar('Distribution center updated', 'success')
       } else {
-        await api.post('/tenant/distribution-centers/', payload)
-        showSnackbar('Distribution center created', 'success')
+        await api.post('/tenant/distribution-centers/', { ...payload, vendor_company: vendorId })
+        showSnackbar('Distribution center added', 'success')
       }
       onSaved()
       onClose()
-    } catch (err: any) {
-      const msg = errorText(err, 'Failed to save distribution center')
-      showSnackbar(msg, 'error')
+    } catch (err) {
+      setProblem(errorText(err, 'Failed to save distribution center'))
     } finally {
       setSubmitting(false)
     }
@@ -131,95 +88,31 @@ export default function DistributionCenterDialog({ open, onClose, onSaved, editI
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
-      <form onSubmit={handleSubmit}>
-        <DialogTitle>{editItem ? 'Edit Distribution Center' : 'Create Distribution Center'}</DialogTitle>
+      <form onSubmit={handleSubmit} noValidate>
+        <DialogTitle>Distribution Center</DialogTitle>
         <DialogContent dividers>
           <Stack spacing={2} sx={{ mt: 1 }}>
-            <TextField
-              label="Name"
-              required
-              fullWidth
-              size="small"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. East Coast Warehouse"
-            />
-            <FormControl size="small" fullWidth>
-              <InputLabel>Status</InputLabel>
-              <Select value={status} onChange={(e) => setStatus(e.target.value)} label="Status">
-                {DC_STATUSES.map((s) => (
-                  <MenuItem key={s.value} value={s.value}>{s.label}</MenuItem>
-                ))}
-              </Select>
-            </FormControl>
-
-            <Typography variant="caption" color="text.secondary">Address</Typography>
-            <AddressAutocomplete
-              value={addressLine1}
-              onChange={setAddressLine1}
-              onSelect={handleAddressSelect}
-              placeholder="Start typing address..."
-              style={{
-                width: '100%',
-                padding: '8.5px 14px',
-                fontSize: '0.875rem',
-                border: '1px solid rgba(0,0,0,0.23)',
-                borderRadius: 4,
-                fontFamily: 'inherit',
-                boxSizing: 'border-box',
-              }}
-            />
-            <TextField
-              label="Address Line 2"
-              fullWidth
-              size="small"
-              value={addressLine2}
-              onChange={(e) => setAddressLine2(e.target.value)}
-              placeholder="Suite, unit, floor, etc."
-            />
-            <Stack direction="row" spacing={2}>
-              <TextField
-                label="City"
-                fullWidth
-                size="small"
-                value={city}
-                onChange={(e) => setCity(e.target.value)}
-              />
-              <FormControl size="small" fullWidth>
-                <InputLabel>State</InputLabel>
-                <Select value={state} onChange={(e) => setState(e.target.value)} label="State">
-                  <MenuItem value=""><em>Select</em></MenuItem>
-                  {US_STATES.map((s) => (
-                    <MenuItem key={s} value={s}>{s}</MenuItem>
-                  ))}
-                </Select>
-              </FormControl>
-            </Stack>
-            <Stack direction="row" spacing={2}>
-              <TextField
-                label="ZIP Code"
-                fullWidth
-                size="small"
-                value={zipCode}
-                onChange={(e) => setZipCode(e.target.value)}
-              />
-              <TextField
-                label="Country Code"
-                fullWidth
-                size="small"
-                value={countryCode}
-                onChange={(e) => setCountryCode(e.target.value.toUpperCase())}
-                slotProps={{ htmlInput: { maxLength: 3 } }}
-              />
-            </Stack>
-            <TextField
-              label="Region Code"
-              fullWidth
-              size="small"
-              value={regionCode}
-              onChange={(e) => setRegionCode(e.target.value)}
-              placeholder="e.g. US, EU, APAC"
-            />
+            {problem && <Alert severity="error">{problem}</Alert>}
+            {editItem?.is_primary && (
+              <Alert severity="info">This is the vendor's main distribution center from onboarding. Changing the address on the company profile updates it here too.</Alert>
+            )}
+            {isAdmin && (
+              <TextField select label="Vendor" required fullWidth size="small" value={(suppliers as VendorRow[]).length ? vendorId : ''} disabled={!!editItem}
+                onChange={(e) => { setVendorId(e.target.value); setServedRegions([]) }}>
+                {(suppliers as VendorRow[]).map((supplier) => <MenuItem key={supplier.id} value={supplier.id}>{supplier.name}</MenuItem>)}
+              </TextField>
+            )}
+            <DistributionCenterFields value={center} contactRequired={!editItem}
+              onChange={(patch) => setCenter((current) => ({ ...current, ...patch }))} />
+            <TextField select label="Ships to regions" fullWidth size="small" value={servedRegions}
+              onChange={(e) => setServedRegions(e.target.value as unknown as string[])}
+              slotProps={{ select: { multiple: true } }}
+              helperText="The vendor regions this center ships to. A new region is added under Company Regions, Update Regions.">
+              {regionChoices.map((region) => <MenuItem key={region.id} value={region.code}>{region.name} ({region.code})</MenuItem>)}
+            </TextField>
+            <TextField select label="Status" fullWidth size="small" value={status} onChange={(e) => setStatus(e.target.value)}>
+              {DC_STATUSES.map((s) => <MenuItem key={s.value} value={s.value}>{s.label}</MenuItem>)}
+            </TextField>
           </Stack>
         </DialogContent>
         <DialogActions>
